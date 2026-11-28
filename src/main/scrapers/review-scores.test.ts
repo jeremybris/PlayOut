@@ -658,6 +658,84 @@ describe('createReviewScores', () => {
     expect(ratingDue(portal, NOW, true)).toBe(true)
   })
 
+  it('"Refresh missing" looks up again the games without a score, and only those', async () => {
+    const gog = (id: string, title: string): Partial<Game> => ({
+      source: 'gog',
+      externalId: id,
+      platformId: 'gog',
+      title
+    })
+    const missed = makeGame('m', gog('m', 'Mercenaries'))
+    missed.metadata.reviewScore = {
+      via: ratingLookupKey(missed, true),
+      missedAt: iso(NOW - 24 * 60 * 60 * 1000)
+    }
+    const edited = makeGame('e', gog('e', 'Edited'))
+    edited.metadata.reviewScore = { via: ratingLookupKey(edited, true), missedAt: iso(NOW - 1000) }
+    edited.user = { metadataEdits: { reviewScore: { source: 'igdb', score: 50 } } } as Game['user']
+    const scored = makeGame('s', gog('s', 'Scored'), {
+      reviewScore: {
+        source: 'igdb',
+        score: 77,
+        igdbId: 3,
+        via: 'title:Scored',
+        updatedAt: iso(NOW - 1000)
+      }
+    })
+    const { deps } = setup([missed, edited, scored])
+    const query = fakeIgdb({
+      search: {
+        Mercenaries: [{ id: 9, name: 'Mercenaries', rating: 74, rating_count: 20 }],
+        Edited: [{ id: 10, name: 'Edited', rating: 60, rating_count: 20 }],
+        Scored: [{ id: 3, name: 'Scored', rating: 90, rating_count: 20 }]
+      }
+    })
+    const s = service(deps, fakeSteam({}), query)
+    // A miss a day old waits a month on its own.
+    s.kick()
+    await s.idle()
+    expect(query).not.toHaveBeenCalled()
+
+    s.refreshMissing()
+    await s.idle()
+    const searches = query.mock.calls.map(([, , body]) => body.match(/search "([^"]*)"/)?.[1])
+    expect(searches).toEqual(['Mercenaries'])
+    expect(missed.metadata.reviewScore).toMatchObject({ source: 'igdb', score: 74 })
+    expect(missed.metadata.reviewScore?.refreshAt).toBeUndefined()
+    expect(scored.metadata.reviewScore?.score).toBe(77)
+    expect(edited.metadata.reviewScore?.score).toBeUndefined()
+
+    // Done: a second pass reads nothing.
+    query.mockClear()
+    s.kick()
+    await s.idle()
+    expect(query).not.toHaveBeenCalled()
+  })
+
+  it('"Refresh missing" while IGDB is not set up: the miss is written again, not looked up in a loop', async () => {
+    const missed = makeGame('m', {
+      source: 'gog',
+      externalId: 'm',
+      platformId: 'gog',
+      title: 'Gone'
+    })
+    const { deps, value } = setup([missed])
+    value.scrapers.igdb = { clientId: '', clientSecret: '' }
+    missed.metadata.reviewScore = {
+      via: ratingLookupKey(missed, false),
+      missedAt: iso(NOW - 1000)
+    }
+    const s = service(deps, fakeSteam({}))
+    s.refreshMissing()
+    await s.idle()
+    expect(missed.metadata.reviewScore?.refreshAt).toBeUndefined()
+    expect(missed.metadata.reviewScore?.score).toBeUndefined()
+    deps.library.applyMetadata.mockClear()
+    s.kick()
+    await s.idle()
+    expect(deps.library.applyMetadata).not.toHaveBeenCalled()
+  })
+
   it('reads an IGDB score again only on Refresh: the one game, or every game for Refresh all', async () => {
     const scored = (id: string, title: string, score: number): Game =>
       makeGame(

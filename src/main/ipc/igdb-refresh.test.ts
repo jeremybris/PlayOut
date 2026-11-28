@@ -46,10 +46,10 @@ describe('stampIgdbChange', () => {
 
 describe('refreshMetadata and the IGDB review scores', () => {
   function services(): {
-    ratings: { refreshIgdb: ReturnType<typeof vi.fn> }
+    ratings: { refreshIgdb: ReturnType<typeof vi.fn>; refreshMissing: ReturnType<typeof vi.fn> }
     handlers: ReturnType<typeof createHandlers>
   } {
-    const ratings = { refreshIgdb: vi.fn() }
+    const ratings = { refreshIgdb: vi.fn(), refreshMissing: vi.fn() }
     const games = [{ id: 'g1' }, { id: 'g2' }]
     return {
       ratings,
@@ -74,6 +74,13 @@ describe('refreshMetadata and the IGDB review scores', () => {
     await handlers.refreshMetadata(undefined, { force: true })
     expect(ratings.refreshIgdb).toHaveBeenCalledTimes(1)
     expect(ratings.refreshIgdb).toHaveBeenCalledWith()
+  })
+
+  it('"Refresh missing" looks up again the games without a review score', async () => {
+    const { ratings, handlers } = services()
+    await handlers.refreshMetadata(undefined)
+    expect(ratings.refreshMissing).toHaveBeenCalledTimes(1)
+    expect(ratings.refreshIgdb).not.toHaveBeenCalled()
   })
 
   it('a scrape of a never-scraped game is no refresh of its score', async () => {

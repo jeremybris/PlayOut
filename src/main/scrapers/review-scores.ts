@@ -534,6 +534,11 @@ export interface ReviewScoresService {
    * Steam scores keep their monthly re-read.
    */
   refreshIgdb(gameIds?: readonly string[]): void
+  /**
+   * "Refresh missing": every game without a review score (its last lookup a miss) is looked up again now, not a month
+   * later; games never read are read anyway. Games with a score, and the user's own scores, are left as they are.
+   */
+  refreshMissing(): void
   /** Resolves once no pass is running (tests). */
   idle(): Promise<void>
   dispose(): void
@@ -1044,6 +1049,28 @@ export function createReviewScores(deps: ReviewScoresDeps): ReviewScoresService 
           )
         }
       }
+      kick()
+    },
+    refreshMissing() {
+      if (disposed) return
+      const stamp = new Date(now()).toISOString()
+      let asked = 0
+      for (const game of library.games()) {
+        const record = game.metadata.reviewScore
+        // Never read: read anyway. A score, or the user's own: kept as it is.
+        if (!record || typeof record.score === 'number') continue
+        if (game.user.metadataEdits?.reviewScore !== undefined) continue
+        library.applyMetadata(
+          game.id,
+          { metadata: { reviewScore: { ...record, refreshAt: stamp } } },
+          { overwrite: true, quiet: true }
+        )
+        asked++
+      }
+      if (asked > 0)
+        log.info(
+          `review scores: ${asked} game(s) without a score looked up again (refresh missing)`
+        )
       kick()
     },
     async idle() {

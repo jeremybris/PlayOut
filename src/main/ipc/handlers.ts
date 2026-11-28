@@ -129,7 +129,7 @@ export interface AppServices {
    */
   steamTags?: Pick<SteamTagsService, 'refreshed' | 'checkWorkshop'>
   /** Review scores: Refresh reads the IGDB scores again (scrapers/review-scores.ts; kept as they are otherwise). */
-  ratings?: Pick<ReviewScoresService, 'refreshIgdb'>
+  ratings?: Pick<ReviewScoresService, 'refreshIgdb' | 'refreshMissing'>
   events: EventBus
   log: Logger
   window: {
@@ -705,7 +705,12 @@ export function createHandlers(s: AppServices): ApiHandlers {
       // "Refresh missing": games whose metadata never finished (not only 'none'/'failed': a game left 'pending' by an
       // interrupted run too; enqueue dedupes ids already queued or active) and matched games missing any art (cover,
       // hero, logo, icon), which run the art fill for those kinds only (missing-art.ts).
-      if (!force) return { queued: queueMissing(s.library, s.metadata, s.log, 'refresh missing') }
+      if (!force) {
+        const queued = queueMissing(s.library, s.metadata, s.log, 'refresh missing')
+        // Games without a review score are looked up again too (a miss otherwise waits a month: review-scores.ts).
+        s.ratings?.refreshMissing()
+        return { queued }
+      }
       const queued = s.metadata.enqueue(
         s.library.games().map((g) => g.id),
         { force, retryFailed: true }

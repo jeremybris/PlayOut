@@ -1770,7 +1770,8 @@ Settings → Metadata → IGDB: found by its Steam app, its IGDB match, or a tit
 name and a release year within a year of IGDB's (a short name such as _Mercenaries_ for _Mercenaries: Playground
 of Destruction_ counts too, for the main game only, never a DLC or a bundle, and only when the release years are
 within a year), a few a second. Steam scores are read again every month; a game with none is asked again after
-a month. An IGDB score is kept as it is once read: it is not read again by its age, nor when the game gets a Steam
+a month, or at once with Settings → Metadata → **Refresh missing** (every game without a review score is looked up
+again; games with one, and scores you entered yourself, stay as they are). An IGDB score is kept as it is once read: it is not read again by its age, nor when the game gets a Steam
 version. Only Settings → Metadata → **Refresh all metadata** reads every game's IGDB score
 again, and a game's own **Refresh metadata** reads that game's (once its refresh has finished). Picking another
 match with **Search metadata…** (section 6.2) reads it again too: a score of the game it was wrongly matched to goes, even
@@ -1823,7 +1824,7 @@ Steam, ScreenScraper, TheGamesDB, IGDB, GOG). **Refresh all** re-queues every ga
 accepts _force_ to discard cached results. **Refresh missing** fetches the metadata of every game whose metadata
 never finished (none yet, failed, or cut off by closing PlayOut) and fills **all missing art** of the others - cover,
 background (hero), logo and icon - without touching what a game has: its text, its HowLongToBeat times, your edits
-and the art it already has stay as they are. A notification says how many games it is looking at (_Looking for
+and the art it already has stay as they are. Games without a review score are looked up again too (section 6.1). A notification says how many games it is looking at (_Looking for
 missing art for 12 games…_) or _Nothing is missing_; when games were queued but no SteamGridDB / ScreenScraper /
 IGDB / TheGamesDB sign-in is set up, a second one says that covers need one. With **Auto-scrape after scans** on, a
 game a run left without a cover is looked at again on later starts too, art only, waiting an hour after the first
@@ -1931,7 +1932,7 @@ the Library (the gear and wrench left of _All_), which shows the same menu in pl
   paired hosts, Moonlight); stream quality (resolution, frame rate, bitrate); **Show games from paired computers**.
 - **Metadata**: credentials for SteamGridDB, IGDB, ScreenScraper, TheGamesDB and Steam; HowLongToBeat
   and Steam tags on/off; auto-scrape after scans; region; **PlayOut database** (use it; add missing games to it:
-  section 6.2a); art priority; _Refresh missing_ (unfinished metadata and all missing art, section 6.4); _Refresh
+  section 6.2a); art priority; _Refresh missing_ (unfinished metadata, all missing art and missing review scores, section 6.4); _Refresh
   all_; **Cloud metadata** (below).
 - **Metadata → Cloud metadata** (the PlayOut metadata cloud, section 4):
   - **PlayOut cloud**: when corrections were last checked, how many games the cloud corrects and how many of them
