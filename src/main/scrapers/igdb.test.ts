@@ -8,7 +8,14 @@ import { defaultSettings } from '../../shared/defaults'
 import type { Game, Settings } from '../../shared/types'
 import { pickCandidate } from './candidate-match'
 import { HttpError, RateLimiter } from './http'
-import { apicalypseString, createIgdbScraper, igdbImageUrl, mapIgdbGame } from './igdb'
+import {
+  apicalypseString,
+  createIgdbScraper,
+  igdbImageUrl,
+  isIgdbLoginRejected,
+  mapIgdbGame
+} from './igdb'
+import { createIgdbLogin, type IgdbLogin } from './igdb-login'
 
 const TOKEN_URL = 'https://id.twitch.tv/oauth2/token'
 const GAMES_URL = 'https://api.igdb.com/v4/games'
@@ -140,8 +147,8 @@ function game(overrides: Partial<Game> = {}): Game {
   }
 }
 
-function newScraper(): ReturnType<typeof createIgdbScraper> {
-  return createIgdbScraper({ limiter: new RateLimiter(10_000, 100) })
+function newScraper(login?: IgdbLogin): ReturnType<typeof createIgdbScraper> {
+  return createIgdbScraper({ limiter: new RateLimiter(10_000, 100), login })
 }
 
 afterEach(() => {
@@ -311,7 +318,8 @@ describe('igdbScraper', () => {
     const scraper = newScraper()
     const err = await scraper.search(game(), settings()).catch((e) => e)
     expect(err).toBeInstanceOf(HttpError)
-    expect((err as HttpError).message).toBe('IGDB: invalid client id or secret')
+    expect(isIgdbLoginRejected(err)).toBe(true)
+    expect((err as HttpError).message).toMatch(/^IGDB: login rejected/)
     expect((err as HttpError).url).not.toContain('csecret')
 
     vi.unstubAllGlobals()
@@ -323,6 +331,119 @@ describe('igdbScraper', () => {
       .search(game(), settings())
       .catch((e) => e)
     expect((again as HttpError).message).toBe('IGDB: invalid client id or secret')
+  })
+
+  it("keeps the old wording for a 4xx token answer that is not Twitch's own (no JSON message), and remembers nothing", async () => {
+    const calls = stubApi({
+      [TOKEN_URL]: () => new Response('<html>denied</html>', { status: 403 })
+    })
+    const scraper = newScraper()
+    for (let i = 0; i < 2; i++) {
+      const err = await scraper.search(game(), settings()).catch((e) => e)
+      expect((err as HttpError).message).toBe('IGDB: invalid client id or secret')
+      expect(isIgdbLoginRejected(err)).toBe(false)
+    }
+    expect(scraper.loginRejected(settings())).toBe(false)
+    expect(calls.filter((c) => c.url === TOKEN_URL)).toHaveLength(2)
+  })
+
+  it('remembers a refused login: no further request with those credentials, for any caller', async () => {
+    const calls = stubApi({
+      [TOKEN_URL]: () => json({ status: 403, message: 'invalid client secret' }, 403)
+    })
+    const login = createIgdbLogin()
+    const changes = vi.fn()
+    login.onChange(changes)
+    const scraper = newScraper(login)
+    expect(scraper.available?.()).toBe(true)
+    await expect(scraper.search(game(), settings())).rejects.toThrow(/login rejected/)
+    expect(scraper.loginRejected(settings())).toBe(true)
+    expect(scraper.available?.()).toBe(false)
+    expect(changes).toHaveBeenCalledTimes(1)
+    // The search, the token itself (review scores, the cover lane) and the query path: none asks Twitch again.
+    await expect(scraper.search(game(), settings())).rejects.toThrow(/login rejected/)
+    await expect(scraper.token(settings())).rejects.toThrow(/login rejected/)
+    const err = await scraper.query(settings(), 'games', 'fields id;').catch((e) => e)
+    expect(isIgdbLoginRejected(err)).toBe(true)
+    expect((err as HttpError).status).toBe(403)
+    expect(calls).toHaveLength(1)
+    expect(changes).toHaveBeenCalledTimes(1)
+  })
+
+  it(`also remembers Twitch's 400 "invalid client" (an unknown client id)`, async () => {
+    const calls = stubApi({
+      [TOKEN_URL]: () => json({ status: 400, message: 'invalid client' }, 400)
+    })
+    const scraper = newScraper(createIgdbLogin())
+    await expect(scraper.search(game(), settings())).rejects.toThrow(/login rejected/)
+    await expect(scraper.search(game(), settings())).rejects.toThrow(/login rejected/)
+    expect(calls).toHaveLength(1)
+  })
+
+  it('asks again with other credentials, and after the refusal is cleared or accepted', async () => {
+    const calls = stubApi({
+      [TOKEN_URL]: [
+        () => json({ status: 403, message: 'invalid client secret' }, 403),
+        token('tok-new'),
+        token('tok-again')
+      ],
+      [GAMES_URL]: () => json([])
+    })
+    const login = createIgdbLogin()
+    const scraper = newScraper(login)
+    await expect(scraper.search(game(), settings())).rejects.toThrow(/login rejected/)
+    // New credentials are not refused: their first request goes out and its token lifts nothing (nothing of theirs).
+    expect(scraper.loginRejected(settings('cid', 'new-secret'))).toBe(false)
+    await scraper.search(game(), settings('cid', 'new-secret'))
+    expect(scraper.available?.()).toBe(true)
+    // The old ones are still refused until cleared (the app clears on a credentials change) or accepted.
+    expect(scraper.loginRejected(settings())).toBe(true)
+    expect(login.accept('cid', 'csecret')).toBe(true)
+    expect(scraper.loginRejected(settings())).toBe(false)
+    await scraper.search(game(), settings())
+    expect(calls.filter((c) => c.url === TOKEN_URL)).toHaveLength(3)
+  })
+
+  it('never hands a refusal of the old credentials, still in flight, to a caller with new ones', async () => {
+    let answerOld!: (r: Response) => void
+    const held = new Promise<Response>((resolve) => (answerOld = resolve))
+    const calls = stubApi({
+      [TOKEN_URL]: (call) =>
+        (call.body.includes('client_secret=old')
+          ? held
+          : json({ access_token: 'tok-new', expires_in: 5587808 })) as unknown as Response
+    })
+    const login = createIgdbLogin()
+    const scraper = newScraper(login)
+    const oldToken = scraper.token(settings('cid', 'old')).catch((e) => e)
+    const newToken = scraper.token(settings('cid', 'new'))
+    answerOld(json({ status: 403, message: 'invalid client secret' }, 403))
+    expect(isIgdbLoginRejected(await oldToken)).toBe(true)
+    await expect(newToken).resolves.toBe('tok-new')
+    expect(calls.filter((c) => c.url === TOKEN_URL)).toHaveLength(2)
+    expect(login.isRejected('cid', 'old')).toBe(true)
+    expect(login.isRejected('cid', 'new')).toBe(false)
+  })
+
+  it('shares one token request between callers with the same credentials', async () => {
+    const calls = stubApi({ [TOKEN_URL]: token('tok1') })
+    const scraper = newScraper()
+    const [a, b] = await Promise.all([scraper.token(settings()), scraper.token(settings())])
+    expect([a, b]).toEqual(['tok1', 'tok1'])
+    expect(calls).toHaveLength(1)
+  })
+
+  it('keeps retrying after a server error (no refusal remembered)', async () => {
+    const calls = stubApi({
+      [TOKEN_URL]: [() => json({ message: 'oops' }, 500), token('tok1')],
+      [GAMES_URL]: () => json([])
+    })
+    const scraper = newScraper(createIgdbLogin())
+    const err = await scraper.search(game(), settings()).catch((e) => e)
+    expect(isIgdbLoginRejected(err)).toBe(false)
+    expect(scraper.loginRejected(settings())).toBe(false)
+    await scraper.search(game(), settings())
+    expect(calls.filter((c) => c.url === TOKEN_URL).length).toBeGreaterThanOrEqual(2)
   })
 
   it('re-requests the token when the credentials change or it expires', async () => {

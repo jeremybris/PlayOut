@@ -16,7 +16,8 @@
     "enterBoth": "IGDB: ingresa el ID de cliente y el secreto de cliente",
     "unexpectedTwitch": "respuesta inesperada de Twitch",
     "rejected": "IGDB: el ID de cliente o el secreto no funcionan (Twitch los rechazó)",
-    "works": "IGDB: el ID de cliente y el secreto funcionan"
+    "works": "IGDB: el ID de cliente y el secreto funcionan",
+    "loginRejected": "inicio de sesión rechazado (Twitch rechazó el ID de cliente o el secreto de cliente; genera un nuevo secreto de cliente en dev.twitch.tv e ingrésalo en Ajustes › Metadatos)"
   },
   "ss": {
     "needDev": "ScreenScraper: ingresa también el ID y la contraseña de desarrollador; PlayOut los necesita para usar ScreenScraper",

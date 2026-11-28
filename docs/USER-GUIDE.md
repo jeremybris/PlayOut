@@ -1629,6 +1629,23 @@ and password are checked together with them.
 4. Paste both into Settings → Metadata → IGDB. PlayOut obtains and renews the access token by itself.
    IGDB is free for non-commercial use.
 
+_When the IGDB login stops working._ A Client Secret stops working when it is regenerated (**New Secret** makes
+the old one invalid) or the application is deleted at dev.twitch.tv. Twitch then refuses the login, and PlayOut:
+
+- stops asking IGDB with those credentials at once (no review scores, descriptions or art from IGDB until they are
+  fixed; the other sources carry on). The refusal is remembered across restarts (as a fingerprint of the
+  credentials, never the secret itself);
+- says so once per start with a notification: _IGDB rejected your login (Client ID / Client Secret)_;
+- shows a red line under the IGDB fields in Settings → Metadata, with **Check again**.
+
+To fix it, open https://dev.twitch.tv/console/apps → your application → **Manage** → **New Secret**, and paste the
+new Client Secret (and the Client ID, if the application is new) into Settings → Metadata → IGDB. As soon as the
+new credentials are saved the red line goes away; once Twitch accepts them, PlayOut reads the review scores of the
+games that have none (a score you entered yourself in a game's Edit sheet is never replaced, and scores already
+read stay). Descriptions and art that were missed meanwhile come with **Refresh missing** or a game's **Refresh
+metadata**. **Check again** asks Twitch about the saved credentials once more; if they do work, the refusal is
+lifted the same way.
+
 **ScreenScraper** (ROM metadata and art matched by file hash: boxes, wheels / logos, screenshots, fan art)
 
 1. Create a user account at https://www.screenscraper.fr/ (registration page: _membreinscription.php_).
@@ -1737,7 +1754,10 @@ summary comes first: a hundred games per request, so a whole library takes secon
 other stores' games whose Steam version the Steam tags found. A game Steam shows no score for (no Steam version,
 or fewer than about ten reviews) gets IGDB's user rating instead, with the IGDB client ID and secret set in
 Settings → Metadata → IGDB: found by its Steam app, its IGDB match, or a title search that only accepts the same
-name and release year, a few a second. Scores are read again every month; a game with none is asked again after
+name and a release year within a year of IGDB's (a short name such as _Mercenaries_ for _Mercenaries: Playground
+of Destruction_ counts too, for the main game only, never a DLC or a bundle, and only when the release years are
+within a year), a few a second. An IGDB score already read is kept while IGDB cannot be asked (its
+login removed or refused). Scores are read again every month; a game with none is asked again after
 a month. The bar at the bottom of the screen shows the progress.
 
 ### 6.2 Fixing a wrong match

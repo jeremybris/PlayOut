@@ -5,6 +5,7 @@ vi.mock('../logger', () => ({
 }))
 
 import { testCredentials } from './credential-check'
+import { igdbLogin } from './igdb-login'
 
 // Response bodies below are the ones the live services returned to deliberately fake credentials (2026-11-03).
 
@@ -114,6 +115,26 @@ describe('IGDB', () => {
     )
     expect(calls[1]!.url.pathname).toBe('/oauth2/revoke')
     expect(calls[1]!.init.body).toBe('client_id=id&token=tok')
+  })
+
+  it('lifts a remembered refusal of the same credentials when they work, and only then', async () => {
+    stubFetch(({ url }) =>
+      url.pathname.endsWith('/token')
+        ? json({ access_token: 'tok', expires_in: 5000, token_type: 'bearer' })
+        : text('', 200)
+    )
+    igdbLogin.reject('id', 'secret')
+    await testCredentials('igdb', { clientId: 'id', clientSecret: 'other' })
+    expect(igdbLogin.isRejected('id', 'secret')).toBe(true)
+    await testCredentials('igdb', creds)
+    expect(igdbLogin.isRejected('id', 'secret')).toBe(false)
+
+    vi.unstubAllGlobals()
+    stubFetch(() => json({ status: 403, message: 'invalid client secret' }, 403))
+    igdbLogin.reject('id', 'secret')
+    expect((await testCredentials('igdb', creds)).status).toBe('invalid')
+    expect(igdbLogin.isRejected('id', 'secret')).toBe(true)
+    igdbLogin.clear()
   })
 
   it("rejects Twitch's 400 invalid client", async () => {

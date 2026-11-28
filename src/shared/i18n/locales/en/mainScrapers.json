@@ -16,7 +16,8 @@
     "enterBoth": "IGDB: enter both the client ID and the client secret",
     "unexpectedTwitch": "unexpected response from Twitch",
     "rejected": "IGDB: client ID or secret doesn't work (Twitch rejected them)",
-    "works": "IGDB: client ID and secret work"
+    "works": "IGDB: client ID and secret work",
+    "loginRejected": "login rejected (Twitch refused the client ID / client secret; make a new client secret at dev.twitch.tv and enter it in Settings › Metadata)"
   },
   "ss": {
     "needDev": "ScreenScraper: enter the developer ID and password too; PlayOut needs them to use ScreenScraper",

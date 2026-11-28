@@ -49,7 +49,7 @@ import {
   yearTagHidden,
   type HltbTimes
 } from './hltb'
-import { igdbScraper } from './igdb'
+import { igdbScraper, isIgdbLoginRejected } from './igdb'
 import { createLocalArtRegistry } from './local-art'
 import { createMediaBatcher, type MediaBatcher } from './media-batch'
 import {
@@ -587,7 +587,7 @@ export function createMetadataService(
         const more = await scraper.fetch(game, cached.candidate, settings, missing)
         cached.result = { ...cached.result, media: { ...cached.result.media, ...more.media } }
       } catch (err) {
-        if (pausedBy(scraper)) {
+        if (pausedBy(scraper) || isIgdbLoginRejected(err)) {
           scrapePaused.add(game.id)
           log.debug(`${scraper.id}: paused; "${game.title}" not asked`)
         } else {
@@ -607,7 +607,7 @@ export function createMetadataService(
         entry.result = await scraper.fetch(game, candidate, settings, kinds)
       } else log.debug(`${scraper.id}: no match for "${game.title}"`)
     } catch (err) {
-      if (pausedBy(scraper)) {
+      if (pausedBy(scraper) || isIgdbLoginRejected(err)) {
         // The source paused itself (a used-up allowance): it says nothing about this game, so the game's run is
         // neither an error nor a miss of that source; the source logged the pause once.
         scrapePaused.add(game.id)
@@ -726,8 +726,13 @@ export function createMetadataService(
         const result = await scraper.fetch(game, better, settings, entry.kinds ?? undefined)
         cache.set(id, { result, candidate: better, kinds: entry.kinds, contested: true })
       } catch (err) {
-        scrapeErrors.add(gameId)
-        log.warn(`${id}: failed for "${game.title}": ${describeError(err)}`)
+        if (pausedBy(scraper) || isIgdbLoginRejected(err)) {
+          scrapePaused.add(gameId)
+          log.debug(`${id}: paused; "${game.title}" not asked`)
+        } else {
+          scrapeErrors.add(gameId)
+          log.warn(`${id}: failed for "${game.title}": ${describeError(err)}`)
+        }
         cache.delete(id)
       }
     }

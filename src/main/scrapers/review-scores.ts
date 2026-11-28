@@ -17,7 +17,7 @@ import type { Logger } from '../logger'
 import { artIdsOf } from './art-ids'
 import { normalizeTitle, stripEdition, titleSimilarity } from './hltb'
 import { HttpError, httpJson, RateLimiter } from './http'
-import { apicalypseString, igdbScraper } from './igdb'
+import { apicalypseString, igdbScraper, isIgdbLoginRejected } from './igdb'
 import { platformIdFor, platformKeyForGame } from './platform-ids'
 import { describeError } from './steam-store'
 
@@ -39,6 +39,8 @@ const STEAM_SOURCE = 1
 const SEARCH_LIMIT = 10
 const MIN_SIMILARITY = 0.6
 const MIN_SCORE = 0.8
+/** The title is the IGDB name without its subtitle: enough only for a main game with the year bonus (0.1) on top. */
+const SUBTITLE_SIMILARITY = 0.75
 /** Main game, remake, remaster, expanded game, port: preferred over DLC, bundles and mods. */
 const PRIMARY_GAME_TYPES = new Set([0, 8, 9, 10, 11])
 
@@ -145,8 +147,19 @@ export function ratingLookupKey(game: Game, igdbOn: boolean): string {
  */
 export function ratingDue(game: Game, now: number, igdbOn: boolean): boolean {
   if (!titleOf(game)) return false
+  // The user's own score (the game page's Edit sheet) is what the game shows: nothing to read for it.
+  if (game.user.metadataEdits?.reviewScore !== undefined) return false
   const record = game.metadata.reviewScore
   if (!record) return true
+  // An IGDB score is kept while IGDB cannot be asked (not set up, or the login refused), so there is nothing to read
+  // for it until IGDB works again; it is read again then (by its age, or when the game's key has changed).
+  if (
+    !igdbOn &&
+    record.source === 'igdb' &&
+    typeof record.score === 'number' &&
+    record.via === ratingLookupKey(game, true)
+  )
+    return false
   // A Steam score does not depend on IGDB: only an IGDB score or a miss is read again when IGDB is set up.
   if (record.via !== ratingLookupKey(game, record.source === 'steam' || igdbOn)) return true
   const at = Date.parse(record.missedAt ?? record.updatedAt ?? '')
@@ -293,6 +306,11 @@ export function bestOfLinked(games: IgdbRatedGame[]): IgdbRatedGame | null {
  * The search result that is the game: its name or an alternative name close to the title (editions ignored), the
  * release year within one (a store copy years later is likely a port, a small doubt; IGDB's game years later is
  * likely a remake, a large one), main games before DLC and bundles. Null when nothing is convincing.
+ *
+ * A title that is the IGDB name without its subtitle ("Mercenaries" for "Mercenaries: Playground of Destruction",
+ * the ROM's or the box's short name) counts as close only for a main game (never a DLC or a bundle) and only together
+ * with a release year within one of IGDB's (regions release a year apart): SUBTITLE_SIMILARITY alone is below
+ * MIN_SCORE, so "Doom" never becomes "Doom: The Dark Ages".
  */
 export function pickIgdbMatch(
   title: string,
@@ -305,10 +323,16 @@ export function pickIgdbMatch(
   let best: { game: IgdbRatedGame; score: number } | null = null
   for (const game of games) {
     if (!game || typeof game.id !== 'number' || typeof game.name !== 'string') continue
-    const names = [game.name, ...(game.alternative_names ?? []).map((a) => a?.name ?? '')]
-      .map(normalizeTitle)
-      .filter(Boolean)
+    const raw = [game.name, ...(game.alternative_names ?? []).map((a) => a?.name ?? '')]
+    const names = raw.map(normalizeTitle).filter(Boolean)
     let similarity = 0
+    // Only for a main game: a DLC or a bundle named "<title>: <subtitle>" is never the game of that title.
+    const primary = game.game_type === undefined || PRIMARY_GAME_TYPES.has(game.game_type)
+    for (const name of primary ? raw : []) {
+      const main = name.split(/:| - | – /)[0]
+      if (main && main !== name && normalizeTitle(main) === wanted)
+        similarity = Math.max(similarity, SUBTITLE_SIMILARITY)
+    }
     for (const name of names) {
       similarity = Math.max(
         similarity,
@@ -375,6 +399,8 @@ export interface ReviewScoresDeps {
   steamReviews?: (appIds: readonly number[]) => Promise<Map<number, SteamReviewSummary>>
   query?: <T>(settings: Settings, endpoint: string, body: string) => Promise<T>
   isConfigured?: (settings: Settings) => boolean
+  /** Whether Twitch refused these credentials (igdb-login.ts): IGDB is then off without a request. */
+  loginRejected?: (settings: Settings) => boolean
   now?: () => number
   sleep?: (ms: number) => Promise<void>
 }
@@ -382,6 +408,11 @@ export interface ReviewScoresDeps {
 export interface ReviewScoresService {
   /** Read the score of every game that is due; a call while a pass runs makes it look again when it ends. */
   kick(): void
+  /**
+   * The IGDB credentials work again (a token, or Settings' check): a refusal noted by this service is lifted and the
+   * games without a score are read (one pass; the same as after a credentials change).
+   */
+  igdbAccepted(): void
   /** Resolves once no pass is running (tests). */
   idle(): Promise<void>
   dispose(): void
@@ -405,6 +436,7 @@ export function createReviewScores(deps: ReviewScoresDeps): ReviewScoresService 
     deps.query ??
     (<T>(s: Settings, endpoint: string, body: string) => igdbScraper.query<T>(s, endpoint, body))
   const isConfigured = deps.isConfigured ?? ((s: Settings) => igdbScraper.isConfigured(s))
+  const loginRejected = deps.loginRejected ?? ((s: Settings) => igdbScraper.loginRejected(s))
   const now = deps.now ?? Date.now
   const sleep =
     deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
@@ -420,7 +452,7 @@ export function createReviewScores(deps: ReviewScoresDeps): ReviewScoresService 
     if (disposed) return
     const current = settings.get()
     const key = igdbCredentialsKey(current)
-    const igdbOn = isConfigured(current) && key !== refused
+    const igdbOn = isConfigured(current) && key !== refused && !loginRejected(current)
     if (!isConfigured(current) && key !== notedUnconfigured) {
       // Said once per credential state: games without a Steam score get none until IGDB is set up.
       notedUnconfigured = key
@@ -464,7 +496,13 @@ export function createReviewScores(deps: ReviewScoresDeps): ReviewScoresService 
     /** Whether IGDB may still be asked this pass (credentials unchanged and not refused). */
     const igdbStill = (): boolean => {
       const s = settings.get()
-      return igdbOn && isConfigured(s) && igdbCredentialsKey(s) === key && refused !== key
+      return (
+        igdbOn &&
+        isConfigured(s) &&
+        igdbCredentialsKey(s) === key &&
+        refused !== key &&
+        !loginRejected(s)
+      )
     }
 
     /** A failure that is not about the credentials or the query: pauses after three in a row, Stop after two pauses. */
@@ -529,7 +567,10 @@ export function createReviewScores(deps: ReviewScoresDeps): ReviewScoresService 
         } catch (err) {
           if (isAuthError(err)) {
             refused = key
-            log.warn('IGDB refused the credentials; IGDB review scores wait for new ones')
+            // The scraper already said a refused login once (scrapers:igdb); a 401 / 403 of the API itself is news.
+            if (isIgdbLoginRejected(err))
+              log.info('IGDB login rejected; IGDB review scores wait for new credentials')
+            else log.warn('IGDB refused the credentials; IGDB review scores wait for new ones')
             throw new Stop()
           }
           if (err instanceof HttpError && err.status === 400) throw new BadQuery(describeError(err))
@@ -648,6 +689,10 @@ export function createReviewScores(deps: ReviewScoresDeps): ReviewScoresService 
       if (!igdbOn) {
         for (const gameId of forIgdb) {
           const g = library.getGame(gameId)
+          // An IGDB score read earlier is kept while IGDB cannot be asked (not set up, or the login refused): it is
+          // read again once IGDB works, never replaced by a miss meanwhile.
+          const had = g?.metadata.reviewScore
+          if (had?.source === 'igdb' && typeof had.score === 'number') continue
           write(gameId, false, (via) =>
             igdbScoreRecord(null, nowIso(), via, g ? steamAppFor(g) : undefined)
           )
@@ -797,6 +842,15 @@ export function createReviewScores(deps: ReviewScoresDeps): ReviewScoresService 
   return {
     kick() {
       if (disposed) return
+      if (running) {
+        again = true
+        return
+      }
+      start()
+    },
+    igdbAccepted() {
+      if (disposed) return
+      refused = null
       if (running) {
         again = true
         return

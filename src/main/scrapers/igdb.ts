@@ -1,7 +1,9 @@
 // IGDB API v4 (docs/research/metadata-apis.md section 2): Twitch client-credentials token, Apicalypse queries.
 import type { GameMetadata, MetadataCandidate, Settings } from '../../shared/types'
+import { tMain } from '../i18n'
 import { createLogger, type Logger } from '../logger'
 import { normalizeTitle } from './hltb'
+import { createIgdbLogin, igdbLogin, type IgdbLogin } from './igdb-login'
 import { HttpError, httpJson, RateLimiter, serviceError, toError } from './http'
 import { platformIdFor, platformKeyForGame, searchNameFor } from './platform-ids'
 import type { ScrapedMedia, ScrapedResult, Scraper } from './types'
@@ -90,6 +92,36 @@ export interface IgdbOptions {
   tokenUrl?: string
   limiter?: RateLimiter
   log?: Logger
+  /** The refusal memory (igdb-login.ts); the app's scraper shares `igdbLogin`, a test gets its own. */
+  login?: IgdbLogin
+}
+
+/**
+ * Twitch refused the IGDB credentials (now, earlier in this run, or in the last one): thrown without a request until
+ * they change or Settings' check says they work. An HttpError with status 403, so callers that treat a refusal as
+ * "wait for new credentials" (review-scores.ts) keep doing so.
+ */
+export class IgdbLoginRejectedError extends HttpError {
+  readonly igdbLoginRejected = true
+  constructor(url: string, body?: string) {
+    super(`${SERVICE}: ${tMain('mainScrapers.igdb.loginRejected')}`, { status: 403, url, body })
+  }
+}
+
+/** Whether an error is an IgdbLoginRejectedError (the refused login, not the one game it was for). */
+export function isIgdbLoginRejected(err: unknown): boolean {
+  return err instanceof IgdbLoginRejectedError
+}
+
+/** Twitch's own refusal of the credentials: 400 "invalid client", 401, 403 "invalid client secret", as JSON. */
+function isTwitchRefusal(err: HttpError): boolean {
+  if (err.status !== 400 && err.status !== 401 && err.status !== 403) return false
+  try {
+    const body = JSON.parse(err.body ?? '') as { message?: unknown } | null
+    return typeof body?.message === 'string'
+  } catch {
+    return false
+  }
 }
 
 /**
@@ -101,6 +133,8 @@ export const igdbLimiter = new RateLimiter(4, 1)
 /** The IGDB scraper plus its Twitch token, shared with `direct-art/igdb-external.ts` (one token request per app). */
 export interface IgdbScraper extends Scraper {
   token(settings: Settings): Promise<string>
+  /** Whether Twitch refused the credentials of `settings` (no request is made with them until they change). */
+  loginRejected(settings: Settings): boolean
   /** One Apicalypse query to an IGDB endpoint, with the scraper's token, limiter and 401 retry (review-scores.ts). */
   query<T>(settings: Settings, endpoint: string, body: string): Promise<T>
 }
@@ -212,18 +246,28 @@ export function createIgdbScraper(options: IgdbOptions = {}): IgdbScraper {
   const tokenUrl = options.tokenUrl ?? TWITCH_TOKEN_URL
   const limiter = options.limiter ?? new RateLimiter(4, 1)
   const log = options.log ?? createLogger('scrapers:igdb')
+  const login = options.login ?? createIgdbLogin()
 
   let cached: { clientId: string; clientSecret: string; token: string; expiresAt: number } | null =
     null
-  let tokenRequest: Promise<string> | null = null
+  let tokenRequest: { clientId: string; clientSecret: string; promise: Promise<string> } | null =
+    null
   /** Set after the logos endpoint answers 4xx so later fetches skip it. */
   let logosUnsupported = false
+  /** The credentials last asked about: what `available()` (which gets no settings) answers for. */
+  let lastSeen: { clientId: string; clientSecret: string } | null = null
 
   function credentials(settings: Settings): { clientId: string; clientSecret: string } {
-    return {
+    lastSeen = {
       clientId: settings.scrapers.igdb.clientId?.trim() ?? '',
       clientSecret: settings.scrapers.igdb.clientSecret?.trim() ?? ''
     }
+    return lastSeen
+  }
+
+  function loginRejected(settings: Settings): boolean {
+    const { clientId, clientSecret } = credentials(settings)
+    return login.isRejected(clientId, clientSecret)
   }
 
   function isConfigured(settings: Settings): boolean {
@@ -249,6 +293,14 @@ export function createIgdbScraper(options: IgdbOptions = {}): IgdbScraper {
         { log }
       )
     } catch (err) {
+      if (err instanceof HttpError && isTwitchRefusal(err)) {
+        // Said once per credentials: every later request with them fails at once, without a request or a log line.
+        if (login.reject(clientId, clientSecret))
+          log.warn(
+            `Twitch rejected the IGDB client ID / client secret (HTTP ${err.status}); IGDB is not asked again until they change in Settings > Metadata`
+          )
+        throw new IgdbLoginRejectedError(tokenUrl, err.body)
+      }
       if (err instanceof HttpError) {
         throw serviceError(SERVICE, err, (e) =>
           e.status === 400 || e.status === 401 || e.status === 403
@@ -265,6 +317,8 @@ export function createIgdbScraper(options: IgdbOptions = {}): IgdbScraper {
       })
     const ttlMs = Math.max(0, (token.expires_in ?? 0) * 1000 - TOKEN_SAFETY_MS)
     cached = { clientId, clientSecret, token: token.access_token, expiresAt: Date.now() + ttlMs }
+    if (login.accept(clientId, clientSecret))
+      log.info('IGDB accepted the client ID / client secret')
     log.debug(`IGDB token obtained, valid for ${Math.round(ttlMs / 3_600_000)} h`)
     return token.access_token
   }
@@ -276,18 +330,30 @@ export function createIgdbScraper(options: IgdbOptions = {}): IgdbScraper {
         status: 401,
         url: tokenUrl
       })
+    if (login.isRejected(clientId, clientSecret)) throw new IgdbLoginRejectedError(tokenUrl)
     const valid =
       cached &&
       cached.clientId === clientId &&
       cached.clientSecret === clientSecret &&
       Date.now() < cached.expiresAt
     if (valid && !force) return cached!.token
-    if (!tokenRequest) {
-      tokenRequest = requestToken(clientId, clientSecret).finally(() => {
-        tokenRequest = null
+    // A request in flight is shared only by callers with the same credentials: a refusal of the old
+    // ones must never reach a caller that already has new ones.
+    if (
+      tokenRequest &&
+      tokenRequest.clientId === clientId &&
+      tokenRequest.clientSecret === clientSecret
+    )
+      return tokenRequest.promise
+    const entry: { clientId: string; clientSecret: string; promise: Promise<string> } = {
+      clientId,
+      clientSecret,
+      promise: requestToken(clientId, clientSecret).finally(() => {
+        if (tokenRequest === entry) tokenRequest = null
       })
     }
-    return tokenRequest
+    tokenRequest = entry
+    return entry.promise
   }
 
   async function query<T>(settings: Settings, endpoint: string, body: string): Promise<T> {
@@ -382,6 +448,9 @@ export function createIgdbScraper(options: IgdbOptions = {}): IgdbScraper {
   return {
     id: 'igdb',
     isConfigured,
+    loginRejected,
+    // Left out of the metadata chains while Twitch refuses the credentials last seen: no per-game errors meanwhile.
+    available: () => !lastSeen || !login.isRejected(lastSeen.clientId, lastSeen.clientSecret),
     token: (settings) => getToken(settings),
     query,
 
@@ -451,4 +520,7 @@ export function createIgdbScraper(options: IgdbOptions = {}): IgdbScraper {
   }
 }
 
-export const igdbScraper: IgdbScraper = createIgdbScraper({ limiter: igdbLimiter })
+export const igdbScraper: IgdbScraper = createIgdbScraper({
+  limiter: igdbLimiter,
+  login: igdbLogin
+})

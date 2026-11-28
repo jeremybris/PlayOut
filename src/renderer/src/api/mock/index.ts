@@ -164,6 +164,8 @@ export interface MockFlags {
   peerParty?: boolean
   /** `friends=empty|private|nokey`: the overlay's Friends tab with no friends or one of its errors (mock/friends.ts). */
   friends?: MockFriendsMode
+  /** `igdb=rejected`: Twitch refused the saved IGDB credentials (the toast, and the IGDB row of Settings › Metadata). */
+  igdbRejected?: boolean
 }
 
 /** Size of the generated library behind `screen=library-large` (100 grid rows at six columns). */
@@ -198,7 +200,8 @@ export function readMockFlags(search?: string): MockFlags {
     recompConflict: params.get('recomp') === 'conflict',
     recompPinned: params.get('recomp') === 'pinned',
     peerParty: params.get('peerparty') === '1',
-    friends: friendsMode(params.get('friends'))
+    friends: friendsMode(params.get('friends')),
+    igdbRejected: params.get('igdb') === 'rejected' || undefined
   }
 }
 
@@ -667,8 +670,18 @@ export function createMockApi(options: MockOptions = {}): PlayOutApi {
     log(`updated emulators: ${items.map((i) => `${i.id}=${i.result}`).join(', ')}`)
   }
 
+  /** As main's igdb-login.ts: a refusal lasts until the IGDB credentials change or their check says they work. */
+  let igdbRejected = flags.igdbRejected === true
+  const liftIgdbRejection = (): void => {
+    if (!igdbRejected) return
+    igdbRejected = false
+    emitter.emit('igdb:login', { rejected: false })
+  }
+
   const updateSettings = (patch: SettingsPatch): Settings => {
+    const igdbBefore = JSON.stringify(settings.scrapers.igdb)
     settings = mergeSettings(settings, patch)
+    if (JSON.stringify(settings.scrapers.igdb) !== igdbBefore) liftIgdbRejection()
     // As main (keepRomsRootInSync): the ROM folder is the Emulation folder's roms folder, so it follows a new one.
     if (patch.library && 'emulationDir' in patch.library)
       settings = mergeSettings(settings, { library: { romsRoot: `${mockEmulationDir()}\\roms` } })
@@ -2227,6 +2240,9 @@ ${apiKey}`
       }
       return next
     },
+    async getIgdbLoginStatus() {
+      return { rejected: igdbRejected }
+    },
     async getRetroAchievementsStatus() {
       return retroStatus()
     },
@@ -2241,6 +2257,7 @@ ${apiKey}`
       await sleep(DIALOG_MS)
       const values = Object.values(credentials as Record<string, string>)
       const rejected = values.some((v) => /bad|invalid/i.test(v))
+      if (!rejected && service === 'igdb') liftIgdbRejection()
       return rejected
         ? { status: 'invalid', message: `${service}: credentials don't work (mock)` }
         : { status: 'valid', message: `${service}: credentials work (mock)` }

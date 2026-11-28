@@ -312,6 +312,8 @@ export interface PlayOutApi {
     service: S,
     credentials: ServiceCredentials<S>
   ): Promise<CredentialCheck>
+  /** Whether Twitch refused the saved IGDB credentials (Settings › Metadata). Changes arrive through 'igdb:login'. */
+  getIgdbLoginStatus(): Promise<import('./types').IgdbLoginStatus>
   /** The RetroAchievements account (Settings › Emulators). Changes arrive through 'retroachievements:status'. */
   getRetroAchievementsStatus(): Promise<RetroAchievementsStatus>
   /** Check the account again and refresh every ROM's achievement counts. */
@@ -836,6 +838,7 @@ export const API_METHODS = [
   'getSettings',
   'updateSettings',
   'testCredentials',
+  'getIgdbLoginStatus',
   'getRetroAchievementsStatus',
   'syncRetroAchievements',
   'chooseFolder',

@@ -10,6 +10,7 @@ import type { CredentialCheck, CredentialService, ServiceCredentials } from '../
 import { buildUrl, httpJson, httpText, HttpError, serviceError, type HttpOptions } from './http'
 import { raProfile, RaAuthError } from '../achievements/retroachievements'
 import { TWITCH_TOKEN_URL } from './igdb'
+import { igdbLogin } from './igdb-login'
 import { SCREENSCRAPER_BASE_URL, SCREENSCRAPER_SOFTNAME } from './screenscraper'
 import { SGDB_BASE_URL } from './steamgriddb'
 import { TGDB_BASE_URL } from './thegamesdb'
@@ -218,6 +219,8 @@ async function checkIgdb({
     },
     REQUEST
   ).catch(() => undefined)
+  // Working credentials lift a refusal of them (Settings' IGDB row, the scraper and review scores ask again).
+  igdbLogin.accept(id, secret)
   return valid(tMain('mainScrapers.igdb.works'))
 }
 

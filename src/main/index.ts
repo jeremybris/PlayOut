@@ -81,6 +81,7 @@ import { readSteamHiddenApps } from './providers/steam'
 import { createImageCache, createMetadataService } from './scrapers'
 import { createLocalPlayers } from './scrapers/launchbox-players'
 import { createReviewScores, igdbCredentialsKey } from './scrapers/review-scores'
+import { IGDB_LOGIN_FILE, igdbLogin, whenCredentialsSettle } from './scrapers/igdb-login'
 import { createSteamScreenshots } from './scrapers/steam-screenshots'
 import { steamAppIdOf } from './scrapers/steam-store'
 import { createScreenshotMirror } from './scrapers/screenshot-mirror'
@@ -492,6 +493,8 @@ async function main(cli: CliOptions): Promise<void> {
     settings,
     log: createLogger('providers')
   })
+  // Twitch's refusal of the IGDB credentials, from the last run too (a hash only): no IGDB request with them.
+  igdbLogin.attach(join(userData, IGDB_LOGIN_FILE), createLogger('scrapers:igdb'))
   const metadata = createMetadataService({
     settings,
     library,
@@ -530,13 +533,43 @@ async function main(cli: CliOptions): Promise<void> {
     log: createLogger('steam-screenshots')
   })
   let igdbKey = igdbCredentialsKey(settings.get())
+  // The IGDB row of Settings › Metadata and the once-a-run toast follow the refusal; credentials that work again
+  // (a token, or Settings' check of the same ones) read the review scores the refusal left out.
+  let igdbWasRejected = igdbScraper.loginRejected(settings.get())
+  let igdbClearing = false
+  igdbLogin.onChange(() => {
+    const rejected = igdbScraper.loginRejected(settings.get())
+    events.emit('igdb:login', { rejected })
+    if (igdbWasRejected && !rejected && !igdbClearing) {
+      createLogger('review-scores').info(
+        'IGDB accepts the credentials again: reading the review scores of games without one'
+      )
+      ratings.igdbAccepted()
+    }
+    igdbWasRejected = rejected
+  })
+  const igdbSettled = whenCredentialsSettle(() => {
+    createLogger('review-scores').info(
+      'the IGDB credentials changed: reading the review scores of games without one'
+    )
+    ratings.kick()
+  })
+  app.on('will-quit', () => igdbSettled.dispose())
   let tagsOn = settings.get().scrapers.steamTags.enabled
   let databaseOn = settings.get().scrapers.gameDatabase.enabled
   settings.onChange((next) => {
     const key = igdbCredentialsKey(next)
     if (key !== igdbKey) {
       igdbKey = key
-      ratings.kick()
+      // New credentials: a refusal of the old ones is lifted; the next IGDB request (this pass's) tries them.
+      igdbClearing = true
+      try {
+        igdbLogin.clear()
+      } finally {
+        igdbClearing = false
+      }
+      // The review scores are read once both fields have been saved (Settings saves one field at a time).
+      igdbSettled.changed()
     }
     if (next.scrapers.steamTags.enabled !== tagsOn) {
       tagsOn = next.scrapers.steamTags.enabled

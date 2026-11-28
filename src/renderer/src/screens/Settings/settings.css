@@ -88,6 +88,19 @@
   font-weight: 600;
 }
 
+/* Twitch refused the saved IGDB login: what to do, in red, with a "Check again" button under it. */
+.igdb-rejected {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.8rem;
+  color: var(--color-danger);
+}
+
+.igdb-rejected > p {
+  margin: 0;
+}
+
 /* A credential section's title with its "Get API key" link beside it. */
 .credential-title {
   display: flex;

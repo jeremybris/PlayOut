@@ -136,7 +136,9 @@ export function createIgdbExternalSource(
     hasIdFor: (ids) => !!ids.steamAppId || (!!ids.igdbId && /^\d+$/.test(ids.igdbId)),
     isConfigured: (settings) => {
       const { clientId, clientSecret } = credentials(settings)
-      return clientId.length > 0 && clientSecret.length > 0
+      if (!clientId || !clientSecret) return false
+      // The app's lane shares the scraper's login: credentials Twitch refused are not set up (no request with them).
+      return !(sharedToken && !options.token && igdbScraper.loginRejected(settings))
     },
     async candidates(games, kinds, settings) {
       const out = new Map<string, ArtCandidates>()

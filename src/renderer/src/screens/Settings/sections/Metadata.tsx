@@ -28,6 +28,7 @@ import {
   igdbMissingHalf,
   screenScraperNeedsDev
 } from '../../../lib/credentials'
+import { useIgdbLoginStore } from '../../../state/igdbLogin'
 import { useUiStore } from '../../../state/ui'
 import { fk, log, useDebouncedPatch, type SectionProps } from '../common'
 import { SecretField } from '../SecretField'
@@ -152,6 +153,52 @@ function CredentialTitle({
   )
 }
 
+/**
+ * Twitch refused the saved IGDB login (state/igdbLogin.ts): what to do, and a check of the same values (a refusal
+ * that was a mistake is lifted when they work). Shown until working credentials are saved.
+ */
+export function IgdbRejected({
+  credentials
+}: {
+  credentials: Settings['scrapers']['igdb']
+}): ReactElement {
+  const t = useT()
+  const toast = useUiStore((s) => s.toast)
+  const [checking, setChecking] = useState(false)
+  const check = useCallback(() => {
+    setChecking(true)
+    api
+      .testCredentials('igdb', {
+        clientId: credentials.clientId ?? '',
+        clientSecret: credentials.clientSecret ?? ''
+      })
+      .then((result) =>
+        toast(
+          result.message,
+          result.status === 'valid' ? 'success' : result.status === 'invalid' ? 'error' : 'info'
+        )
+      )
+      .catch((err) => {
+        log.error('testCredentials(igdb) failed', err)
+        toast(t('settings.credentials.checkFailed', { service: 'IGDB' }), 'info')
+      })
+      .finally(() => setChecking(false))
+  }, [credentials.clientId, credentials.clientSecret, t, toast])
+  return (
+    <div className="settings-note settings-note--missing igdb-rejected" role="status">
+      <p>{t('settingsMetadata.igdb.rejected')}</p>
+      <Button
+        focusKey={fk(SECTION, 'igdbCheckAgain')}
+        icon={checking ? <Spinner size="sm" /> : <RefreshCw />}
+        disabled={checking}
+        onPress={check}
+      >
+        {t('settingsMetadata.igdb.checkAgain')}
+      </Button>
+    </div>
+  )
+}
+
 /** API credentials per scraper, scraping switches, region, art source order and refresh actions. */
 export function MetadataSection({ settings, patch }: SectionProps): ReactElement {
   const t = useT()
@@ -215,6 +262,11 @@ export function MetadataSection({ settings, patch }: SectionProps): ReactElement
 
   const priority = scrapers.artPriority
   const igdbMissing = igdbMissingHalf(scrapers.igdb)
+  // Only beside saved credentials: a half-filled pair has its own note, an empty one nothing to refuse.
+  const igdbRejected =
+    useIgdbLoginStore((s) => s.rejected) &&
+    !!scrapers.igdb.clientId?.trim() &&
+    !!scrapers.igdb.clientSecret?.trim()
   const ssNeedsDev = screenScraperNeedsDev(scrapers.screenscraper)
   const noArtSource = !artSourcesConfigured({ scrapers })
 
@@ -393,6 +445,7 @@ export function MetadataSection({ settings, patch }: SectionProps): ReactElement
             {igdbMissing}
           </p>
         )}
+        {igdbRejected && <IgdbRejected credentials={scrapers.igdb} />}
       </div>
 
       <div className="section">

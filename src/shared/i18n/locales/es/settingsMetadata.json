@@ -74,7 +74,10 @@
   "igdb": {
     "note": "Descripciones, géneros y fechas de lanzamiento, y la valoración de usuarios que se muestra para los juegos sin puntuación de reseñas de Steam. Registra una aplicación en la consola de desarrolladores de Twitch, copia su ID de cliente y genera un secreto de cliente.",
     "clientId": "ID de cliente",
-    "clientSecret": "Secreto de cliente"
+    "clientSecret": "Secreto de cliente",
+    "rejected": "IGDB rechazó este inicio de sesión: Twitch ya no acepta este ID de cliente / secreto de cliente, así que PlayOut no obtiene de IGDB puntuaciones de reseñas, descripciones ni imágenes. Genera un nuevo secreto de cliente en dev.twitch.tv (Your Console › Applications › Manage) e ingrésalo aquí.",
+    "rejectedNotice": "IGDB rechazó tu inicio de sesión (ID de cliente / secreto de cliente). Genera un nuevo secreto de cliente en dev.twitch.tv e ingrésalo en Ajustes › Metadatos.",
+    "checkAgain": "Comprobar de nuevo"
   },
   "screenscraper": {
     "note": "Metadatos e ilustraciones de ROM según el hash del archivo. El ID y la contraseña de desarrollador son obligatorios (ScreenScraper los entrega en su foro); una cuenta de usuario aumenta la cuota diaria.",

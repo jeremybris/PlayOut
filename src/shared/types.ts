@@ -1381,6 +1381,15 @@ export interface CredentialCheck {
   message: string
 }
 
+/**
+ * Whether Twitch refused the saved IGDB client ID / client secret (main/scrapers/igdb-login.ts): while `rejected`,
+ * PlayOut does not ask IGDB at all (no token requests) until the credentials change or Settings' check says they
+ * work. Settings › Metadata shows it on the IGDB row; the main window says it once per run (a toast).
+ */
+export interface IgdbLoginStatus {
+  rejected: boolean
+}
+
 export interface Settings {
   /** See `SETTINGS_VERSION` in shared/defaults.ts. */
   version: 4
@@ -2054,6 +2063,8 @@ export interface PlayOutEvents {
   'steam-screenshots:updated': { gameId: string; items: SteamScreenshot[] }
   /** The review scores pass (review-scores.ts), a few times a second at most; total 0 = idle. */
   'ratings:progress': RatingsProgress
+  /** Twitch refused the saved IGDB credentials, or a refusal was lifted (main/scrapers/igdb-login.ts). */
+  'igdb:login': IgdbLoginStatus
   'settings:changed': Settings
   /** The home button's state changed (Settings › Controls). */
   'home:status': import('./overlay').HomeButtonStatus

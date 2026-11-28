@@ -324,6 +324,25 @@ describe('IGDB matching', () => {
     expect(pickIgdbMatch('Celeste', 2018, [game(9, 'Hollow Knight', 2017)])).toBeNull()
   })
 
+  it('takes the name without its subtitle (a short ROM title) only for a main game within a year', () => {
+    const mercs = [game(5, 'Mercenaries: Playground of Destruction', 2005)]
+    expect(pickIgdbMatch('Mercenaries', 2005, mercs)?.id).toBe(5)
+    // Regions release a year apart.
+    expect(pickIgdbMatch('Mercenaries', 2006, mercs)?.id).toBe(5)
+    // No year to go by, or one two years off: not convincing.
+    expect(pickIgdbMatch('Mercenaries', undefined, mercs)).toBeNull()
+    expect(pickIgdbMatch('Mercenaries', 2007, mercs)).toBeNull()
+    // A DLC or a bundle named "<title>: <subtitle>" is never the game of that title.
+    expect(
+      pickIgdbMatch('Borderlands 2', 2012, [
+        game(8, "Borderlands 2: Captain Scarlett and Her Pirate's Booty", 2012, 1)
+      ])
+    ).toBeNull()
+    expect(pickIgdbMatch('Mercenaries', 2005, [game(9, 'Mercenaries: Pack', 2005, 3)])).toBeNull()
+    expect(pickIgdbMatch('Doom', 1993, [game(6, 'Doom: The Dark Ages', 2025)])).toBeNull()
+    expect(pickIgdbMatch('Halo', 2001, [game(7, 'Halo - Combat Evolved', 2001)])?.id).toBe(7)
+  })
+
   it('asks external_games one row per Steam link, and picks the main game with a rating', () => {
     expect(steamLinksQuery([620, 440])).toBe(
       'fields uid,game; where uid = ("620","440") & external_game_source = 1; limit 500;'
@@ -529,6 +548,115 @@ describe('createReviewScores', () => {
     expect(query).toHaveBeenCalledTimes(1)
     // Refused: the game is recorded as having no score until the credentials change.
     expect(gog.metadata.reviewScore).toMatchObject({ missedAt: iso(NOW) })
+  })
+
+  it('asks IGDB nothing while the login is rejected, and fills only the games without a score once it works', async () => {
+    const scored = makeGame(
+      'scored',
+      { source: 'gog', externalId: 's', platformId: 'gog', title: 'Scored' },
+      {
+        reviewScore: {
+          source: 'igdb',
+          score: 70,
+          igdbId: 7,
+          via: 'title:Scored',
+          updatedAt: iso(NOW - 1000)
+        }
+      }
+    )
+    const edited = makeGame('edited', {
+      source: 'gog',
+      externalId: 'e',
+      platformId: 'gog',
+      title: 'Edited',
+      user: { metadataEdits: { reviewScore: { score: 55 } } }
+    } as Partial<Game>)
+    const missing = makeGame('missing', {
+      source: 'rom',
+      externalId: 'Mercenaries.iso',
+      platformId: 'xbox',
+      title: 'Mercenaries: Playground of Destruction'
+    })
+    const { deps, value } = setup([scored, edited, missing])
+    let rejected = true
+    const query = fakeIgdb({
+      search: {
+        'Mercenaries: Playground of Destruction': [
+          { id: 9, name: 'Mercenaries: Playground of Destruction', rating: 78, rating_count: 40 }
+        ],
+        Edited: [{ id: 10, name: 'Edited', rating: 90, rating_count: 5 }]
+      }
+    })
+    const s = service(deps, fakeSteam({}), query, { loginRejected: () => rejected })
+    s.kick()
+    await s.idle()
+    expect(query).not.toHaveBeenCalled()
+    expect(missing.metadata.reviewScore).toMatchObject({ missedAt: iso(NOW) })
+    // Working credentials saved (the app lifts the refusal and kicks the service): only the game without a score.
+    rejected = false
+    value.scrapers.igdb = { clientId: 'fake-client-id', clientSecret: 'new-secret' }
+    s.kick()
+    await s.idle()
+    expect(missing.metadata.reviewScore).toMatchObject({ source: 'igdb', score: 78, igdbId: 9 })
+    expect(scored.metadata.reviewScore?.score).toBe(70)
+    // The user's own score is what the game shows: never looked up, never written under it.
+    expect(edited.metadata.reviewScore).toBeUndefined()
+    const searched = query.mock.calls.map(([, , body]) => body)
+    expect(searched).toHaveLength(1)
+    expect(searched[0]).toMatch(/search "Mercenaries: Playground of Destruction"/)
+    // Xbox's IGDB platform (11) narrows the search.
+    expect(searched[0]).toMatch(/where platforms = \(11\);/)
+  })
+
+  it('leaves a kept IGDB score alone on every pass while the login is refused, and reads it again once IGDB works', async () => {
+    const portal = makeGame('portal', { externalId: '620' })
+    const { deps } = setup([portal])
+    portal.metadata.reviewScore = {
+      source: 'igdb',
+      score: 70,
+      steamAppId: 620,
+      via: ratingLookupKey(portal, true),
+      updatedAt: iso(NOW - RATING_REFRESH_MS * 2)
+    }
+    const steam = fakeSteam({ 620: steamSummary(90, 3) })
+    const query = fakeIgdb({ search: {} })
+    const s = service(deps, steam, query, { loginRejected: () => true })
+    for (let i = 0; i < 3; i++) {
+      s.kick()
+      await s.idle()
+    }
+    // Not due while refused (not even by its age): Steam is not asked again and again, and the score stays.
+    expect(steam).not.toHaveBeenCalled()
+    expect(query).not.toHaveBeenCalled()
+    expect(portal.metadata.reviewScore).toMatchObject({ source: 'igdb', score: 70 })
+    expect(ratingDue(portal, NOW, false)).toBe(false)
+    // Once IGDB can be asked, the month-old score is due again.
+    expect(ratingDue(portal, NOW, true)).toBe(true)
+  })
+
+  it('lifts its own refusal when told the same credentials work again (igdbAccepted)', async () => {
+    const gog = makeGame('gog', { source: 'gog', externalId: 'g', platformId: 'gog', title: 'X' })
+    const { deps } = setup([gog])
+    let refuse = true
+    const query = vi.fn(async (): Promise<unknown> => {
+      if (refuse)
+        throw new HttpError('IGDB: invalid client id or secret', {
+          status: 403,
+          url: 'https://id.twitch.tv/oauth2/token'
+        })
+      return [{ id: 3, name: 'X', rating: 66, rating_count: 3 }]
+    })
+    const s = service(deps, fakeSteam({}), query as ReturnType<typeof fakeIgdb>)
+    s.kick()
+    await s.idle()
+    s.kick()
+    await s.idle()
+    expect(query).toHaveBeenCalledTimes(1)
+    expect(gog.metadata.reviewScore).toMatchObject({ missedAt: iso(NOW) })
+    refuse = false
+    s.igdbAccepted()
+    await s.idle()
+    expect(gog.metadata.reviewScore).toMatchObject({ source: 'igdb', score: 66 })
   })
 
   it('goes on with IGDB when Steam refuses the request, leaving the Steam games for next time', async () => {

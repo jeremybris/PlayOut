@@ -74,7 +74,10 @@
   "igdb": {
     "note": "Descriptions, genres and release dates, and the user rating shown for games without a Steam review score. Register an application on the Twitch developer console, then copy its client ID and generate a client secret.",
     "clientId": "Client ID",
-    "clientSecret": "Client secret"
+    "clientSecret": "Client secret",
+    "rejected": "IGDB rejected this login: Twitch no longer accepts this Client ID / Client Secret, so PlayOut gets no review scores, descriptions or art from IGDB. Make a new Client Secret at dev.twitch.tv (Your Console › Applications › Manage) and enter it here.",
+    "rejectedNotice": "IGDB rejected your login (Client ID / Client Secret). Make a new Client Secret at dev.twitch.tv and enter it in Settings › Metadata.",
+    "checkAgain": "Check again"
   },
   "screenscraper": {
     "note": "ROM metadata and artwork by file hash. The developer ID and password are required (ScreenScraper issues them on its forum); a user account raises the daily quota.",

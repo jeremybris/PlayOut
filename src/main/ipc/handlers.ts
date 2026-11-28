@@ -27,6 +27,7 @@ import { generateFolders, generatedFolderPath } from '../emulation/generated-fol
 import type { ConvertService } from '../convert/convert-service'
 import { convertPair, directionFormats } from '../../shared/convert'
 import { testCredentials } from '../scrapers/credential-check'
+import { igdbScraper } from '../scrapers/igdb'
 import { metadataEditFieldsSchema, parseMetadataEdit } from '../metadata-edits/schema'
 import type { SteamScreenshotsService } from '../scrapers/steam-screenshots'
 import {
@@ -805,6 +806,9 @@ export function createHandlers(s: AppServices): ApiHandlers {
     async testCredentials(service, credentials) {
       const id = z.enum(CREDENTIAL_SERVICES).parse(service)
       return testCredentials(id, CREDENTIAL_SCHEMAS[id].parse(credentials) as typeof credentials)
+    },
+    async getIgdbLoginStatus() {
+      return { rejected: igdbScraper.loginRejected(s.settings.get()) }
     },
 
     // --- dialogs ---------------------------------------------------------------

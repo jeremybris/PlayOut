@@ -42,6 +42,7 @@ import { CustomFilterDialog } from './screens/CustomFilter/CustomFilterDialog'
 import './state/convert'
 import './state/metadataCloud'
 import './state/ingameNotice'
+import { useIgdbLoginStore } from './state/igdbLogin'
 import { openFocusedCoverMenu } from './state/favorite'
 import { useInstallQueueStore } from './state/installQueue'
 import { useInstallsStore } from './state/installs'
@@ -194,7 +195,9 @@ export default function App(): ReactElement {
           step('system status', refreshSystem),
           step('installs', refreshInstalls),
           step('install queue', () => useInstallQueueStore.getState().refresh()),
-          step('streaming', () => useStreamingStore.getState().load())
+          step('streaming', () => useStreamingStore.getState().load()),
+          // Twitch refusing the IGDB login: the toast (once a run) and Settings' IGDB row.
+          step('igdb login', () => useIgdbLoginStore.getState().load())
         ])
       )
       // "Delete the original disc image?" questions left from before (asked one at a time below).
