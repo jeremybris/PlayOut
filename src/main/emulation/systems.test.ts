@@ -159,7 +159,8 @@ describe('resources/systems/systems.json', () => {
     const snes = catalog.findSystem('snes')!
     expect(snes.emulators[0]).toEqual({
       id: 'snes9x-current',
-      label: 'Snes9x - Current',
+      label: 'Snes9x - Current (RetroArch)',
+      esdeLabel: 'Snes9x - Current',
       command: '%EMULATOR_RETROARCH% -L %CORE_RETROARCH%\\snes9x_libretro.dll %ROM%'
     })
     expect(snes.emulators.map((e) => e.id)).toContain('bsnes-standalone')
@@ -170,18 +171,18 @@ describe('resources/systems/systems.json', () => {
 
   it("puts PlayOut's default emulator first for the systems it chose one for", () => {
     const defaults: Record<string, string> = {
-      ps3: 'RPCS3 (Standalone)',
-      ps2: 'PCSX2 (Standalone)',
-      psx: 'DuckStation (Standalone)',
-      gba: 'mGBA (Standalone)',
-      switch: 'Ryujinx (Standalone)',
-      gbc: 'Gambatte',
-      gc: 'Dolphin (Standalone)',
-      wii: 'Dolphin (Standalone)',
-      n3ds: 'Azahar (Standalone)',
-      psp: 'PPSSPP (Standalone)',
-      nds: 'melonDS DS',
-      snes: 'Snes9x - Current'
+      ps3: 'RPCS3',
+      ps2: 'PCSX2',
+      psx: 'DuckStation',
+      gba: 'mGBA',
+      switch: 'Ryujinx',
+      gbc: 'Gambatte (RetroArch)',
+      gc: 'Dolphin',
+      wii: 'Dolphin',
+      n3ds: 'Azahar',
+      psp: 'PPSSPP',
+      nds: 'melonDS DS (RetroArch)',
+      snes: 'Snes9x - Current (RetroArch)'
     }
     for (const [id, label] of Object.entries(defaults)) {
       const system = catalog.findSystem(id)!
@@ -331,5 +332,25 @@ describe('parseSystemCatalog', () => {
     ]
     const cat = createSystemCatalog(systems)
     expect(cat.findSystemForFolder('b')?.id).toBe('b')
+  })
+})
+
+describe('emulator names', () => {
+  it('calls RetroArch cores "(RetroArch)" and standalone emulators by their own name', () => {
+    const ps2 = loadSystemCatalog(SYSTEMS_FILE).findSystem('ps2')!
+    const labels = ps2.emulators.map((e) => e.label)
+    expect(labels).toContain('PCSX2')
+    expect(labels).toContain('PCSX2 (RetroArch)')
+    expect(labels.some((l) => l.includes('(Standalone)'))).toBe(false)
+    const ra = ps2.emulators.find((e) => e.label === 'PCSX2 (RetroArch)')!
+    expect(ra.esdeLabel).toBe('PCSX2')
+    expect(ps2.emulators.find((e) => e.label === 'PCSX2')!.esdeLabel).toBe('PCSX2 (Standalone)')
+  })
+
+  it('leaves no two commands of a system with the same name', () => {
+    for (const system of loadSystemCatalog(SYSTEMS_FILE).systems) {
+      const labels = system.emulators.map((e) => e.label.toLowerCase())
+      expect(new Set(labels).size, system.id).toBe(labels.length)
+    }
   })
 })

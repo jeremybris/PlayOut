@@ -4,6 +4,7 @@ import { dirname, join } from 'path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Game, SystemDefinition } from '../../shared/types'
 import type { Logger } from '../logger'
+import { loadSystemCatalog } from './systems'
 import {
   ESDE_MEDIA_TYPES,
   esdeDate,
@@ -425,5 +426,15 @@ describe('emulatorIdForLabel', () => {
     expect(emulatorIdForLabel(arcade, 'RPCS3 Game Serial (Standalone)')).toBe('rpcs3-standalone')
     // Other systems keep ES-DE's commands as they were.
     expect(emulatorIdForLabel(arcade, 'Flycast (Standalone)')).toBe('flycast-standalone')
+  })
+
+  it("matches ES-DE's labels, not the names PlayOut shows (Dolphin is the RetroArch core in ES-DE)", () => {
+    const gc = loadSystemCatalog(
+      join(__dirname, '..', '..', '..', 'resources', 'systems', 'systems.json')
+    ).findSystem('gc')!
+    const shown = (id: string | undefined): string | undefined =>
+      gc.emulators.find((e) => e.id === id)?.label
+    expect(shown(emulatorIdForLabel(gc, 'Dolphin'))).toBe('Dolphin (RetroArch)')
+    expect(shown(emulatorIdForLabel(gc, 'Dolphin (Standalone)'))).toBe('Dolphin')
   })
 })

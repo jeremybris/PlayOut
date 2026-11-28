@@ -11,9 +11,32 @@ export function findEmulatorCommand(
   if (!name) return undefined
   return (
     system.emulators.find((e) => e.id === name) ??
+    // ES-DE's own label before the shown one: ES-DE's "Dolphin" is the RetroArch core, shown "Dolphin (RetroArch)",
+    // while the standalone Dolphin is shown "Dolphin".
+    system.emulators.find((e) => e.esdeLabel === name) ??
     system.emulators.find((e) => e.label === name) ??
     system.emulators.find((e) => e.aliases?.includes(name))
   )
+}
+
+const STANDALONE = / \(Standalone\)$/
+
+/**
+ * The name an emulator command is shown by (Settings › Emulators, the Edit sheet): ES-DE calls a RetroArch core by
+ * the core's name ("PCSX2") and the program by its name plus "(Standalone)" ("PCSX2 (Standalone)"), which reads the
+ * wrong way round. PlayOut shows "PCSX2 (RetroArch)" and "PCSX2"; ES-DE's label stays in `esdeLabel`.
+ */
+export function displayEmulatorLabel(label: string, command: string): string {
+  if (/%EMULATOR_RETROARCH%/i.test(command))
+    return /\(RetroArch\)/i.test(label) ? label : `${label} (RetroArch)`
+  return label.replace(STANDALONE, '')
+}
+
+/** A command with its shown name (displayEmulatorLabel), keeping ES-DE's label in `esdeLabel` when it changed. */
+export function withDisplayLabel<T extends EmulatorCommand>(e: T): T {
+  if (e.esdeLabel !== undefined) return e
+  const label = displayEmulatorLabel(e.label, e.command)
+  return label === e.label ? e : { ...e, label, esdeLabel: e.label }
 }
 
 /** Where effectiveEmulatorCommand found its command (for logs). */

@@ -1486,18 +1486,21 @@ Install them in RetroArch: **Main Menu → Online Updater → Core Downloader**.
 `cores` folder next to the resolved `retroarch.exe`; if yours are elsewhere set Settings → Emulators →
 **Cores directory**.
 
-These systems default to a standalone emulator instead, the ones PlayOut installs and sets up:
+These systems default to a standalone emulator instead, the ones PlayOut installs and sets up. Settings → Emulators
+and the Edit sheet name each emulator plainly (**PCSX2**) and a RetroArch core with **(RetroArch)** after it
+(**PCSX2 (RetroArch)**); ES-DE calls the same two "PCSX2 (Standalone)" and "PCSX2", and imports from ES-DE still
+match them.
 
-| System   | Default emulator         |
-| -------- | ------------------------ |
-| psx      | DuckStation (Standalone) |
-| ps2      | PCSX2 (Standalone)       |
-| ps3      | RPCS3 (Standalone)       |
-| psp      | PPSSPP (Standalone)      |
-| gba      | mGBA (Standalone)        |
-| gc / wii | Dolphin (Standalone)     |
-| n3ds     | Azahar (Standalone)      |
-| switch   | Ryujinx (Standalone)     |
+| System   | Default emulator |
+| -------- | ---------------- |
+| psx      | DuckStation      |
+| ps2      | PCSX2            |
+| ps3      | RPCS3            |
+| psp      | PPSSPP           |
+| gba      | mGBA             |
+| gc / wii | Dolphin          |
+| n3ds     | Azahar           |
+| switch   | Ryujinx          |
 
 Wii U (Cemu) and Vita (Vita3K) have no RetroArch default either and use their standalone emulator. A choice you
 made in Settings → Emulators, for one game, or in ES-DE still wins over these defaults. DuckStation, Dolphin,

@@ -229,8 +229,13 @@ export function emulatorIdForLabel(system: SystemDefinition, label: string): str
   const key = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, '')
   const wanted = key(label)
   if (!wanted) return undefined
+  // ES-DE's own label first: PlayOut shows "Dolphin" for ES-DE's "Dolphin (Standalone)", and ES-DE's "Dolphin" is
+  // the RetroArch core (shown "Dolphin (RetroArch)").
   return (
-    system.emulators.find((e) => key(e.label) === wanted || key(e.id) === wanted) ??
+    system.emulators.find((e) => e.esdeLabel !== undefined && key(e.esdeLabel) === wanted) ??
+    system.emulators.find(
+      (e) => (e.esdeLabel === undefined && key(e.label) === wanted) || key(e.id) === wanted
+    ) ??
     system.emulators.find((e) => e.aliases?.some((alias) => key(alias) === wanted))
   )?.id
 }

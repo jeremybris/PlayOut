@@ -2,6 +2,7 @@ import { readFileSync } from 'fs'
 import { systemIconSlug } from '../../shared/platform-icons'
 import { z } from 'zod'
 import { SYSTEM_SORT_BASE } from '../../shared/platforms'
+import { withDisplayLabel } from '../../shared/emulators'
 import type { Platform, SystemDefinition } from '../../shared/types'
 
 const emulatorCommandSchema = z.object({
@@ -199,7 +200,9 @@ export function parseSystemCatalog(text: string, source = 'systems.json'): Syste
       .join('; ')
     throw new Error(`${source} is malformed: ${issues}`)
   }
-  const systems: SystemDefinition[] = Array.isArray(parsed.data) ? parsed.data : parsed.data.systems
+  const systems: SystemDefinition[] = (
+    Array.isArray(parsed.data) ? parsed.data : parsed.data.systems
+  ).map((s) => ({ ...s, emulators: s.emulators.map(withDisplayLabel) }))
   if (!systems.length) throw new Error(`${source} contains no systems`)
 
   const seen = new Map<string, string>()

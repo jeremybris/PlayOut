@@ -915,7 +915,13 @@ export interface SystemDefinition {
 export interface EmulatorCommand {
   /** Stable id such as 'retroarch-snes9x' or 'dolphin'. */
   id: string
+  /**
+   * The name PlayOut shows: a RetroArch core's ends in "(RetroArch)" ("PCSX2 (RetroArch)"), a standalone emulator's
+   * is its own name ("PCSX2", ES-DE's "PCSX2 (Standalone)"); see shared/emulators.ts displayEmulatorLabel.
+   */
   label: string
+  /** ES-DE's own label of the command (gamelists name commands by it), when it differs from `label`. */
+  esdeLabel?: string
   /** ES-DE command template using %EMULATOR_X%, %CORE_X%, %ROM%, %BASENAME%, %GAMEDIR% ... */
   command: string
   /**

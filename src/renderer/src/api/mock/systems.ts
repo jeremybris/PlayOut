@@ -1,7 +1,7 @@
 // Emulated systems and emulators for the mock: a subset of ES-DE's Windows es_systems.xml / es_find_rules.xml
 // (docs/research/esde-systems.json, esde-find-rules.json) shaped exactly like the real emulation service's output.
 import type { EmulatorStatus, Platform, SystemDefinition, SystemInfo } from '@shared/types'
-import { findEmulatorCommand } from '@shared/emulators'
+import { findEmulatorCommand, withDisplayLabel } from '@shared/emulators'
 import { SYSTEM_SORT_BASE } from '@shared/platforms'
 
 /** Where PlayOut's find rules expand %ESPATH% (the app folder) and ~ (the user profile) on this fake machine. */
@@ -208,6 +208,8 @@ export const MOCK_SYSTEMS: MockSystem[] = [
     ]
   }
 ]
+// Shown names as the real catalog gives them (main/emulation/systems.ts): "PCSX2 (RetroArch)", "PCSX2".
+for (const system of MOCK_SYSTEMS) system.emulators = system.emulators.map(withDisplayLabel)
 
 interface MockEmulator {
   id: string
