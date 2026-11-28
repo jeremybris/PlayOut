@@ -54,22 +54,53 @@ one of its buttons is released.
 
 ## Touch swipe
 
-A swipe from the left edge of a touchscreen opens the overlay while a game runs (`input.touchSwipeOverlay`, default
-on). `src/main/touch-swipe`:
+A swipe to the right that starts anywhere in the left half of a touchscreen opens the overlay while a game runs
+(`input.touchSwipeOverlay`, default on). `src/main/touch-swipe`:
 
-- **script.ts:** a powershell.exe running C# with a low-level mouse hook (`WH_MOUSE_LL`). Windows turns a touch over a
-  game into mouse input marked as touch (`dwExtraInfo & 0xFFFFFF80 == 0xFF515780`), so the hook sees touches in
-  screen pixels on any monitor, whatever program has the focus. The hook only looks; nothing is swallowed. It writes
-  lines only for touches that start within the left fifth of their monitor.
-- **gesture.ts:** a swipe goes down within the left 8% of the monitor's width and moves right at least 10% of it
-  within 900 ms, with vertical drift at most 0.7 times the distance. It fires once per touch, before the finger lifts.
+- **script.ts:** a powershell.exe running C# that only looks at touch input (nothing is swallowed or changed), from
+  two sources:
+  - **Raw input (main):** a hidden message-only window registered with `RegisterRawInputDevices` for HID touch
+    screens (usage page 0x0D, usage 0x04, `RIDEV_INPUTSINK | RIDEV_DEVNOTIFY`) gets every touch report whatever
+    program has the focus. Games that handle touch themselves (SDL registers for `WM_TOUCH` / `WM_POINTER`) stop
+    Windows from turning their touches into mouse input, so the mouse hook alone never saw a finger over them. Raw
+    input also sees touches that start right at the screen edge, which Windows keeps for its own edge swipe. Reports
+    are read with hid.dll's preparsed data: every finger link collection with X/Y (page 1, 0x30/0x31), contact id
+    (0x0D/0x51), tip switch (0x0D/0x42) and confidence (0x0D/0x47), normalised with the logical range; the contact
+    count (0x0D/0x54) says how many fingers a frame has, which may span several reports (hybrid mode). One stroke is
+    followed: the first finger down while nothing else touches. A second finger cancels it (a two-finger touch is not
+    a swipe) and nothing starts again until every finger has lifted. A contact the digitizer flags as a palm
+    (confidence off) counts as a touch that never starts a stroke and cancels the one it is. The touchscreen's monitor comes from `GetPointerDevices`
+    (its `device` is the raw input handle), its rotation from `EnumDisplaySettings` (`dmDisplayOrientation`), so
+    points are physical pixels on the monitor as the user sees it. A touchscreen that cannot be read or has no
+    monitor (such as Windows' touch injection device) is logged once and left to the hook.
+  - **Mouse hook (fallback):** a low-level mouse hook (`WH_MOUSE_LL`) sees the mouse input Windows makes from a
+    touch over a program that does not handle touch (`dwExtraInfo & 0xFFFFFF80 == 0xFF515780`), in screen pixels.
+    Once raw input has reported a touch on a monitor the hook is ignored there, and a raw touch going down cancels a
+    hook stroke in progress, so one finger is reported once. If the hook cannot be installed, raw input runs alone
+    (the script fails only when neither source works).
+
+  It writes lines only for touches that start within the left half of their monitor, one stroke at a time, plus
+  `{"info":…}` lines that the watcher logs at debug level. A stroke starts only over the foreground program: the
+  top-level window under the finger must belong to the foreground window's process, and that must not be PlayOut
+  (the watcher passes PlayOut's main process id, which owns all its windows). Raw input sees touches over every
+  program on every screen, so without this a drag in a browser or in PlayOut on the other screen of a two-screen
+  laptop would open the overlay; the overlay itself opens over the foreground program.
+
+- **gesture.ts:** a swipe goes down within the left half of the monitor's width and moves right at least 10% of it
+  within 900 ms, with vertical drift at most 0.7 times the distance. It fires once per touch, before the finger lifts,
+  and then not again for a second, so one finger seen by both sources (or a quick second flick) opens it once. A
+  swipe only opens the overlay, never closes it.
 - **watcher.ts:** runs the script only while a game runs (the session events) and the setting is on; it is restarted
-  up to three times, then given up on until the next game. With no touchscreen (`SM_DIGITIZER`), the hook is never
-  installed.
+  up to three times, then given up on until the next game. With no touchscreen (`SM_DIGITIZER`), nothing is
+  registered and no hook is installed.
 
-Windows keeps the outermost strip of the screen for its own edge swipe (Widgets): a touch that starts there never
-reaches the hook. On a 1920 px wide screen that strip is roughly the first 20–45 px, so the swipe starts a little way
-in. Touches over PlayOut's own windows are handled by Chromium and do not reach the hook either.
+`[PlayOutTouchSwipe]::SelfCheck()` (after the script's `Add-Type`) returns, read-only, the touch screens raw input
+finds, their report layout, pointer device, monitor and rotation as JSON.
+
+A touch that starts on the outermost strip of the screen (roughly the first 20–45 px on a 1920 px wide screen) is
+also Windows' own edge swipe: raw input sees it, but nothing is swallowed, so in a windowed or borderless game
+Windows opens Widgets too (in exclusive full screen it shows its small edge tab first). The user guide and the
+setting's help text therefore say to start a little way in; anywhere else in the left half works.
 
 ## Overlay window behaviour
 

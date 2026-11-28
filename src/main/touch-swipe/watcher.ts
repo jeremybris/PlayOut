@@ -7,7 +7,7 @@ import { touchSwipeScript } from './script'
 /**
  * The touch watcher (docs/home-overlay.md, "Touch swipe"): one powershell.exe running script.ts while it is wanted
  * (a game runs and Settings › Controls › Swipe from the left opens the overlay is on). It calls onSwipe for each swipe
- * from the left edge. Closing its stdin ends it; a watcher that keeps failing is given up on until the next start.
+ * from the left half of a touchscreen (at most once a second, see gesture.ts). Closing its stdin ends it; a watcher that keeps failing is given up on until the next start.
  */
 export interface TouchSwipeWatcher {
   /** Run while `wanted` is true (no-op when already so). */
@@ -52,8 +52,9 @@ export function createTouchSwipeWatcher(deps: TouchSwipeDeps): TouchSwipeWatcher
     }
     const session = { proc, ended: false }
     current = session
+    let source = ''
     const recognizer = createSwipeRecognizer(() => {
-      log.info('swipe from the left: opening the overlay')
+      log.info(`swipe from the left${source}: opening the overlay`)
       deps.onSwipe()
     })
     let buffer = ''
@@ -71,7 +72,17 @@ export function createTouchSwipeWatcher(deps: TouchSwipeDeps): TouchSwipeWatcher
         if (line.kind === 'ready') {
           restarts = 0
           log.info(line.touch ? 'touch watcher running' : 'no touchscreen: touch watcher idle')
-        } else recognizer.feed(line)
+        } else if (line.kind === 'info') log.debug(`touch watcher: ${line.text}`)
+        else {
+          if (line.kind === 'down')
+            source =
+              line.source === 'mouse'
+                ? ' (mouse hook)'
+                : line.source === 'raw'
+                  ? ' (raw input)'
+                  : ''
+          recognizer.feed(line)
+        }
       }
     })
     proc.stderr.on('data', (chunk) => {

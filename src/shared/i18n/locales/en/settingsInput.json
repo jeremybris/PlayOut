@@ -60,7 +60,7 @@
     },
     "touchSwipe": {
       "label": "Swipe from the left to open the overlay",
-      "description": "On a touchscreen, swipe right from the left side of the screen during a game. Start a finger's width in from the edge: Windows keeps the very edge for its own swipe."
+      "description": "On a touchscreen, swipe right with one finger over the game, starting anywhere in the left half of the screen. Start a little way in from the very edge: a swipe from the edge itself also opens Windows' Widgets."
     }
   },
   "ingame": {

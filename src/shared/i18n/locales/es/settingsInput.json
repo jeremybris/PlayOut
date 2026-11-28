@@ -60,7 +60,7 @@
     },
     "touchSwipe": {
       "label": "Deslizar desde la izquierda para abrir la superposición",
-      "description": "En una pantalla táctil, desliza hacia la derecha desde el lado izquierdo de la pantalla durante una partida. Empieza a un dedo de distancia del borde: Windows reserva el borde mismo para su propio gesto."
+      "description": "En una pantalla táctil, desliza hacia la derecha con un dedo sobre el juego, empezando en cualquier punto de la mitad izquierda de la pantalla. Empieza un poco hacia dentro del borde: un gesto desde el borde mismo también abre los widgets de Windows."
     }
   },
   "ingame": {

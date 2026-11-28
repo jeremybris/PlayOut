@@ -371,7 +371,8 @@ export function createOverlaySuite(deps: OverlaySuiteDeps): OverlaySuite {
     gameRunning: () => deps.launcher.running() !== null
   })
 
-  // A swipe from the left edge of a touchscreen opens the overlay while a game runs (Settings › Controls).
+  // A swipe to the right from the left half of a touchscreen opens the overlay while a game runs (Settings › Controls).
+  // It only opens, never closes; the recognizer fires at most once a second (touch-swipe/gesture.ts).
   const touchSwipe = createTouchSwipeWatcher({
     log: deps.log('touch-swipe'),
     onSwipe: () => {

@@ -970,9 +970,10 @@ overlay over it. Press it again, or B, to go back to the game.
 - Turning these options (or the home button) off puts everything back as it was.
 - **Pause:** while the overlay is open the game is frozen, so it takes none of your buttons. It runs on when the
   overlay closes. Turn off **Pause the game while the overlay is open** for online games that would disconnect.
-- **Touch:** on a touchscreen, swipe right from the left side of the screen during a game to open the overlay. Start a
-  finger's width in from the edge, because Windows keeps the very edge for its own swipe. Turn it off with **Swipe from
-  the left to open the overlay**.
+- **Touch:** on a touchscreen, swipe right with one finger over the game, starting anywhere in the left half of the
+  screen, to open the overlay. Start a little way in from the very edge: a swipe from the edge itself also opens
+  Windows' Widgets. Touches over other programs (on a second screen, say) and over PlayOut do not open it. Turn it off
+  with **Swipe from the left to open the overlay**.
 - **Power:** pick a profile: Silent, Balanced, Performance, Custom, or Off, which leaves Windows as it is.
   - Each profile sets the Windows power mode, the CPU's maximum speed and boost, and on ASUS laptops the firmware's
     Whisper / Standard / Performance mode.
