@@ -8,6 +8,7 @@ import { defaultSettings } from '../../shared/defaults'
 import type {
   AchievementsInfo,
   Game,
+  GameMetadata,
   LaunchResult,
   LibraryTabDef,
   PlaySession,
@@ -28,9 +29,13 @@ import type { Moonlight } from './moonlight'
 import { markPs3HddInUse } from '../emulation/ps3-hdd'
 import { syntheticIso } from '../emulation/disc-test-helpers'
 import { createSecretsStore, type SecretsStore } from './secrets'
+import type { IgdbLoginStatus } from '../scrapers/igdb-login'
+import { fillSyncedIgdbScores } from '../scrapers/review-scores'
+import { offeredIgdbScore, type SyncedIgdbScore } from './review-scores-sync'
 import type { StreamLaunchServerDeps } from './stream-launch'
 import {
   createStreamingService,
+  IGDB_EDIT_QUIET_MS,
   friendlyNetError,
   hostOfflineMessage,
   HOST_TRANSFER_ATTEMPTS,
@@ -255,6 +260,10 @@ async function setup(options: {
   /** LibraryService's host-game parts (viewRemote, onRemoteViewChange, adoptRemoteMetadataEdit). */
   remoteView?: Partial<StreamingServiceDeps['library']>
   fillLogins?: StreamingServiceDeps['fillLogins']
+  igdbLogin?: StreamingServiceDeps['igdbLogin']
+  fillReviewScores?: StreamingServiceDeps['fillReviewScores']
+  /** The service's logger (default quiet). */
+  log?: Logger
   firstStart?: boolean
   /** The Library tabs sync on (its file in the data folder; a winning copy goes into the fake settings). */
   syncTabs?: { afterChangeMs?: number }
@@ -296,6 +305,8 @@ async function setup(options: {
     },
     ...(options.recompFor ? { recompFor: options.recompFor } : {}),
     ...(options.fillLogins ? { fillLogins: options.fillLogins } : {}),
+    ...(options.igdbLogin ? { igdbLogin: options.igdbLogin } : {}),
+    ...(options.fillReviewScores ? { fillReviewScores: options.fillReviewScores } : {}),
     ...(options.syncTabs
       ? {
           libraryTabs: {
@@ -318,7 +329,7 @@ async function setup(options: {
     launcher,
     scan,
     events,
-    log: quiet,
+    log: options.log ?? quiet,
     dataDir,
     appVersion: '0.1.0',
     appCommand: '"PlayOut.exe" --stream-launch',
@@ -2753,7 +2764,9 @@ describe('copying from the hosts', () => {
         metadata: {
           description: 'Escape the underworld.',
           genres: ['Roguelike'],
-          hltb: { main: 22 }
+          hltb: { main: 22 },
+          // An IGDB score comes with the review scores sync instead (keyed and dated for this PC's copy).
+          reviewScore: { source: 'igdb', score: 93, updatedAt: '2026-10-01T00:00:00.000Z' }
         },
         mediaKinds: ['cover', 'logo']
       },
@@ -6253,5 +6266,678 @@ describe("a host game's achievements", () => {
     await expect(failing.service.achievementsFor('remote:host-1:steam:620')).rejects.toThrow(
       /Living Room could not be reached/
     )
+  })
+})
+
+describe('IGDB login kept the same both ways', () => {
+  const ctx: RequestContext = {
+    client: { id: 'client-1', name: 'Laptop' },
+    address: '192.168.1.30'
+  }
+  const T_OLD = Date.parse('2026-10-01T00:00:00.000Z')
+  const T_NEW = Date.parse('2026-11-28T10:00:00.000Z')
+
+  /** What igdb-login.ts knows (by "id|secret"), Settings as the app writes an adopted pair, and every log line. */
+  function igdbDeps(known: Record<string, IgdbLoginStatus> = {}): {
+    dep: NonNullable<StreamingServiceDeps['igdbLogin']>
+    verify: ReturnType<typeof vi.fn>
+    adopt: ReturnType<typeof vi.fn>
+    known: Record<string, IgdbLoginStatus>
+    ref: { settings?: FakeSettings }
+    /** What verify finds for this PC's own pair. */
+    twitch: { answer: IgdbLoginStatus }
+  } {
+    const ref: { settings?: FakeSettings } = {}
+    const twitch: { answer: IgdbLoginStatus } = { answer: 'unknown' }
+    const verify = vi.fn(async () => {
+      const { clientId, clientSecret } = ref.settings!.get().scrapers.igdb
+      if (twitch.answer !== 'unknown') known[`${clientId}|${clientSecret}`] = twitch.answer
+    })
+    const adopt = vi.fn((login: { clientId: string; clientSecret: string; changedAt: string }) =>
+      ref.settings!.set((x) => Object.assign(x.scrapers.igdb, login))
+    )
+    return {
+      dep: {
+        status: (id, secret) => known[`${id}|${secret}`] ?? 'unknown',
+        verify,
+        adopt
+      },
+      verify,
+      adopt,
+      known,
+      ref,
+      twitch
+    }
+  }
+
+  function recordingLog(): { log: Logger; lines: string[] } {
+    const lines: string[] = []
+    const add =
+      (level: string) =>
+      (...args: unknown[]): void => {
+        lines.push(
+          `${level} ${args.map((a) => (a instanceof Error ? a.message : String(a))).join(' ')}`
+        )
+      }
+    return {
+      log: { debug: add('debug'), info: add('info'), warn: add('warn'), error: add('error') },
+      lines
+    }
+  }
+
+  async function igdbHost(
+    pair: { clientId: string; clientSecret: string; changedAt?: string },
+    known: Record<string, IgdbLoginStatus> = {},
+    patch: (s: Settings) => void = () => {},
+    secrets?: SecretsStore,
+    now?: () => number
+  ): Promise<{
+    s: Setup
+    handlers: HostHandlers
+    deps: ReturnType<typeof igdbDeps>
+    lines: string[]
+    seen: PlayOutEvents['streaming:igdb-login'][]
+  }> {
+    const calls: string[] = []
+    const { io, server } = hostIo(calls)
+    const deps = igdbDeps(known)
+    const { log, lines } = recordingLog()
+    const s = await setup({
+      io: now ? { ...io, now } : io,
+      calls,
+      log,
+      igdbLogin: deps.dep,
+      ...(secrets ? { secrets } : {}),
+      settings: (x) => {
+        x.streaming.hostEnabled = true
+        x.scrapers.igdb = { ...pair }
+        patch(x)
+      }
+    })
+    deps.ref.settings = s.settings
+    const seen = recorder(s.events, 'streaming:igdb-login')
+    await s.service.start()
+    await s.service.idle()
+    return { s, handlers: server.deps!.handlers, deps, lines, seen }
+  }
+
+  const body = (
+    clientSecret: string,
+    changedAt: number,
+    works: IgdbLoginStatus = 'unknown',
+    clientId = 'app-id'
+  ): Record<string, unknown> => ({ clientId, clientSecret, changedAt, works, now: Date.now() })
+
+  it("as host: its refused secret is replaced by the client's new one (the user's case), and only the PC's name is logged", async () => {
+    const { s, handlers, lines, seen } = await igdbHost(
+      { clientId: 'app-id', clientSecret: 'old-secret-value' },
+      { 'app-id|old-secret-value': 'rejected' }
+    )
+    const answer = (await handlers.igdbLogin!(ctx, body('new-secret-value', T_NEW))) as Record<
+      string,
+      unknown
+    >
+    expect(s.settings.get().scrapers.igdb).toMatchObject({
+      clientId: 'app-id',
+      clientSecret: 'new-secret-value'
+    })
+    expect(Math.abs(Date.parse(s.settings.get().scrapers.igdb.changedAt!) - T_NEW)).toBeLessThan(
+      2000
+    )
+    expect(answer).toMatchObject({ clientId: 'app-id', clientSecret: 'new-secret-value' })
+    expect(seen).toEqual([{ pcName: 'Laptop' }])
+    expect(lines).toContain('info IGDB login taken from Laptop')
+    for (const line of lines) {
+      expect(line).not.toContain('new-secret-value')
+      expect(line).not.toContain('old-secret-value')
+    }
+  })
+
+  it('as host: keeps its working pair against an older or untried one, and answers with it', async () => {
+    const { s, handlers, deps, seen } = await igdbHost(
+      {
+        clientId: 'app-id',
+        clientSecret: 'host-secret',
+        changedAt: new Date(T_NEW).toISOString()
+      },
+      { 'app-id|host-secret': 'works' }
+    )
+    const answer = (await handlers.igdbLogin!(ctx, body('stale-secret', T_OLD, 'works'))) as Record<
+      string,
+      unknown
+    >
+    expect(answer).toMatchObject({ clientSecret: 'host-secret', works: 'works' })
+    expect(Math.abs((answer.changedAt as number) - T_NEW)).toBeLessThan(1)
+    // A newer pair nobody has tried yet does not replace a working one either.
+    await handlers.igdbLogin!(ctx, body('untried', T_NEW + 1000, 'unknown'))
+    expect(s.settings.get().scrapers.igdb.clientSecret).toBe('host-secret')
+    expect(deps.adopt).not.toHaveBeenCalled()
+    expect(seen).toEqual([])
+  })
+
+  it('as host: the newest change wins between two working pairs; a refused pair never wins', async () => {
+    const { s, handlers } = await igdbHost(
+      { clientId: 'app-id', clientSecret: 'host-secret', changedAt: new Date(T_OLD).toISOString() },
+      { 'app-id|host-secret': 'works', 'app-id|refused-here': 'rejected' }
+    )
+    await handlers.igdbLogin!(ctx, body('refused-there', T_NEW, 'rejected'))
+    await handlers.igdbLogin!(ctx, body('refused-here', T_NEW, 'works'))
+    expect(s.settings.get().scrapers.igdb.clientSecret).toBe('host-secret')
+    await handlers.igdbLogin!(ctx, body('client-secret', T_NEW, 'works'))
+    expect(s.settings.get().scrapers.igdb.clientSecret).toBe('client-secret')
+  })
+
+  it("as host: tries its own untried pair once before deciding against the client's working one", async () => {
+    const { s, handlers, deps } = await igdbHost({
+      clientId: 'app-id',
+      clientSecret: 'host-secret'
+    })
+    deps.twitch.answer = 'rejected'
+    await handlers.igdbLogin!(ctx, body('client-secret', T_OLD, 'works'))
+    expect(deps.verify).toHaveBeenCalledTimes(1)
+    expect(s.settings.get().scrapers.igdb.clientSecret).toBe('client-secret')
+  })
+
+  it('as host: a pair the user is typing is neither replaced nor handed out until it settles', async () => {
+    let t = T_NEW
+    const { s, handlers, deps } = await igdbHost(
+      { clientId: 'app-id', clientSecret: 'host-secret' },
+      { 'app-id|host-secret': 'rejected' },
+      () => {},
+      undefined,
+      () => t
+    )
+    // The user pastes a new Client ID; the secret comes minutes later (made at dev.twitch.tv meanwhile).
+    s.settings.set((x) => (x.scrapers.igdb.clientId = 'new-app-id'))
+    t += 60_000
+    expect(await handlers.igdbLogin!(ctx, body('client-secret', T_NEW, 'works'))).toBeNull()
+    expect(deps.adopt).not.toHaveBeenCalled()
+    expect(deps.verify).not.toHaveBeenCalled()
+    expect(s.settings.get().scrapers.igdb.clientId).toBe('new-app-id')
+    // Left half-typed past the wait: tried with Twitch, refused, and the client's working pair is taken.
+    t += IGDB_EDIT_QUIET_MS
+    deps.twitch.answer = 'rejected'
+    await handlers.igdbLogin!(ctx, body('client-secret', T_NEW, 'works'))
+    expect(s.settings.get().scrapers.igdb).toMatchObject({
+      clientId: 'app-id',
+      clientSecret: 'client-secret'
+    })
+  })
+
+  it('as host: a pair just typed that Twitch accepts is exchanged at once', async () => {
+    let t = T_NEW
+    const { s, handlers, deps } = await igdbHost(
+      { clientId: 'app-id', clientSecret: 'host-secret' },
+      {},
+      () => {},
+      undefined,
+      () => t
+    )
+    s.settings.set((x) => (x.scrapers.igdb.clientSecret = 'typed-secret'))
+    deps.known['app-id|typed-secret'] = 'works'
+    t += 1000
+    expect(await handlers.igdbLogin!(ctx, body('client-secret', T_OLD, 'works'))).toMatchObject({
+      clientSecret: 'typed-secret',
+      works: 'works'
+    })
+    expect(deps.adopt).not.toHaveBeenCalled()
+  })
+
+  it('as host: nothing (403) while "Share my logins" is off, nor with its own host', async () => {
+    const off = await igdbHost(
+      { clientId: 'app-id', clientSecret: 'host-secret' },
+      { 'app-id|host-secret': 'rejected' },
+      (x) => (x.streaming.shareLogins = false)
+    )
+    expect(await off.handlers.igdbLogin!(ctx, body('client-secret', T_NEW))).toBeNull()
+    expect(off.s.settings.get().scrapers.igdb.clientSecret).toBe('host-secret')
+
+    const dir = await tempDir()
+    const secrets = await pairedSecrets(dir, [{ id: 'client-1', address: '192.168.1.30' }])
+    const mine = await igdbHost(
+      { clientId: 'app-id', clientSecret: 'host-secret' },
+      { 'app-id|host-secret': 'rejected' },
+      () => {},
+      secrets
+    )
+    expect(await mine.handlers.igdbLogin!(ctx, body('client-secret', T_NEW))).toBeNull()
+    expect(mine.deps.adopt).not.toHaveBeenCalled()
+  })
+
+  /** A client paired with host-1, whose IGDB exchange answers `answer` (the host's login message, or 'off' / 'old'). */
+  async function igdbClient(
+    pair: { clientId: string; clientSecret: string; changedAt?: string },
+    answer: (
+      sent: Record<string, unknown>
+    ) => Awaited<ReturnType<NonNullable<HostConnection['igdbLogin']>>>,
+    options: {
+      known?: Record<string, IgdbLoginStatus>
+      logins?: unknown
+      patch?: (s: Settings) => void
+      alsoClient?: boolean
+      now?: () => number
+    } = {}
+  ): Promise<{
+    s: Setup
+    exchange: ReturnType<typeof vi.fn>
+    fillLogins: ReturnType<typeof vi.fn>
+    deps: ReturnType<typeof igdbDeps>
+    lines: string[]
+    seen: PlayOutEvents['streaming:igdb-login'][]
+  }> {
+    const dir = await tempDir()
+    const secrets = await pairedSecrets(dir, [{ id: 'host-1', address: '192.168.1.5' }])
+    if (options.alsoClient)
+      await secrets.update((d) => {
+        d.clients.push({
+          id: 'host-1',
+          name: 'Living Room',
+          tokenHash: 'ab'.repeat(32),
+          pairedAt: '2026-11-01T00:00:00.000Z'
+        } as never)
+      })
+    const exchange = vi.fn(async (sent: unknown) => answer(sent as Record<string, unknown>))
+    const conn = fakeConnection({
+      igdbLogin: exchange,
+      logins: async () => options.logins ?? null
+    })
+    const deps = igdbDeps(options.known)
+    const ref: { settings?: FakeSettings } = {}
+    const fillLogins = vi.fn((patch: Partial<Settings['scrapers']>) =>
+      ref.settings!.set((x) => {
+        for (const [service, fields] of Object.entries(patch))
+          Object.assign((x.scrapers as unknown as Record<string, object>)[service]!, fields)
+      })
+    )
+    const { log, lines } = recordingLog()
+    const s = await setup({
+      secrets,
+      log,
+      fillLogins,
+      igdbLogin: deps.dep,
+      settings: (x) => {
+        x.scrapers.igdb = { ...pair }
+        options.patch?.(x)
+      },
+      io: {
+        hostClient: clientIo({ '192.168.1.5': conn }),
+        ...(options.now ? { now: options.now } : {})
+      }
+    })
+    ref.settings = s.settings
+    deps.ref.settings = s.settings
+    const seen = recorder(s.events, 'streaming:igdb-login')
+    await s.service.start()
+    return { s, exchange, fillLogins, deps, lines, seen }
+  }
+
+  const hostMessage = (
+    clientSecret: string,
+    changedAt: number,
+    works: IgdbLoginStatus,
+    clientId = 'app-id'
+  ): { answer: Record<string, unknown> } => ({
+    answer: { clientId, clientSecret, changedAt, works, now: Date.now() }
+  })
+
+  it("as client: a half-typed pair is not sent, nor replaced by the host's, while the user types it", async () => {
+    let t = T_NEW
+    const { s, exchange, deps, seen } = await igdbClient(
+      { clientId: 'app-id', clientSecret: 'old-secret', changedAt: new Date(T_OLD).toISOString() },
+      () => hostMessage('host-secret', T_OLD, 'works'),
+      { known: { 'app-id|old-secret': 'rejected' }, now: () => t }
+    )
+    // The fields are cleared to type a new pair: first the new Client ID.
+    s.settings.set((x) => {
+      x.scrapers.igdb.clientId = ''
+      x.scrapers.igdb.clientSecret = ''
+    })
+    s.settings.set((x) => (x.scrapers.igdb.clientId = 'new-app-id'))
+    t += 30_000
+    await s.service.refreshRemoteLibrary()
+    await new Promise((r) => setTimeout(r, 50))
+    expect(exchange).not.toHaveBeenCalled()
+    expect(deps.adopt).not.toHaveBeenCalled()
+    expect(s.settings.get().scrapers.igdb.clientId).toBe('new-app-id')
+    // The secret lands and Twitch accepts the pair: it goes to the host at the next exchange.
+    s.settings.set((x) => (x.scrapers.igdb.clientSecret = 'new-secret'))
+    deps.known['new-app-id|new-secret'] = 'works'
+    await s.service.refreshRemoteLibrary()
+    await until(() => exchange.mock.calls.length > 0)
+    expect(exchange.mock.calls[0]![0]).toMatchObject({
+      clientId: 'new-app-id',
+      clientSecret: 'new-secret',
+      works: 'works'
+    })
+    expect(seen).toEqual([])
+  })
+
+  it("as client: sends its login when it reaches the host, takes the host's newer working one, and nothing goes back", async () => {
+    let hostPair = hostMessage('host-new-secret', T_NEW, 'works')
+    const { s, exchange, fillLogins, lines, seen } = await igdbClient(
+      { clientId: 'app-id', clientSecret: 'old-secret', changedAt: new Date(T_OLD).toISOString() },
+      () => hostPair,
+      {
+        known: { 'app-id|old-secret': 'works' },
+        // GET /v1/logins also has the IGDB login: not filled twice, the other services still are.
+        logins: {
+          igdb: { clientId: 'app-id', clientSecret: 'host-new-secret' },
+          steamgriddb: { apiKey: 'fake-key-1' }
+        }
+      }
+    )
+    await s.service.refreshRemoteLibrary()
+    await until(() => seen.length > 0)
+    expect(exchange.mock.calls[0]![0]).toMatchObject({
+      clientId: 'app-id',
+      clientSecret: 'old-secret',
+      changedAt: T_OLD,
+      works: 'works'
+    })
+    expect(s.settings.get().scrapers.igdb.clientSecret).toBe('host-new-secret')
+    expect(seen).toEqual([{ pcName: 'Living Room' }])
+    await until(() => fillLogins.mock.calls.length > 0)
+    expect(fillLogins).toHaveBeenCalledWith({ steamgriddb: { apiKey: 'fake-key-1' } })
+    expect(lines.filter((l) => l.includes('IGDB login taken'))).toEqual([
+      'info IGDB login taken from Living Room'
+    ])
+    expect(lines.join('\n')).not.toMatch(/old-secret|host-new-secret/)
+
+    // The next exchange: this PC now sends the host's own pair and stamp, and takes nothing more.
+    hostPair = hostMessage('host-new-secret', T_NEW, 'works')
+    const before = exchange.mock.calls.length
+    await s.service.refreshRemoteLibrary()
+    await until(() => exchange.mock.calls.length > before)
+    await new Promise((r) => setTimeout(r, 50))
+    const sent = exchange.mock.calls[before]![0] as Record<string, unknown>
+    expect(sent).toMatchObject({ clientSecret: 'host-new-secret' })
+    expect(Math.abs((sent.changedAt as number) - T_NEW)).toBeLessThan(2000)
+    expect(seen).toHaveLength(1)
+  })
+
+  it("as client: keeps its own newer working pair; the host's stale one never comes back", async () => {
+    const { s, exchange, seen } = await igdbClient(
+      { clientId: 'app-id', clientSecret: 'new-secret', changedAt: new Date(T_NEW).toISOString() },
+      () => hostMessage('stale-secret', T_OLD, 'works'),
+      { known: { 'app-id|new-secret': 'works' } }
+    )
+    await s.service.refreshRemoteLibrary()
+    await until(() => exchange.mock.calls.length > 0)
+    await new Promise((r) => setTimeout(r, 50))
+    expect(s.settings.get().scrapers.igdb.clientSecret).toBe('new-secret')
+    expect(seen).toEqual([])
+  })
+
+  it('as client: an older host (404) gets the IGDB login filled only when this PC has none, as before', async () => {
+    const { s, fillLogins, seen } = await igdbClient(
+      { clientId: '', clientSecret: '' },
+      () => 'old',
+      { logins: { igdb: { clientId: 'app-id', clientSecret: 'host-secret' } } }
+    )
+    await s.service.refreshRemoteLibrary()
+    await until(() => fillLogins.mock.calls.length > 0)
+    expect(fillLogins).toHaveBeenCalledWith({
+      igdb: { clientId: 'app-id', clientSecret: 'host-secret' }
+    })
+    expect(seen).toEqual([])
+  })
+
+  it('as client: sends nothing while its own "Share my logins" is off, nor to a host that is also its client', async () => {
+    const off = await igdbClient(
+      { clientId: 'app-id', clientSecret: 'mine' },
+      () => hostMessage('theirs', T_NEW, 'works'),
+      { patch: (x) => (x.streaming.shareLogins = false) }
+    )
+    await off.s.service.refreshRemoteLibrary()
+    await new Promise((r) => setTimeout(r, 50))
+    expect(off.exchange).not.toHaveBeenCalled()
+    expect(off.s.settings.get().scrapers.igdb.clientSecret).toBe('mine')
+
+    const both = await igdbClient(
+      { clientId: 'app-id', clientSecret: 'mine' },
+      () => hostMessage('theirs', T_NEW, 'works'),
+      { alsoClient: true }
+    )
+    await both.s.service.refreshRemoteLibrary()
+    await new Promise((r) => setTimeout(r, 50))
+    expect(both.exchange).not.toHaveBeenCalled()
+  })
+
+  it('as client: a login changed here goes to the host shortly, tried with Twitch first', async () => {
+    const { s, exchange, deps } = await igdbClient(
+      {
+        clientId: 'app-id',
+        clientSecret: 'typed-secret',
+        changedAt: new Date(T_NEW).toISOString()
+      },
+      (sent) => ({ answer: { ...sent, now: Date.now() } })
+    )
+    await s.service.refreshRemoteLibrary()
+    await until(() => exchange.mock.calls.length > 0)
+    deps.twitch.answer = 'works'
+    const before = exchange.mock.calls.length
+    s.service.igdbLoginChanged!()
+    await until(() => exchange.mock.calls.length > before, 4000)
+    expect(deps.verify).toHaveBeenCalled()
+    expect(exchange.mock.calls[before]![0]).toMatchObject({
+      clientSecret: 'typed-secret',
+      works: 'works'
+    })
+  })
+})
+
+describe('IGDB review scores with paired computers', () => {
+  const ctxOf = (id: string): RequestContext => ({
+    client: { id, name: id },
+    address: '192.168.1.30'
+  })
+  const T1 = Date.parse('2026-10-10T10:00:00.000Z')
+  const iso = (t: number): string => new Date(t).toISOString()
+  const igdbScore = (score: number, at = T1): GameMetadata['reviewScore'] => ({
+    source: 'igdb',
+    score,
+    count: 30,
+    igdbId: 500 + score,
+    via: 'title:x',
+    updatedAt: iso(at)
+  })
+  /** A host's offer as a host sends it: each game's own IGDB score beside its metadata. */
+  const wire = (games: Game[]) => async (): Promise<unknown[]> =>
+    JSON.parse(
+      JSON.stringify(games.map((g) => ({ ...g, igdbScore: offeredIgdbScore(g) })))
+    ) as unknown[]
+
+  /** What main/index.ts does: fillSyncedIgdbScores over the test's games. */
+  function filler(
+    games: Game[]
+  ): Mock<(fills: { gameId: string; entry: SyncedIgdbScore }[]) => string[]> {
+    return vi.fn((fills: { gameId: string; entry: SyncedIgdbScore }[]) =>
+      fillSyncedIgdbScores(
+        {
+          getGame: (id) => games.find((g) => g.id === id),
+          applyMetadata: (id, update) => {
+            const g = games.find((x) => x.id === id)!
+            g.metadata = { ...g.metadata, ...update.metadata }
+          }
+        },
+        fills,
+        Date.now()
+      )
+    )
+  }
+
+  it("as client: takes the host's IGDB scores it has none for, and gives the host the ones the host lacks, once", async () => {
+    const mine = [
+      game({
+        id: 'gog:1',
+        source: 'gog',
+        title: 'Gris',
+        metadata: { reviewScore: { via: 'title:Gris', missedAt: iso(T1) } }
+      }),
+      game({
+        id: 'gog:2',
+        source: 'gog',
+        title: 'Inside',
+        user: { metadataEdits: { reviewScore: { score: 12 } } } as Game['user']
+      }),
+      game({
+        id: 'gog:3',
+        source: 'gog',
+        title: 'Tunic',
+        metadata: { reviewScore: igdbScore(85) }
+      }),
+      game({
+        id: 'steam:4',
+        source: 'steam',
+        title: 'Celeste',
+        metadata: { reviewScore: { source: 'steam', score: 94, updatedAt: iso(T1) } }
+      })
+    ]
+    const hostGames = [
+      game({ id: 'gog:1', source: 'gog', title: 'Gris', metadata: { reviewScore: igdbScore(81) } }),
+      game({
+        id: 'gog:2',
+        source: 'gog',
+        title: 'Inside',
+        metadata: { reviewScore: igdbScore(70) }
+      }),
+      game({ id: 'gog:3', source: 'gog', title: 'Tunic' }),
+      game({
+        id: 'steam:4',
+        source: 'steam',
+        title: 'Celeste',
+        metadata: { reviewScore: igdbScore(60) }
+      })
+    ]
+    const dir = await tempDir()
+    const secrets = await pairedSecrets(dir, [{ id: 'host-1', address: '192.168.1.5' }])
+    const reviewScores = vi.fn(async () => ({ taken: 1, now: Date.now() }))
+    const fillReviewScores = filler(mine)
+    const s = await setup({
+      secrets,
+      games: mine,
+      fillReviewScores,
+      io: {
+        hostClient: clientIo({
+          '192.168.1.5': fakeConnection({ library: wire(hostGames), reviewScores })
+        })
+      }
+    })
+    await s.service.start()
+    await s.service.refreshRemoteLibrary()
+    await until(() => reviewScores.mock.calls.length > 0)
+    // Filled: the miss. Never over the user's own score, nor over this PC's Steam score.
+    expect(mine[0]!.metadata.reviewScore).toMatchObject({ source: 'igdb', score: 81, igdbId: 581 })
+    expect(mine[1]!.metadata.reviewScore).toBeUndefined()
+    expect(mine[3]!.metadata.reviewScore).toMatchObject({ source: 'steam', score: 94 })
+    // Sent: this PC's IGDB score of the game the host has none for.
+    expect(reviewScores.mock.calls[0]).toMatchObject([
+      [{ id: 'gog:3', score: 85, igdbId: 585, at: T1 }],
+      expect.any(Number)
+    ])
+    // The next refresh sends nothing new.
+    await s.service.refreshRemoteLibrary()
+    await new Promise((r) => setTimeout(r, 50))
+    expect(reviewScores).toHaveBeenCalledTimes(1)
+  })
+
+  it("as host: offers each game's own IGDB score, never the metadata cloud's laid over it", async () => {
+    const games = [
+      game({
+        id: 'gog:1',
+        source: 'gog',
+        title: 'A',
+        metadata: { reviewScore: { via: 'title:A', missedAt: iso(T1) } }
+      }),
+      game({ id: 'gog:2', source: 'gog', title: 'B', metadata: { reviewScore: igdbScore(40) } })
+    ]
+    const calls: string[] = []
+    const { io, server } = hostIo(calls)
+    const s = await setup({
+      io,
+      calls,
+      games,
+      remoteView: {
+        cloudFields: (g: Game) =>
+          g.id === 'gog:1' ? { reviewScore: { source: 'igdb', score: 90 } } : undefined
+      },
+      settings: (x) => (x.streaming.hostEnabled = true)
+    })
+    await s.service.start()
+    await s.service.idle()
+    const offer = (await server.deps!.handlers.library(ctxOf('client-1'))) as (Game & {
+      igdbScore?: unknown
+    })[]
+    const a = offer.find((g) => g.id === 'gog:1')!
+    const b = offer.find((g) => g.id === 'gog:2')!
+    // The client's card shows the cloud's score, but no client copy takes it as IGDB's.
+    expect(a.metadata.reviewScore?.score).toBe(90)
+    expect(a.igdbScore).toBeUndefined()
+    expect(b.igdbScore).toEqual({ score: 40, count: 30, igdbId: 540, updatedAt: iso(T1) })
+  })
+
+  it('as host: fills only the offered games without a score, never a score or the user’s edit', async () => {
+    const games = [
+      game({ id: 'gog:1', source: 'gog', title: 'A' }),
+      game({ id: 'gog:2', source: 'gog', title: 'B', metadata: { reviewScore: igdbScore(40) } }),
+      game({
+        id: 'gog:3',
+        source: 'gog',
+        title: 'C',
+        user: { metadataEdits: { reviewScore: { score: 1 } } } as Game['user']
+      }),
+      game({ id: 'gog:4', source: 'gog', title: 'D', hidden: true })
+    ]
+    const calls: string[] = []
+    const { io, server } = hostIo(calls)
+    const fillReviewScores = filler(games)
+    const s = await setup({
+      io,
+      calls,
+      games,
+      fillReviewScores,
+      settings: (x) => (x.streaming.hostEnabled = true)
+    })
+    await s.service.start()
+    await s.service.idle()
+    const handlers = server.deps!.handlers
+    const scores = ['gog:1', 'gog:2', 'gog:3', 'gog:4', 'gog:404'].map((id) => ({
+      id,
+      score: 77,
+      at: T1
+    }))
+    expect(handlers.reviewScores!(ctxOf('client-1'), { scores, now: Date.now() })).toMatchObject({
+      taken: 1
+    })
+    expect(games[0]!.metadata.reviewScore).toMatchObject({ source: 'igdb', score: 77 })
+    expect(games[1]!.metadata.reviewScore?.score).toBe(40)
+    expect(games[2]!.metadata.reviewScore).toBeUndefined()
+    expect(games[3]!.metadata.reviewScore).toBeUndefined()
+  })
+
+  it("as host: nothing with a PC that is this PC's own host", async () => {
+    const dir = await tempDir()
+    const secrets = await pairedSecrets(dir, [{ id: 'client-1', address: '192.168.1.30' }])
+    const games = [game({ id: 'gog:1', source: 'gog', title: 'A' })]
+    const calls: string[] = []
+    const { io, server } = hostIo(calls)
+    const fillReviewScores = filler(games)
+    const s = await setup({
+      io,
+      calls,
+      games,
+      secrets,
+      fillReviewScores,
+      settings: (x) => (x.streaming.hostEnabled = true)
+    })
+    await s.service.start()
+    await s.service.idle()
+    expect(
+      server.deps!.handlers.reviewScores!(ctxOf('client-1'), {
+        scores: [{ id: 'gog:1', score: 50, at: T1 }],
+        now: Date.now()
+      })
+    ).toBeNull()
+    expect(fillReviewScores).not.toHaveBeenCalled()
   })
 })

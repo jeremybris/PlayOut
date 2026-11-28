@@ -492,7 +492,8 @@ _Released <date> · developer · publisher_ and the action bar:
   game HowLongToBeat times as Solo; just _Play time_ when it has no time).
 - The review score comes next: **Steam** (the share of positive Steam user reviews, "93%") for games on Steam, else
   **IGDB** (IGDB's user rating out of 100, "84"; needs the IGDB credentials of Settings → Metadata, section 6.1). It
-  reads _—_ until the score has arrived, or when neither has one.
+  reads _—_ until the score has arrived, or when neither has one. An IGDB score stays as it is once read (section
+  6.1, _Review scores_): only **Refresh metadata** on the game, or **Refresh all metadata**, reads it again.
 - **Players** (Steam games): a green bar for the most players the game ever had online at once, with an orange bar
   over it for the players online now, and right of the bars the two numbers shortened (_952.5K_ over a line,
   _20.8K_ under it). The number online now is Steam's Web API count (read again after ten minutes when you open
@@ -756,6 +757,17 @@ host and **Moonlight** on the client (both open source, GPL-3, separate from Pla
      only fill services that computer has no login for: a login typed there is never replaced. They travel only over
      the paired, encrypted connection. Turn it off to keep them on this PC; logins already copied stay on the other
      computer until removed there.
+   - **The IGDB login goes both ways.** Twitch keeps one Client Secret per application, so a **New Secret** made for
+     one PC stops the old one on every other PC. With this switch on on both PCs, the host and each paired client
+     send each other their IGDB Client ID and Secret whenever the client reaches the host (every five minutes while
+     it is open) and a few seconds after you change them on a client. When the two differ, the one that works wins:
+     a PC whose own login Twitch refuses takes the other's, and a login Twitch refused is never taken. When both
+     work (or neither has been tried yet), the one changed most recently wins. So a new secret typed on any PC
+     reaches the others, and an old secret never comes back. While you type a new login (the Client ID first, the Secret
+     a few minutes later), it stays out of this for up to ten minutes, so a half-typed login is neither sent nor
+     replaced; as soon as Twitch accepts it, it is sent. A PC that takes another's login shows _IGDB login
+     updated from (PC name)_ and then reads the review scores it is missing. A host from before this version only
+     fills an empty IGDB login, as for the other services.
 2. **Windows Firewall**: the first time hosting starts, PlayOut asks once for administrator rights to open its own
    ports (TCP 47900 and UDP 47901) on every kind of network. This includes a home network that Windows calls
    _Public_, and it switches off any rule from an earlier "Block" answer for PlayOut. Without this, the other PC
@@ -1642,9 +1654,10 @@ To fix it, open https://dev.twitch.tv/console/apps → your application → **Ma
 new Client Secret (and the Client ID, if the application is new) into Settings → Metadata → IGDB. As soon as the
 new credentials are saved the red line goes away; once Twitch accepts them, PlayOut reads the review scores of the
 games that have none (a score you entered yourself in a game's Edit sheet is never replaced, and scores already
-read stay). Descriptions and art that were missed meanwhile come with **Refresh missing** or a game's **Refresh
-metadata**. **Check again** asks Twitch about the saved credentials once more; if they do work, the refusal is
-lifted the same way.
+read stay). With paired computers, typing the new secret on one PC is enough: it reaches the others (section 4.3,
+_The IGDB login goes both ways_). Descriptions and art that were missed meanwhile come with **Refresh missing** or a
+game's **Refresh metadata**. **Check again** asks Twitch about the saved credentials once more; if they do work, the
+refusal is lifted the same way.
 
 **ScreenScraper** (ROM metadata and art matched by file hash: boxes, wheels / logos, screenshots, fan art)
 
@@ -1756,9 +1769,16 @@ or fewer than about ten reviews) gets IGDB's user rating instead, with the IGDB 
 Settings → Metadata → IGDB: found by its Steam app, its IGDB match, or a title search that only accepts the same
 name and a release year within a year of IGDB's (a short name such as _Mercenaries_ for _Mercenaries: Playground
 of Destruction_ counts too, for the main game only, never a DLC or a bundle, and only when the release years are
-within a year), a few a second. An IGDB score already read is kept while IGDB cannot be asked (its
-login removed or refused). Scores are read again every month; a game with none is asked again after
-a month. The bar at the bottom of the screen shows the progress.
+within a year), a few a second. Steam scores are read again every month; a game with none is asked again after
+a month. An IGDB score is kept as it is once read: it is not read again by its age, nor when the game gets a Steam
+version. Only Settings → Metadata → **Refresh all metadata** reads every game's IGDB score
+again, and a game's own **Refresh metadata** reads that game's (once its refresh has finished). Picking another
+match with **Search metadata…** (section 6.2) reads it again too: a score of the game it was wrongly matched to goes, even
+when IGDB has none for the right one. A refresh that finds no score, or cannot reach IGDB (its login removed, refused or offline), keeps the old score; one that could not
+reach IGDB is done once IGDB answers again. With paired computers, an IGDB score read on one PC fills the same game
+on the others when they have none (or IGDB found none for them), both ways: a score already there, a Steam score or
+one you entered yourself is never replaced. A game only on the host shows the host's score. The bar at the bottom of
+the screen shows the progress.
 
 ### 6.2 Fixing a wrong match
 

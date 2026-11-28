@@ -41,7 +41,7 @@
     },
     "shareLogins": {
       "label": "Share my logins with paired computers",
-      "description": "Gives paired computers this PC's metadata logins (SteamGridDB, IGDB, ScreenScraper, TheGamesDB, Steam) and RetroAchievements account. They use them only for the services they have no login for. Sent over the paired, encrypted connection."
+      "description": "Gives paired computers this PC's metadata logins (SteamGridDB, IGDB, ScreenScraper, TheGamesDB, Steam) and RetroAchievements account. They use them only for the services they have no login for. The IGDB login goes both ways: a new client secret made on any paired PC reaches the others (the newest login that works wins). Sent over the paired, encrypted connection."
     },
     "sunshineMissing": "Downloads when the host starts.",
     "sunshineDownload": "Sunshine download",

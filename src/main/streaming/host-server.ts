@@ -8,6 +8,8 @@ import type { Logger } from '../logger'
 import type { EmulationCommit, EmulationDelete, EmulationManifest } from './emulation-sync/types'
 import { UPLOAD_CHUNK_BYTES } from './emulation-sync/types'
 import { MAX_FAVORITES_BODY_BYTES } from './favorites-sync'
+import { MAX_IGDB_LOGIN_BODY_BYTES } from './igdb-login-sync'
+import { MAX_REVIEW_SCORES_BODY_BYTES } from './review-scores-sync'
 import { isMoonlightPin } from './pairing'
 import { MAX_PLAYTIME_BODY_BYTES } from './playtime-sync'
 import { MAX_TABS_DOC_BYTES } from './library-tabs-sync'
@@ -108,6 +110,21 @@ export interface HostHandlers {
    * off (Settings › Streaming) or for a PC that is this PC's own host.
    */
   logins(ctx: RequestContext): unknown
+  /**
+   * The IGDB login sync (igdb-login-sync.ts): `body` is the caller's `{ clientId, clientSecret, changedAt, works, now }`
+   * (unchecked); the answer is this PC's IGDB login after taking the caller's when it won, with this PC's clock. Null
+   * while sharing logins is off here, or for a PC that is this PC's own host. Absent: 404 (as an older PlayOut).
+   */
+  igdbLogin?(ctx: RequestContext, body: Record<string, unknown>): Promise<unknown>
+  /**
+   * The IGDB review scores sync (review-scores-sync.ts): `body` is the caller's `{ scores, now }` (unchecked: IGDB
+   * scores of games this PC offers, by their offered ids); this PC fills the games that have no score. The answer: how
+   * many were taken, and this PC's clock. Null for a PC that is this PC's own host. Absent: 404 (as an older PlayOut).
+   */
+  reviewScores?(
+    ctx: RequestContext,
+    body: Record<string, unknown>
+  ): { taken: number; now: number } | null
   /**
    * The Library tabs sync (library-tabs-sync.ts): `body` is the caller's `{ doc, now }` (unchecked); the answer is
    * this PC's copy after taking the caller's when newer, with this PC's clock. Null while the sync is off here, or for
@@ -351,6 +368,20 @@ export function createHostServer(deps: HostServerDeps): HostServer {
       const logins = handlers.logins(ctx)
       if (!logins) throw new HttpError(403, 'logins-off')
       return sendJson(res, 200, { logins })
+    }
+    if (method === 'POST' && route.length === 2 && route[0] === 'logins' && route[1] === 'igdb') {
+      if (!handlers.igdbLogin) throw new HttpError(404, 'not-found')
+      const body = await readJson(req, MAX_IGDB_LOGIN_BODY_BYTES)
+      const answer = await handlers.igdbLogin(ctx, body)
+      if (!answer) throw new HttpError(403, 'logins-off')
+      return sendJson(res, 200, answer)
+    }
+    if (method === 'POST' && route.length === 1 && route[0] === 'review-scores') {
+      if (!handlers.reviewScores) throw new HttpError(404, 'not-found')
+      const body = await readJson(req, MAX_REVIEW_SCORES_BODY_BYTES)
+      const answer = handlers.reviewScores(ctx, body)
+      if (!answer) throw new HttpError(403, 'review-scores-off')
+      return sendJson(res, 200, answer)
     }
     if (method === 'POST' && route.length === 1 && route[0] === 'library-tabs') {
       if (!handlers.libraryTabs) throw new HttpError(404, 'not-found')

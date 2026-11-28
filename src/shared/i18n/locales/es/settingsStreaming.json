@@ -41,7 +41,7 @@
     },
     "shareLogins": {
       "label": "Compartir mis inicios de sesión con los equipos emparejados",
-      "description": "Da a los equipos emparejados los inicios de sesión de metadatos de este PC (SteamGridDB, IGDB, ScreenScraper, TheGamesDB, Steam) y la cuenta de RetroAchievements. Solo los usan para los servicios en los que no tienen sesión. Se envían por la conexión emparejada y cifrada."
+      "description": "Da a los equipos emparejados los inicios de sesión de metadatos de este PC (SteamGridDB, IGDB, ScreenScraper, TheGamesDB, Steam) y la cuenta de RetroAchievements. Solo los usan para los servicios en los que no tienen sesión. El inicio de sesión de IGDB va en ambos sentidos: un nuevo secreto de cliente creado en cualquier equipo emparejado llega a los demás (gana el inicio de sesión más reciente que funcione). Se envían por la conexión emparejada y cifrada."
     },
     "sunshineMissing": "Se descarga cuando se inicia el host.",
     "sunshineDownload": "Descarga de Sunshine",

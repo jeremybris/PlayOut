@@ -1,6 +1,21 @@
 import type { ChildProcess } from 'child_process'
 import { playsOnlyRecomp, recompOnlyKey } from '../../shared/recomp-play'
 import { loginsToFill, loginsToShare, SERVICE_NAMES } from './host-logins'
+import { igdbLoginKey, type IgdbLoginStatus } from '../scrapers/igdb-login'
+import {
+  igdbLoginWire,
+  ownIgdbLogin,
+  parseIgdbLogin,
+  pickIgdbLogin,
+  type IgdbLoginSide
+} from './igdb-login-sync'
+import {
+  igdbScoreExchange,
+  offeredIgdbScore,
+  parseSyncedScores,
+  acceptsSyncedIgdbScore,
+  type SyncedIgdbScore
+} from './review-scores-sync'
 import {
   combinedFavorite,
   combinedStates,
@@ -255,6 +270,22 @@ export interface StreamingServiceDeps {
    */
   fillLogins?(patch: Partial<Settings['scrapers']>): void
   /**
+   * The IGDB login kept the same both ways with the paired PCs (igdb-login-sync.ts): what this PC knows of a pair
+   * (igdb-login.ts), one Twitch token request with this PC's own pair (records whether it works), and how a winning
+   * pair from another PC replaces this PC's (Settings, with that PC's stamp). Absent: the IGDB login is filled like
+   * the other logins.
+   */
+  igdbLogin?: {
+    status(clientId: string, clientSecret: string): IgdbLoginStatus
+    verify(): Promise<void>
+    adopt(login: { clientId: string; clientSecret: string; changedAt: string }): void
+  }
+  /**
+   * The IGDB review scores kept with the paired PCs (review-scores-sync.ts): a game of this PC takes another PC's IGDB
+   * score when it has none (none read, or a miss) and the user set none; the games that took one. Absent: not synced.
+   */
+  fillReviewScores?(fills: { gameId: string; entry: SyncedIgdbScore }[]): string[]
+  /**
    * The Library tabs sync with the paired PCs (library-tabs-sync.ts): its document's file (userData/
    * library-tabs-sync.json), and how a winning copy from another PC replaces this PC's tabs (settings
    * ui.libraryTabs). Absent: tabs are not synced.
@@ -443,6 +474,11 @@ export interface StreamingService {
    */
   remoteAchievementsChanged(): void
   /**
+   * This PC's IGDB login changed (the user's edit, or one taken from another PC): it is sent to every reachable host
+   * shortly (igdb-login-sync.ts). A host's own change reaches its clients at their next refresh.
+   */
+  igdbLoginChanged?(): void
+  /**
    * A host-only game (`remote:` id) as its host offers it, before this PC's cloud and edits are laid over it (the
    * Edit sheet's "scraped" layer); undefined when the remote library has no such game.
    */
@@ -499,6 +535,15 @@ export interface StreamingService {
 }
 
 const REFRESH_MS = 5 * 60_000
+/** A changed IGDB login goes to the hosts this long after the change (the settings wait already let both fields land). */
+const IGDB_PUSH_DELAY_MS = 1000
+/**
+ * After the user changes this PC's IGDB login, how long it is kept out of the exchange with the other PCs unless
+ * Twitch gives it a token sooner (a Client ID typed before its secret is a half pair, refused by Twitch).
+ */
+export const IGDB_EDIT_QUIET_MS = 10 * 60_000
+/** Longest wait for Twitch's answer about this PC's own IGDB login before deciding without it. */
+const IGDB_VERIFY_MS = 8000
 /**
  * A host that could not be reached is tried again sooner than the regular refresh, for as long as it stays unreachable:
  * 30 s, doubling up to RETRY_MAX_MS. Both PCs often restart together (an update), and the host's server is up a few
@@ -1621,9 +1666,18 @@ export function createStreamingService(deps: StreamingServiceDeps): StreamingSer
       touchClient(ctx)
       // A computer this PC is a client of never sees this PC's games (the library goes host to client only).
       if (isMyHost(ctx)) return []
+      const games = library.games()
+      // Each game's own IGDB score rides along beside the metadata (which has the metadata cloud's fields laid on).
+      const own = new Map(games.map((g) => [g.id, g]))
       const offer = hostOffer(
-        library.games().map((g) => offeredMetadata(g, library.cloudFields?.(g))),
-        deps.raHash ? { raHash: (g) => deps.raHash!(g) } : {}
+        games.map((g) => offeredMetadata(g, library.cloudFields?.(g))),
+        {
+          ...(deps.raHash ? { raHash: (g: Game) => deps.raHash!(g) } : {}),
+          igdbScore: (g: Game) => {
+            const raw = own.get(g.id)
+            return raw ? offeredIgdbScore(raw) : undefined
+          }
+        }
       )
       // This PC's favourites only while it syncs them (a client shows them on host-only games), and when its games
       // were last played only while it syncs play time (a client's Recent row and Recently played go by it).
@@ -1782,6 +1836,40 @@ export function createStreamingService(deps: StreamingServiceDeps): StreamingSer
       if (isMyHost(ctx)) return null
       const s = settings.get()
       return s.streaming.shareLogins ? loginsToShare(s.scrapers) : null
+    },
+
+    async igdbLogin(ctx, body) {
+      touchClient(ctx)
+      // Not with a PC that is this PC's own host (a pairing both ways), and only while sharing logins is on here.
+      if (!deps.igdbLogin || isMyHost(ctx) || !settings.get().streaming.shareLogins) return null
+      // A pair being typed here is neither replaced nor handed out (answered like sharing off: nothing changes).
+      if (igdbEditing()) return null
+      const t = now()
+      const theirNow = typeof body.now === 'number' && Number.isFinite(body.now) ? body.now : t
+      const theirs = parseIgdbLogin(body, t, theirNow - t)
+      if (theirs) await igdbSerial(() => decideIgdbLogin(theirs, true, ctx.client.name))
+      if (!settings.get().streaming.shareLogins) return null
+      return igdbLoginWire(ownIgdb(), now())
+    },
+
+    reviewScores(ctx, body) {
+      touchClient(ctx)
+      // Not with a PC that is this PC's own host (it gets none of this PC's games).
+      if (!deps.fillReviewScores || isMyHost(ctx)) return null
+      const t = now()
+      const theirNow = typeof body.now === 'number' && Number.isFinite(body.now) ? body.now : t
+      const fills: { gameId: string; entry: SyncedIgdbScore }[] = []
+      for (const e of parseSyncedScores(body.scores, t, theirNow - t) ?? []) {
+        // Only a game this PC offers, that has no score of its own.
+        const game = offeredGame(e.id)
+        if (game && acceptsSyncedIgdbScore(game)) fills.push({ gameId: game.id, entry: e })
+      }
+      const taken = fills.length ? deps.fillReviewScores(fills).length : 0
+      if (taken)
+        log.info(
+          `IGDB review scores taken from ${ctx.client.name}: ${taken} game${taken === 1 ? '' : 's'}`
+        )
+      return { taken, now: now() }
     },
 
     libraryTabs(ctx, body) {
@@ -2472,17 +2560,187 @@ export function createStreamingService(deps: StreamingServiceDeps): StreamingSer
     }
   }
 
+  // --- the IGDB login, both ways (igdb-login-sync.ts) ---------------------------------------------------------------
+
+  /** The pairs this PC asked Twitch about this run (hashes): at most one token request per pair. */
+  const igdbVerified = new Set<string>()
+  /** One IGDB login decision at a time (a host answering two clients, a refresh and a push at once). */
+  let igdbChain: Promise<unknown> = Promise.resolve()
+  let igdbPushTimer: ReturnType<typeof setTimeout> | null = null
+  /**
+   * When the user last changed this PC's IGDB login (not a pair taken from another PC): Settings saves the Client ID
+   * and the Client Secret one at a time, often minutes apart (the secret is made at dev.twitch.tv in between), so
+   * a half-typed pair must neither leave this PC nor be replaced under the user (igdbEditing).
+   */
+  let igdbEditedAt = 0
+  /** The pair as last seen in Settings, and the last pair taken from another PC (hashes). */
+  let igdbSeenKey = igdbPairKey(settings.get())
+  let igdbAdoptedKey: string | null = null
+
+  function igdbPairKey(s: Settings): string {
+    return igdbLoginKey(s.scrapers.igdb.clientId ?? '', s.scrapers.igdb.clientSecret ?? '')
+  }
+
+  offs.push(
+    settings.onChange((next) => {
+      const key = igdbPairKey(next)
+      if (key === igdbSeenKey) return
+      igdbSeenKey = key
+      if (key === igdbAdoptedKey) return
+      igdbEditedAt = now()
+    })
+  )
+
+  /** Whether the user changed this PC's pair within IGDB_EDIT_QUIET_MS: no other PC's pair replaces it meanwhile. */
+  function igdbEditRecent(): boolean {
+    return igdbEditedAt > 0 && now() - igdbEditedAt < IGDB_EDIT_QUIET_MS
+  }
+
+  /** A pair being typed (changed lately, and Twitch has not given it a token): not exchanged until it settles. */
+  function igdbEditing(): boolean {
+    return igdbEditRecent() && ownIgdb().works !== 'works'
+  }
+
+  function igdbSerial<T>(run: () => Promise<T>): Promise<T> {
+    const next = igdbChain.then(run, run)
+    igdbChain = next.catch(() => undefined)
+    return next
+  }
+
+  function ownIgdb(): IgdbLoginSide {
+    const status = deps.igdbLogin?.status ?? (() => 'unknown' as const)
+    return ownIgdbLogin(settings.get().scrapers.igdb, status)
+  }
+
+  /** One token request with this PC's own pair, once per pair a run (a refusal or a token is then known). */
+  async function verifyOwnIgdb(mine: IgdbLoginSide): Promise<void> {
+    if (!deps.igdbLogin || !mine.clientId || !mine.clientSecret) return
+    const key = igdbLoginKey(mine.clientId, mine.clientSecret)
+    if (igdbVerified.has(key)) return
+    igdbVerified.add(key)
+    let timer: ReturnType<typeof setTimeout> | null = null
+    await Promise.race([
+      deps.igdbLogin.verify().catch(() => undefined),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, IGDB_VERIFY_MS)
+        timer.unref?.()
+      })
+    ])
+    if (timer) clearTimeout(timer)
+  }
+
+  /** Decide on another PC's IGDB login (pickIgdbLogin) and take it when it wins; whether it was taken. */
+  async function decideIgdbLogin(
+    theirs: IgdbLoginSide,
+    iAmHost: boolean,
+    pcName: string
+  ): Promise<boolean> {
+    const dep = deps.igdbLogin
+    if (!dep || disposed) return false
+    const rejectedHere = (id: string, secret: string): boolean =>
+      dep.status(id, secret) === 'rejected'
+    let choice = pickIgdbLogin(ownIgdb(), theirs, { iAmHost, rejectedHere })
+    if (choice === 'verify-mine') {
+      await verifyOwnIgdb(ownIgdb())
+      if (disposed) return false
+      // This PC's pair as it is now (the user may have changed it meanwhile).
+      choice = pickIgdbLogin(ownIgdb(), theirs, { iAmHost, rejectedHere, verified: true })
+    }
+    if (choice !== 'take') return false
+    // Never over a pair the user is typing here (the new Client ID before its secret, say).
+    if (igdbEditRecent()) return false
+    igdbAdoptedKey = igdbLoginKey(theirs.clientId, theirs.clientSecret)
+    dep.adopt({
+      clientId: theirs.clientId,
+      clientSecret: theirs.clientSecret,
+      changedAt: theirs.changedAt > 0 ? iso(theirs.changedAt) : ''
+    })
+    // Never the values: only where the login came from.
+    log.info(`IGDB login taken from ${pcName}`)
+    events.emit('streaming:igdb-login', { pcName })
+    return true
+  }
+
+  /**
+   * The IGDB login with a paired host: this PC's pair goes to the host, which takes it when it wins and answers with its
+   * own, which this PC takes when that wins. 'old': the host (or this PC's setup) does not know the exchange, and the
+   * IGDB login is filled from GET /v1/logins like the other services'; 'done' otherwise.
+   */
+  async function exchangeIgdbLogin(
+    h: StoredHost,
+    conn: HostConnection,
+    verifyFirst = false
+  ): Promise<'done' | 'old'> {
+    // The exchange sends this PC's login, so only while this PC shares its logins too.
+    if (!deps.igdbLogin || !conn.igdbLogin || !settings.get().streaming.shareLogins) return 'old'
+    if (isMyClient(h.id)) return 'done'
+    const send = conn.igdbLogin
+    return igdbSerial(async () => {
+      // A pair just typed here is tried first, so the host learns whether it works (a pair refused before too: the user
+      // may have typed it again because it works now).
+      if (verifyFirst && ownIgdb().works !== 'works') await verifyOwnIgdb(ownIgdb())
+      // A pair being typed waits (the push at the end of the wait sends it): neither sent nor replaced meanwhile.
+      if (igdbEditing()) {
+        igdbPushAt(igdbEditedAt + IGDB_EDIT_QUIET_MS - now())
+        return 'done'
+      }
+      const sent = now()
+      const res = await send(igdbLoginWire(ownIgdb(), sent))
+      if (res === 'old') return 'old'
+      if (res === 'off' || disposed) return 'done'
+      const mid = (sent + now()) / 2
+      const theirNow =
+        typeof res.answer.now === 'number' && Number.isFinite(res.answer.now) ? res.answer.now : mid
+      const theirs = parseIgdbLogin(res.answer, now(), theirNow - mid)
+      if (theirs) await decideIgdbLogin(theirs, false, h.name)
+      return 'done'
+    })
+  }
+
+  /** This PC's IGDB login changed: every reachable host gets it shortly. */
+  function igdbLoginChangedSoon(): void {
+    igdbPushAt(IGDB_PUSH_DELAY_MS)
+  }
+
+  /** Every reachable host gets this PC's IGDB login in `delayMs` (a later call replaces an earlier one). */
+  function igdbPushAt(delayMs: number): void {
+    if (!deps.igdbLogin || disposed) return
+    if (igdbPushTimer) clearTimeout(igdbPushTimer)
+    igdbPushTimer = setTimeout(
+      () => {
+        igdbPushTimer = null
+        if (disposed || suspended || !settings.get().streaming.shareLogins) return
+        const hosts = store.get().hosts.filter((h) => !isMyClient(h.id) && runtime(h.id).online)
+        for (const h of hosts) {
+          void (async () => {
+            const { conn } = await reach(h)
+            await exchangeIgdbLogin(h, conn, true)
+          })().catch((err) => log.debug(`${h.name}'s IGDB login: ${message(err)}`))
+        }
+      },
+      Math.max(IGDB_PUSH_DELAY_MS, delayMs)
+    )
+    igdbPushTimer.unref?.()
+  }
+
   /**
    * A paired host's metadata and RetroAchievements logins, for the services this PC has none of its own for
-   * (host-logins.ts). Asked whenever the host is reached; nothing changes once this PC has them. Never logged.
+   * (host-logins.ts), and the IGDB login both ways (exchangeIgdbLogin). Asked whenever the host is reached; nothing
+   * changes once this PC has them. Never logged.
    */
   async function takeLogins(h: StoredHost, conn: HostConnection): Promise<void> {
     if (!deps.fillLogins) return
     // Not from a host that is also this PC's client (a pairing both ways).
     if (isMyClient(h.id)) return
+    const igdb = await exchangeIgdbLogin(h, conn).catch((err) => {
+      log.debug(`${h.name}'s IGDB login: ${message(err)}`)
+      return 'done' as const
+    })
     const theirs = await conn.logins()
     // This PC's logins are read after the answer, so two answers at once (pairing and a refresh) fill only once.
-    const { patch, filled } = loginsToFill(settings.get().scrapers, theirs)
+    const { patch, filled } = loginsToFill(settings.get().scrapers, theirs, {
+      skip: igdb === 'done' ? ['igdb'] : []
+    })
     if (!filled.length) return
     deps.fillLogins(patch)
     const names = filled.map((s) => SERVICE_NAMES[s]).join(', ')
@@ -2583,6 +2841,69 @@ export function createStreamingService(deps: StreamingServiceDeps): StreamingSer
   let favoritesPass: Promise<void> | null = null
   let favoritesAgain = false
   let favoritesTimer: ReturnType<typeof setTimeout> | null = null
+
+  // --- the IGDB review scores (review-scores-sync.ts) --------------------------------------------------------------
+
+  let scoresPass: Promise<void> | null = null
+  let scoresAgain = false
+  /** Scores sent to a host this run (host|game|score): not sent again while its offer still has none (a user edit). */
+  const scoresSent = new Set<string>()
+
+  /**
+   * The IGDB review scores with a paired host: this PC's copies of the host's games take the host's IGDB scores they
+   * have none for, and the host gets this PC's of the games its offer has none for.
+   */
+  async function exchangeReviewScores(h: StoredHost): Promise<void> {
+    if (!deps.fillReviewScores || isMyClient(h.id)) return
+    const rt = runtime(h.id)
+    const offer = (rt.offer ?? [])
+      .map((raw) => sanitizeHostGame(raw))
+      .filter((g): g is HostGame => g !== null)
+    if (!offer.length) return
+    const { fill, send } = igdbScoreExchange(
+      offer,
+      localMatches(library.games(), offer),
+      rt.skewMs ?? 0
+    )
+    const filled = fill.length ? deps.fillReviewScores(fill).length : 0
+    if (filled)
+      log.info(`IGDB review scores taken from ${h.name}: ${filled} game${filled === 1 ? '' : 's'}`)
+    const fresh = send.filter((e) => !scoresSent.has(`${h.id}|${e.id}|${e.score}`))
+    if (!fresh.length) return
+    const { conn } = await reach(h)
+    if (!conn.reviewScores || disposed) return
+    const answer = await conn.reviewScores(fresh, now())
+    if (!answer) return
+    for (const e of fresh) scoresSent.add(`${h.id}|${e.id}|${e.score}`)
+    const taken = typeof answer.taken === 'number' ? answer.taken : 0
+    if (taken) log.info(`IGDB review scores given to ${h.name}: ${taken}`)
+  }
+
+  /** The review scores with every reachable host, one at a time (one pass at a time). */
+  function exchangeReviewScoresNow(): void {
+    if (!deps.fillReviewScores || disposed || suspended) return
+    if (scoresPass) {
+      scoresAgain = true
+      return
+    }
+    scoresPass = (async () => {
+      const hosts = store.get().hosts.filter((h) => !isMyClient(h.id) && runtime(h.id).online)
+      for (const h of hosts) {
+        if (disposed || !storedHost(h.id)) continue
+        try {
+          await exchangeReviewScores(h)
+        } catch (err) {
+          log.debug(`${h.name}'s review scores: ${message(err)}`)
+        }
+      }
+    })().finally(() => {
+      scoresPass = null
+      if (scoresAgain && !disposed) {
+        scoresAgain = false
+        exchangeReviewScoresNow()
+      }
+    })
+  }
 
   /** The favourites with every reachable host, one at a time (one pass at a time). */
   function exchangeFavoritesNow(): void {
@@ -3133,9 +3454,10 @@ export function createStreamingService(deps: StreamingServiceDeps): StreamingSer
       syncFromHosts()
       fetchMissingUpdates()
       syncEmulation()
-      // After rebuild(): the favourites and the play time need the hosts' fresh offers.
+      // After rebuild(): the favourites, the play time and the review scores need the hosts' fresh offers.
       exchangeFavoritesNow()
       exchangePlaytimeNow()
+      exchangeReviewScoresNow()
     }
   }
 
@@ -3308,6 +3630,9 @@ export function createStreamingService(deps: StreamingServiceDeps): StreamingSer
     for (const [key, value] of Object.entries(theirs)) {
       // Achievement counts are each PC's own (its accounts): never taken as this PC's.
       if (key === 'sources' || key === 'updatedAt' || key === 'achievements') continue
+      // An IGDB score comes with the review scores sync (exchangeReviewScores), dated and keyed for this PC's copy.
+      if (key === 'reviewScore' && (value as { source?: unknown } | undefined)?.source === 'igdb')
+        continue
       const have = (mine as Record<string, unknown>)[key]
       const empty =
         have === undefined || have === null || have === '' || (Array.isArray(have) && !have.length)
@@ -4975,6 +5300,10 @@ export function createStreamingService(deps: StreamingServiceDeps): StreamingSer
       return remote
     },
 
+    igdbLoginChanged() {
+      igdbLoginChangedSoon()
+    },
+
     remoteAchievementsChanged() {
       if (disposed) return
       if (remoteAchievementsTimer) clearTimeout(remoteAchievementsTimer)
@@ -5062,6 +5391,7 @@ export function createStreamingService(deps: StreamingServiceDeps): StreamingSer
         retryTimer,
         tabsTimer,
         favoritesTimer,
+        igdbPushTimer,
         playtimeTimer,
         streamEndTimer
       ])

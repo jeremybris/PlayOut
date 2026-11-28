@@ -178,4 +178,14 @@ describe('loginsToFill', () => {
     expect(patch).toEqual(loginsToShare(host))
     expect(Object.keys(SHARED_LOGINS)).toHaveLength(6)
   })
+
+  it('leaves out the services kept the same another way (IGDB both ways)', () => {
+    const host = scrapers({
+      steamgriddb: { apiKey: 'fake-key-1' },
+      igdb: { clientId: 'fake-id', clientSecret: 'fake-secret' }
+    })
+    const { patch, filled } = loginsToFill(scrapers(), loginsToShare(host), { skip: ['igdb'] })
+    expect(filled).toEqual(['steamgriddb'])
+    expect(patch).not.toHaveProperty('igdb')
+  })
 })

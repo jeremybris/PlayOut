@@ -74,6 +74,21 @@ export type HostGame = Omit<Game, HostOnlyField> & {
    * to RetroAchievements or not). A client matches the ROM with its own RetroAchievements account by it.
    */
   raHash?: string
+  /**
+   * The IGDB review score the host read for the game itself (its own record, without the metadata cloud's fields that
+   * `metadata.reviewScore` may show): what a client's copy of the game takes (review-scores-sync.ts). Absent when
+   * the host has no IGDB score of its own for it, and from an older host.
+   */
+  igdbScore?: OfferedIgdbScore
+}
+
+/** A host's own IGDB review score of a game, as its offer carries it (HostGame.igdbScore). */
+export interface OfferedIgdbScore {
+  score: number
+  count?: number
+  igdbId?: number
+  /** When the host read it (ISO, the host's clock). */
+  updatedAt?: string
 }
 
 /** A RetroAchievements ROM hash as an offer carries it. */
@@ -91,6 +106,8 @@ export interface HostOfferOptions {
   romSetSize?: (game: Game) => number | undefined
   /** A ROM's RetroAchievements hash when the host worked it out (main achievements-service.ts raHashOf). */
   raHash?: (game: Game) => string | undefined
+  /** The host's own IGDB review score of a game (not the metadata cloud's), when it has one. */
+  igdbScore?: (game: Game) => OfferedIgdbScore | undefined
 }
 
 /** The system of a ROM game: its launch spec, else the `rom:<system>:<hash>` id, else its platform. */
@@ -256,6 +273,8 @@ export function hostOffer(games: Game[], options: HostOfferOptions = {}): HostGa
       const raHash = options.raHash?.(game)?.toLowerCase()
       if (raHash && RA_HASH.test(raHash)) entry.raHash = raHash
     }
+    const igdbScore = sanitizeOfferedIgdbScore(options.igdbScore?.(game))
+    if (igdbScore) entry.igdbScore = igdbScore
     offer.push(entry)
   }
   return offer
@@ -588,6 +607,10 @@ function sanitizeMetadata(raw: unknown): GameMetadata {
     if (review.source === 'steam' || review.source === 'igdb') kept.source = review.source
     const count = num(review.count)
     if (count !== undefined) kept.count = count
+    // The IGDB game it is from: a client's copy that takes the score (review-scores-sync.ts) keeps it.
+    const igdbId = num(review.igdbId)
+    if (kept.source === 'igdb' && igdbId !== undefined && Number.isInteger(igdbId) && igdbId > 0)
+      kept.igdbId = igdbId
     if (str(review.label) && review.label.length <= 64) kept.label = review.label
     if (str(review.updatedAt)) kept.updatedAt = review.updatedAt
     out.reviewScore = kept
@@ -648,6 +671,28 @@ function sanitizeMetadata(raw: unknown): GameMetadata {
       .slice(0, 64)
     if (sources.length > 0) out.sources = Object.fromEntries(sources)
   }
+  return out
+}
+
+/** An offered IGDB score checked field by field; undefined when unusable. */
+export function sanitizeOfferedIgdbScore(raw: unknown): OfferedIgdbScore | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const r = raw as Record<string, unknown>
+  const score = r.score
+  if (typeof score !== 'number' || !Number.isInteger(score) || score < 0 || score > 100)
+    return undefined
+  const out: OfferedIgdbScore = { score }
+  if (typeof r.count === 'number' && Number.isInteger(r.count) && r.count >= 0 && r.count <= 1e9)
+    out.count = r.count
+  if (
+    typeof r.igdbId === 'number' &&
+    Number.isInteger(r.igdbId) &&
+    r.igdbId > 0 &&
+    r.igdbId <= 1e10
+  )
+    out.igdbId = r.igdbId
+  if (str(r.updatedAt) && r.updatedAt.length <= 40 && Number.isFinite(Date.parse(r.updatedAt)))
+    out.updatedAt = r.updatedAt
   return out
 }
 
@@ -715,6 +760,8 @@ export function sanitizeHostGame(raw: unknown): HostGame | null {
   if (achievements) game.achievements = achievements
   if (game.source === 'rom' && typeof g.raHash === 'string' && RA_HASH.test(g.raHash))
     game.raHash = g.raHash
+  const igdbScore = sanitizeOfferedIgdbScore(g.igdbScore)
+  if (igdbScore) game.igdbScore = igdbScore
   return game
 }
 

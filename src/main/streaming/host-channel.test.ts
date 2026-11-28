@@ -43,6 +43,10 @@ interface Host {
   launchErrors: Map<string, { gameId: string; message: string }>
   /** What handlers.logins answers (null: sharing off); it may throw. */
   logins: { answer: () => unknown }
+  /** What handlers.igdbLogin answers (null: sharing off). */
+  igdbLogin: { answer: (ctx: RequestContext, body: Record<string, unknown>) => unknown }
+  /** What handlers.reviewScores answers (null: refused). */
+  reviewScores: { answer: (ctx: RequestContext, body: Record<string, unknown>) => unknown }
   /** What handlers.libraryTabs answers (null: the sync off); it may throw. */
   tabs: { answer: (ctx: RequestContext, body: Record<string, unknown>) => unknown }
   /** What handlers.favorites answers (null: the sync off); it may throw. */
@@ -71,12 +75,17 @@ async function startHost(dir: string, romPath: string): Promise<Host> {
   const launchErrors = new Map<string, { gameId: string; message: string }>()
   const logins: { answer: () => unknown } = { answer: () => null }
   const tabs: Host['tabs'] = { answer: () => null }
+  const igdbLogin: Host['igdbLogin'] = { answer: () => null }
+  const reviewScores: Host['reviewScores'] = { answer: () => null }
   const favorites: Host['favorites'] = { answer: () => null }
   const playtime: Host['playtime'] = { answer: () => null }
   const achievements: Host['achievements'] = { answer: async () => null }
   const romOptions: unknown[] = []
   const handlers: HostHandlers = {
     logins: () => logins.answer(),
+    igdbLogin: async (ctx, body) => igdbLogin.answer(ctx, body),
+    reviewScores: (ctx, body) =>
+      reviewScores.answer(ctx, body) as { taken: number; now: number } | null,
     achievements: (ctx, gameId) => achievements.answer(ctx, gameId),
     libraryTabs: (ctx, body) => tabs.answer(ctx, body) as { doc: unknown; now: number } | null,
     favorites: (ctx, body) =>
@@ -167,6 +176,8 @@ async function startHost(dir: string, romPath: string): Promise<Host> {
     romOptions,
     launchErrors,
     logins,
+    igdbLogin,
+    reviewScores,
     tabs,
     favorites,
     achievements,
@@ -477,6 +488,127 @@ describe('host channel', () => {
       host.favorites.answer = () => ({ entries: [], now: 1 })
       const huge = [{ id: 'x', favorite: true, at: 1, pad: 'x'.repeat(3 * 1024 * 1024) }]
       const err = await conn().favorites!(huge, 1).catch((e: unknown) => e)
+      expect(err).toMatchObject({ status: 413 })
+    })
+  })
+
+  describe('/v1/logins/igdb', () => {
+    const conn = (): ReturnType<typeof client.connect> =>
+      client.connect({
+        address: '127.0.0.1',
+        port: host.server.port,
+        fingerprint: host.cert.fingerprint,
+        token
+      })
+    const mine = {
+      clientId: 'client-id',
+      clientSecret: 'client-secret',
+      changedAt: 5,
+      works: 'works',
+      now: 99
+    }
+
+    afterAll(() => {
+      host.igdbLogin.answer = () => null
+    })
+
+    it("sends this PC's IGDB login and reads the host's", async () => {
+      const answer = { ...mine, clientSecret: 'host-secret', now: 1234 }
+      const handler = vi.fn(() => answer)
+      host.igdbLogin.answer = handler
+      expect(await conn().igdbLogin!(mine)).toEqual({ answer })
+      expect(handler.mock.calls[0]).toMatchObject([{ client: { id: 'client-1' } }, mine])
+    })
+
+    it('needs the bearer token', async () => {
+      host.igdbLogin.answer = () => ({})
+      expect(await fetchRaw(host.server.port, '/v1/logins/igdb', '{}')).toMatchObject({
+        status: 401
+      })
+    })
+
+    it("answers 403 logins-off while sharing is off: the client reads 'off'", async () => {
+      host.igdbLogin.answer = () => null
+      expect(await fetchRaw(host.server.port, '/v1/logins/igdb', '{}', `Bearer ${token}`)).toEqual({
+        status: 403,
+        body: { error: 'logins-off' }
+      })
+      expect(await conn().igdbLogin!(mine)).toBe('off')
+    })
+
+    it("reads a 404 (an older host, without the endpoint) as 'old'", async () => {
+      const server = createHostServer({
+        tls: host.cert,
+        port: 0,
+        host: '127.0.0.1',
+        log: quiet,
+        auth: () => ({ id: 'client-1', name: 'Desk' }),
+        handlers: { ...({} as HostHandlers), igdbLogin: undefined, reviewScores: undefined }
+      })
+      await server.listen()
+      try {
+        const old = client.connect({
+          address: '127.0.0.1',
+          port: server.port,
+          fingerprint: host.cert.fingerprint,
+          token
+        })
+        expect(await old.igdbLogin!(mine)).toBe('old')
+        expect(await old.reviewScores!([], 1)).toBeNull()
+      } finally {
+        await server.close()
+      }
+    })
+
+    it('refuses a body over its cap (413)', async () => {
+      host.igdbLogin.answer = () => ({})
+      const err = await conn().igdbLogin!({ ...mine, pad: 'x'.repeat(8 * 1024) }).catch(
+        (e: unknown) => e
+      )
+      expect(err).toMatchObject({ status: 413 })
+    })
+  })
+
+  describe('/v1/review-scores', () => {
+    const conn = (): ReturnType<typeof client.connect> =>
+      client.connect({
+        address: '127.0.0.1',
+        port: host.server.port,
+        fingerprint: host.cert.fingerprint,
+        token
+      })
+    const scores = [{ id: 'steam:1', score: 80, at: 1 }]
+
+    afterAll(() => {
+      host.reviewScores.answer = () => null
+    })
+
+    it("sends this PC's IGDB scores and clock, and reads how many the host took", async () => {
+      const handler = vi.fn(() => ({ taken: 1, now: 1234 }))
+      host.reviewScores.answer = handler
+      expect(await conn().reviewScores!(scores, 99)).toEqual({ taken: 1, now: 1234 })
+      expect(handler.mock.calls[0]).toMatchObject([
+        { client: { id: 'client-1' } },
+        { scores, now: 99 }
+      ])
+    })
+
+    it('needs the bearer token', async () => {
+      host.reviewScores.answer = () => ({ taken: 0, now: 1 })
+      expect(await fetchRaw(host.server.port, '/v1/review-scores', '{}')).toMatchObject({
+        status: 401
+      })
+    })
+
+    it('answers 403 when refused; the client reads it as null', async () => {
+      host.reviewScores.answer = () => null
+      expect(await conn().reviewScores!(scores, 1)).toBeNull()
+    })
+
+    it('refuses a body over its cap (413)', async () => {
+      host.reviewScores.answer = () => ({ taken: 0, now: 1 })
+      const huge = [{ id: 'x', score: 1, at: 1, pad: 'x'.repeat(2 * 1024 * 1024) }]
+      const err = await conn().reviewScores!(huge, 1).catch((e: unknown) => e)
       expect(err).toMatchObject({ status: 413 })
     })
   })

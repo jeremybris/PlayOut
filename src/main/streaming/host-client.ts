@@ -77,6 +77,18 @@ export interface HostConnection {
    */
   logins(): Promise<unknown>
   /**
+   * The IGDB login sync (igdb-login-sync.ts): send this PC's IGDB login and its clock, get the host's (unchecked).
+   * 'off': the host does not share logins; 'old': a PlayOut from before this sync (the IGDB login is then filled from
+   * logins() like the others). Absent on test doubles: no sync.
+   */
+  igdbLogin?(login: unknown): Promise<{ answer: Record<string, unknown> } | 'off' | 'old'>
+  /**
+   * The IGDB review scores sync (review-scores-sync.ts): send this PC's IGDB scores of host games the host has none
+   * for (by the host's offered ids) and its clock; get how many the host took. Null from an older PlayOut. Absent on
+   * test doubles: no sync.
+   */
+  reviewScores?(scores: unknown[], now: number): Promise<{ taken: unknown; now: unknown } | null>
+  /**
    * The Library tabs sync (library-tabs-sync.ts): send this PC's copy and its clock, get the host's (unchecked) and
    * the host's clock. Null when the host does not sync them (switched off, or an older PlayOut). Absent on test
    * doubles: no sync.
@@ -520,6 +532,34 @@ export function createHostClient(deps: HostClientDeps = {}): HostClient {
           return (await call<{ logins?: unknown }>('/v1/logins')).logins ?? null
         } catch (err) {
           // 403: sharing is off; 404: an older host.
+          if (err instanceof HostRequestError && (err.status === 403 || err.status === 404))
+            return null
+          throw err
+        }
+      },
+      igdbLogin: async (login) => {
+        try {
+          const res = await call<Record<string, unknown>>('/v1/logins/igdb', {
+            method: 'POST',
+            body: login
+          })
+          return { answer: res && typeof res === 'object' ? res : {} }
+        } catch (err) {
+          // 403: the host does not share logins; 404: an older host (or this PC is its host).
+          if (err instanceof HostRequestError && err.status === 403) return 'off'
+          if (err instanceof HostRequestError && err.status === 404) return 'old'
+          throw err
+        }
+      },
+      reviewScores: async (scores, now) => {
+        try {
+          const res = await call<{ taken?: unknown; now?: unknown }>('/v1/review-scores', {
+            method: 'POST',
+            body: { scores, now }
+          })
+          return { taken: res?.taken ?? 0, now: res?.now }
+        } catch (err) {
+          // 403 / 404: an older host (or this PC is its host).
           if (err instanceof HostRequestError && (err.status === 403 || err.status === 404))
             return null
           throw err

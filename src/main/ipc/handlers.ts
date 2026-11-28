@@ -57,6 +57,7 @@ import type { UpgradesService } from '../upgrades/service'
 import { upgradeRunningMessage } from '../../shared/upgrades'
 import type { MetadataCloudService } from '../metadata-cloud/service'
 import type { SteamTagsService } from '../scrapers/steam-tags'
+import type { ReviewScoresService } from '../scrapers/review-scores'
 import type { WebViewer } from '../web-viewer/viewer'
 import { STEAM_LINK_KINDS, WEB_VIEWER_ACTIONS } from '../../shared/web-viewer'
 import { tMain } from '../i18n'
@@ -127,6 +128,8 @@ export interface AppServices {
    * Steam about its Workshop when that is not known (scrapers/steam-tags).
    */
   steamTags?: Pick<SteamTagsService, 'refreshed' | 'checkWorkshop'>
+  /** Review scores: Refresh reads the IGDB scores again (scrapers/review-scores.ts; kept as they are otherwise). */
+  ratings?: Pick<ReviewScoresService, 'refreshIgdb'>
   events: EventBus
   log: Logger
   window: {
@@ -230,6 +233,27 @@ const userPatchSchema = z.object({
     })
     .optional()
 })
+
+/**
+ * The IGDB login's change stamp (streaming/igdb-login-sync.ts: the newest change wins between paired PCs), set here,
+ * where the user's own edits arrive: when the patch changes the client ID or secret, it gets the time; a stamp the
+ * renderer sent is never taken (only an edit or a pair taken from another PC sets one).
+ */
+export function stampIgdbChange(
+  parsed: SettingsPatch,
+  current: { scrapers: { igdb: { clientId: string; clientSecret: string } } },
+  now: number
+): void {
+  const igdb = parsed.scrapers?.igdb as
+    { clientId?: string; clientSecret?: string; changedAt?: string } | undefined
+  if (!igdb) return
+  delete igdb.changedAt
+  const was = current.scrapers.igdb
+  const changed = (next: string | undefined, before: string | undefined): boolean =>
+    next !== undefined && next.trim() !== (before ?? '').trim()
+  if (changed(igdb.clientId, was.clientId) || changed(igdb.clientSecret, was.clientSecret))
+    igdb.changedAt = new Date(now).toISOString()
+}
 
 /** Recompilation entry ids: "<host>:<owner>/<repo>[#<game slug>]". */
 const recompIdSchema = z.string().min(1).max(500)
@@ -674,6 +698,8 @@ export function createHandlers(s: AppServices): ApiHandlers {
         })
         // The Workshop link's answer for games read before it was (no background re-read: on Refresh only).
         s.steamTags?.refreshed(gameIds)
+        // The game's Refresh reads its IGDB review score again (otherwise kept as it is: review-scores.ts).
+        if (force) s.ratings?.refreshIgdb(gameIds)
         return { queued }
       }
       // "Refresh missing": games whose metadata never finished (not only 'none'/'failed': a game left 'pending' by an
@@ -685,18 +711,23 @@ export function createHandlers(s: AppServices): ApiHandlers {
         { force, retryFailed: true }
       )
       s.log.info(`refresh all: ${queued} game(s) queued`)
+      // "Refresh all metadata" reads every IGDB review score again (otherwise kept as they are: review-scores.ts).
+      s.ratings?.refreshIgdb()
       return { queued }
     },
     async searchMetadata(gameId, query) {
       return s.metadata.search(idSchema.parse(gameId), z.string().max(300).parse(query))
     },
     async applyMetadata(gameId, candidate) {
-      return s.library.view(
-        await s.metadata.apply(
-          idSchema.parse(gameId),
-          candidateSchema.parse(candidate) as MetadataCandidate
-        )
+      const id = idSchema.parse(gameId)
+      const applied = await s.metadata.apply(
+        id,
+        candidateSchema.parse(candidate) as MetadataCandidate
       )
+      // A match the user picked is the game's Refresh for its IGDB review score too (the old one may be of the game it
+      // was wrongly matched to before).
+      s.ratings?.refreshIgdb([id])
+      return s.library.view(applied)
     },
     async getAchievements(gameId) {
       const id = streamIdSchema.parse(gameId)
@@ -760,6 +791,7 @@ export function createHandlers(s: AppServices): ApiHandlers {
       // Strict shape check before anything is persisted: wrong types, nulls, out-of-range numbers and unknown keys
       // (including `version`) are rejected instead of being deep-merged into settings.json.
       const parsed: SettingsPatch = parseSettingsPatch(patch)
+      stampIgdbChange(parsed, s.settings.get(), Date.now())
       // The Emulation folder may not be put inside PlayOut's install or data folder (translated error).
       if (parsed.library?.emulationDir !== undefined)
         s.emulationMove?.validate(parsed.library.emulationDir)

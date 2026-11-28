@@ -80,7 +80,11 @@ import { gogHiddenIds, readGalaxyHiddenGogIds } from './providers/gog-galaxy-hid
 import { readSteamHiddenApps } from './providers/steam'
 import { createImageCache, createMetadataService } from './scrapers'
 import { createLocalPlayers } from './scrapers/launchbox-players'
-import { createReviewScores, igdbCredentialsKey } from './scrapers/review-scores'
+import {
+  createReviewScores,
+  fillSyncedIgdbScores,
+  igdbCredentialsKey
+} from './scrapers/review-scores'
 import { IGDB_LOGIN_FILE, igdbLogin, whenCredentialsSettle } from './scrapers/igdb-login'
 import { createSteamScreenshots } from './scrapers/steam-screenshots'
 import { steamAppIdOf } from './scrapers/steam-store'
@@ -510,7 +514,9 @@ async function main(cli: CliOptions): Promise<void> {
     library,
     settings,
     log: createLogger('review-scores'),
-    onProgress: (progress) => events.emit('ratings:progress', progress)
+    onProgress: (progress) => events.emit('ratings:progress', progress),
+    // "Refresh all metadata" reads every IGDB score again, also after a restart.
+    stateFile: join(userData, 'review-scores.json')
   })
   // How many players each game takes, from LaunchBox's public database (downloaded once a month): after the
   // startup scan and whenever games arrive or get their titles.
@@ -553,6 +559,8 @@ async function main(cli: CliOptions): Promise<void> {
       'the IGDB credentials changed: reading the review scores of games without one'
     )
     ratings.kick()
+    // The paired hosts get the new login (streaming/igdb-login-sync.ts; the newest working one wins on every PC).
+    streaming.igdbLoginChanged?.()
   })
   app.on('will-quit', () => igdbSettled.dispose())
   let tagsOn = settings.get().scrapers.steamTags.enabled
@@ -1073,6 +1081,21 @@ async function main(cli: CliOptions): Promise<void> {
     firstStart,
     // A paired host's metadata and RetroAchievements logins fill the ones this PC has none of (streaming/host-logins.ts).
     fillLogins: (patch) => settings.update({ scrapers: patch }),
+    // The IGDB login, kept the same both ways (streaming/igdb-login-sync.ts). A pair taken from another PC goes through
+    // Settings like the user's edit: its refusal memory is lifted and the review scores without one are read.
+    igdbLogin: {
+      status: (clientId, clientSecret) => igdbLogin.status(clientId, clientSecret),
+      verify: async () => {
+        await igdbScraper.token(settings.get())
+      },
+      adopt: (login) => settings.update({ scrapers: { igdb: login } })
+    },
+    // The paired PCs' IGDB review scores fill the games that have none here (streaming/review-scores-sync.ts).
+    fillReviewScores: (fills) => {
+      const gameIds = fillSyncedIgdbScores(library, fills, Date.now())
+      if (gameIds.length) events.emit('library:changed', { reason: 'metadata', gameIds })
+      return gameIds
+    },
     // The Library tabs, kept the same on the paired PCs (streaming/library-tabs-sync.ts): the newest change wins.
     libraryTabs: {
       file: join(userData, 'library-tabs-sync.json'),
@@ -1724,6 +1747,7 @@ async function main(cli: CliOptions): Promise<void> {
       friends,
       webViewer,
       steamTags,
+      ratings,
       accounts,
       achievements,
       installSizes,

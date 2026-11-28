@@ -1,8 +1,9 @@
 // The logins a host gives its paired computers (GET /v1/logins): the metadata services' (Settings › Metadata) and the
 // RetroAchievements account's, from the host's settings, while Settings › Streaming › "Share my logins" is on. A
 // client takes a service's login only when it has none of its own for that service (never overwrites one), so the
-// same person's second PC works without typing them again. They travel only to paired computers, over the host's
-// pinned TLS connection with the client's own token, and are never logged.
+// same person's second PC works without typing them again. The IGDB login goes both ways and the newest working one
+// wins instead (igdb-login-sync.ts), when both PCs know that exchange. They travel only to paired computers, over
+// the host's pinned TLS connection with the client's own token, and are never logged.
 
 import type { Settings } from '../../shared/types'
 import { CREDENTIAL_SCHEMAS } from '../store/settings-schema'
@@ -60,19 +61,21 @@ export function loginsToShare(scrapers: Scrapers): HostLogins {
 }
 
 /**
- * What a client takes from a host's answer: for each shared service it has no login for (every field empty), the
+ * What a client takes from a host's answer (except the `skip` services): for each shared service it has no login for (every field empty), the
  * host's, when the answer is well formed (only the known fields, strings of at most 500 characters). Returns the
  * settings patch and the services filled (empty when nothing changes).
  */
 export function loginsToFill(
   mine: Scrapers,
-  theirs: unknown
+  theirs: unknown,
+  options: { skip?: readonly SharedService[] } = {}
 ): { patch: Partial<Scrapers>; filled: SharedService[] } {
   const patch: Record<string, Record<string, string>> = {}
   const filled: SharedService[] = []
   if (!theirs || typeof theirs !== 'object' || Array.isArray(theirs)) return { patch: {}, filled }
   for (const service of Object.keys(SHARED_LOGINS) as SharedService[]) {
-    if (isSet(fieldsOf(mine, service))) continue
+    // A service kept the same another way (IGDB both ways: igdb-login-sync.ts) is not filled here as well.
+    if (options.skip?.includes(service) || isSet(fieldsOf(mine, service))) continue
     const raw = (theirs as Record<string, unknown>)[service]
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
     const fields: Record<string, string> = {}

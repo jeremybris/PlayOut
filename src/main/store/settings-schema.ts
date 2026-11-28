@@ -130,7 +130,9 @@ const emulators = {
 }
 const scrapers = {
   steamgriddb: z.object({ apiKey: secret }).strict(),
-  igdb: z.object({ clientId: secret, clientSecret: secret }).strict(),
+  igdb: z
+    .object({ clientId: secret, clientSecret: secret, changedAt: z.string().max(40).optional() })
+    .strict(),
   screenscraper: z
     .object({ devId: secret, devPassword: secret, user: secret, password: secret })
     .strict(),

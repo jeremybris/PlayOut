@@ -349,8 +349,10 @@ export interface GameMetadata {
    * The game's review score (review-scores.ts): Steam's user reviews (`source` 'steam': `score` = percent positive,
    * `count` = reviews, `label` = Steam's wording, "Very Positive"), else IGDB's user rating (`source` 'igdb':
    * `score` 0-100, `count` = ratings; needs the IGDB credentials of Settings > Metadata). `steamAppId` /
-   * `igdbId`: where it is from. `score` absent with `missedAt`: neither has one; asked again after a month. Kept
-   * apart from `rating`, which the text scrapers own (Metacritic, critic scores).
+   * `igdbId`: where it is from. `score` absent with `missedAt`: neither has one; asked again after a month. A Steam
+   * score is read again after a month; an IGDB score stays as it is until the game's Refresh or "Refresh all
+   * metadata" (and is shared with the paired PCs that have none). Kept apart from `rating`, which the text scrapers
+   * own (Metacritic, critic scores).
    */
   reviewScore?: {
     source?: 'steam' | 'igdb'
@@ -363,6 +365,8 @@ export interface GameMetadata {
     via?: string
     updatedAt?: string
     missedAt?: string
+    /** The game's Refresh asked for its score again (ISO); served once `updatedAt` is later (scrapers/review-scores.ts). */
+    refreshAt?: string
   }
   /**
    * Steam's user tags ("Roguelike", "Souls-like"), strongest first (up to 20). `appId`: the Steam app they are
@@ -1460,7 +1464,15 @@ export interface Settings {
   }
   scrapers: {
     steamgriddb: { apiKey: string }
-    igdb: { clientId: string; clientSecret: string }
+    igdb: {
+      clientId: string
+      clientSecret: string
+      /**
+       * When the user last changed the client ID or secret on this PC (ISO), or the stamp of the PC the pair was taken
+       * from (main/streaming/igdb-login-sync.ts: the newest change wins between paired PCs). Absent: never stamped.
+       */
+      changedAt?: string
+    }
     screenscraper: { devId: string; devPassword: string; user: string; password: string }
     thegamesdb: { apiKey: string }
     steam: { apiKey: string; steamId64: string }
@@ -2001,6 +2013,8 @@ export interface PlayOutEvents {
   'recomp:import-progress': import('./recomp').RecompImportProgress
   /** This PC took a paired host's logins for these services (it had none of its own). */
   'streaming:logins': { hostName: string; services: string[] }
+  /** This PC took a paired PC's IGDB login (it won: it works, or it is the newest; main/streaming/igdb-login-sync.ts). */
+  'streaming:igdb-login': { pcName: string }
   /**
    * A game this PC already has got its missing updates and DLC from a host in the background (files > 0), or could
    * not (error; shown once per game and run).

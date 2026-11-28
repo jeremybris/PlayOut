@@ -192,6 +192,11 @@ api.on('streaming:logins', ({ hostName, services }) =>
     )
 )
 
+// A paired PC's IGDB login replaced this PC's (it works, or it is the newest: main/streaming/igdb-login-sync.ts).
+api.on('streaming:igdb-login', ({ pcName }) =>
+  useUiStore.getState().toast(t('state.streaming.igdbLogin', { pc: pcName }), 'success')
+)
+
 // A game already on this PC got its missing updates and DLC from a host (main/streaming: the background catch-up).
 api.on('streaming:updates', ({ title, hostName, files, bytes, error }) =>
   useUiStore.getState().toast(

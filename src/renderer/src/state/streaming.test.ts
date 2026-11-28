@@ -72,9 +72,10 @@ describe('remoteFor', () => {
 })
 
 describe('useStreamingStore', () => {
-  it('subscribes to the six streaming events at import', () => {
+  it('subscribes to the seven streaming events at import', () => {
     expect([...listeners.keys()].filter((e) => e.startsWith('streaming:')).sort()).toEqual([
       'streaming:download',
+      'streaming:igdb-login',
       'streaming:library',
       'streaming:logins',
       'streaming:session',
@@ -101,6 +102,11 @@ describe('useStreamingStore', () => {
   it("toasts the services a paired host's logins filled", () => {
     emit('streaming:logins', { hostName: 'Living Room PC', services: ['SteamGridDB', 'Steam'] })
     expect(toasts()).toEqual(["success:Using Living Room PC's logins for SteamGridDB, Steam"])
+  })
+
+  it("toasts a paired PC's IGDB login taken here", () => {
+    emit('streaming:igdb-login', { pcName: 'Den' })
+    expect(toasts()).toEqual(['success:IGDB login updated from Den'])
   })
 
   it('load reads the status and the remote library, and keeps either when the other fails', async () => {

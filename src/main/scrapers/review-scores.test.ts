@@ -1,3 +1,6 @@
+import { mkdtempSync, readFileSync, rmSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
 import { describe, expect, it, vi, type Mock } from 'vitest'
 import type { Game, GameMetadata, RatingsProgress, Settings } from '../../shared/types'
 import { defaultSettings } from '../../shared/defaults'
@@ -5,6 +8,7 @@ import { HttpError } from './http'
 import {
   bestOfLinked,
   createReviewScores,
+  igdbScoreOfOtherGame,
   igdbScoreRecord,
   linksByApp,
   parseSteamItems,
@@ -284,7 +288,7 @@ describe('steamAppFor and ratingDue', () => {
     expect(ratingDue(miss, NOW, true)).toBe(true)
   })
 
-  it('reads again at once when the match changes or a searched game is retitled', () => {
+  it('reads a miss again at once when the match changes; an IGDB score only when the match names another game', () => {
     const gog = makeGame('g', { source: 'gog', externalId: 'x', platformId: 'gog', title: 'Old' })
     gog.metadata = { sources: { igdb: '1' } }
     gog.metadata.reviewScore = {
@@ -294,7 +298,21 @@ describe('steamAppFor and ratingDue', () => {
       updatedAt: iso(NOW)
     }
     expect(ratingDue(gog, NOW, true)).toBe(false)
+    // Static: neither its age nor a Steam app found later reads an IGDB score again.
+    expect(ratingDue(gog, NOW + 5 * RATING_REFRESH_MS, true)).toBe(false)
+    expect(
+      ratingDue(
+        { ...gog, metadata: { ...gog.metadata, steamTags: { tags: [], appId: 9 } } },
+        NOW,
+        true
+      )
+    ).toBe(false)
+    // Another IGDB match (the user's Fix match): the score is of the old game, so it is read again.
     gog.metadata = { ...gog.metadata, sources: { igdb: '2' } }
+    expect(ratingDue(gog, NOW, true)).toBe(true)
+    expect(ratingDue(gog, NOW, false)).toBe(false)
+    gog.metadata.reviewScore = { via: ratingLookupKey(gog, true), missedAt: iso(NOW) }
+    gog.metadata = { ...gog.metadata, sources: { igdb: '3' } }
     expect(ratingDue(gog, NOW, true)).toBe(true)
     gog.metadata = { ...gog.metadata, steamTags: { tags: [], appId: 5 } }
     gog.metadata.reviewScore = { via: ratingLookupKey(gog, true), missedAt: iso(NOW) }
@@ -630,8 +648,215 @@ describe('createReviewScores', () => {
     expect(query).not.toHaveBeenCalled()
     expect(portal.metadata.reviewScore).toMatchObject({ source: 'igdb', score: 70 })
     expect(ratingDue(portal, NOW, false)).toBe(false)
-    // Once IGDB can be asked, the month-old score is due again.
+    // An IGDB score is static: once IGDB can be asked, the old score is still not read again by its age.
+    expect(ratingDue(portal, NOW, true)).toBe(false)
+    // A Refresh asked meanwhile waits for IGDB, then reads it.
+    s.refreshIgdb(['portal'])
+    await s.idle()
+    expect(steam).not.toHaveBeenCalled()
+    expect(ratingDue(portal, NOW, false)).toBe(false)
     expect(ratingDue(portal, NOW, true)).toBe(true)
+  })
+
+  it('reads an IGDB score again only on Refresh: the one game, or every game for Refresh all', async () => {
+    const scored = (id: string, title: string, score: number): Game =>
+      makeGame(
+        id,
+        { source: 'gog', externalId: id, platformId: 'gog', title },
+        {
+          reviewScore: {
+            source: 'igdb',
+            score,
+            igdbId: score,
+            via: `title:${title}`,
+            updatedAt: iso(NOW - 3 * RATING_REFRESH_MS)
+          }
+        }
+      )
+    const a = scored('a', 'Alpha', 60)
+    const b = scored('b', 'Beta', 61)
+    const steamGame = makeGame(
+      'portal',
+      { externalId: '620' },
+      {
+        reviewScore: {
+          source: 'steam',
+          score: 90,
+          via: 'steam:620|igdb:',
+          updatedAt: iso(NOW - RATING_REFRESH_MS)
+        }
+      }
+    )
+    const { deps } = setup([a, b, steamGame])
+    steamGame.metadata.reviewScore!.via = ratingLookupKey(steamGame, true)
+    const query = vi.fn(async (_s: Settings, _endpoint: string, body: string) => {
+      const ids = [...body.matchAll(/\d+/g)].map((m) => Number(m[0]))
+      return [60, 61]
+        .filter((id) => ids.includes(id))
+        .map((id) => ({ id, rating: id + 20, rating_count: 9 }))
+    })
+    const steam = fakeSteam({ 620: steamSummary(95, 300) })
+    const s = service(deps, steam, query as unknown as ReturnType<typeof fakeIgdb>)
+    s.kick()
+    await s.idle()
+    // Months old, not read again: only the month-old Steam score is.
+    expect(query).not.toHaveBeenCalled()
+    expect(steam).toHaveBeenCalledTimes(1)
+    expect(steamGame.metadata.reviewScore?.score).toBe(95)
+    expect(a.metadata.reviewScore?.score).toBe(60)
+
+    // The game's own Refresh: that game only, once its refresh's scrape is over.
+    a.metadataStatus = 'pending'
+    s.refreshIgdb(['a'])
+    await s.idle()
+    expect(query).not.toHaveBeenCalled()
+    a.metadataStatus = 'done'
+    s.kick()
+    await s.idle()
+    expect(a.metadata.reviewScore).toMatchObject({ source: 'igdb', score: 80 })
+    expect(a.metadata.reviewScore?.refreshAt).toBeUndefined()
+    expect(b.metadata.reviewScore?.score).toBe(61)
+    query.mockClear()
+    s.kick()
+    await s.idle()
+    expect(query).not.toHaveBeenCalled()
+
+    // Refresh all metadata: every IGDB score.
+    const later = NOW + 60_000
+    deps.now = () => later
+    const s2 = service(deps, steam, query as unknown as ReturnType<typeof fakeIgdb>)
+    s2.refreshIgdb()
+    await s2.idle()
+    expect(b.metadata.reviewScore).toMatchObject({ source: 'igdb', score: 81 })
+    expect(a.metadata.reviewScore?.updatedAt).toBe(iso(later))
+    query.mockClear()
+    s2.kick()
+    await s2.idle()
+    expect(query).not.toHaveBeenCalled()
+  })
+
+  it('keeps an IGDB score when its refresh finds none, and keeps the refresh while IGDB cannot be reached', async () => {
+    const game = makeGame(
+      'g',
+      { source: 'gog', externalId: 'g', platformId: 'gog', title: 'Gone' },
+      {
+        reviewScore: {
+          source: 'igdb',
+          score: 77,
+          count: 12,
+          via: 'title:Gone',
+          updatedAt: iso(NOW - 1000)
+        }
+      }
+    )
+    const { deps } = setup([game])
+    let down = true
+    const query = vi.fn(async (): Promise<unknown[]> => {
+      if (down) throw new HttpError('HTTP 503', { status: 503, url: 'https://api.igdb.com/v4' })
+      return []
+    })
+    const s = service(deps, fakeSteam({}), query as unknown as ReturnType<typeof fakeIgdb>)
+    s.refreshIgdb(['g'])
+    await s.idle()
+    // IGDB not answering: nothing written, the refresh still asked.
+    expect(game.metadata.reviewScore).toMatchObject({ source: 'igdb', score: 77 })
+    expect(game.metadata.reviewScore?.refreshAt).toBe(iso(NOW))
+    expect(ratingDue(game, NOW, true)).toBe(true)
+    down = false
+    s.kick()
+    await s.idle()
+    // IGDB answers without the game: the old score stays and the refresh is done.
+    expect(game.metadata.reviewScore).toMatchObject({ source: 'igdb', score: 77, count: 12 })
+    expect(game.metadata.reviewScore?.refreshAt).toBeUndefined()
+    expect(game.metadata.reviewScore?.missedAt).toBeUndefined()
+    expect(ratingDue(game, NOW, true)).toBe(false)
+  })
+
+  it('reads an IGDB score again when the game is matched to another IGDB game, and drops it when that one has none', async () => {
+    const game = makeGame(
+      'g',
+      { source: 'gog', externalId: 'g', platformId: 'gog', title: 'Wrong' },
+      { sources: { igdb: '1' } }
+    )
+    game.metadata.reviewScore = {
+      source: 'igdb',
+      score: 90,
+      igdbId: 1,
+      via: ratingLookupKey(game, true),
+      updatedAt: iso(NOW - 1000)
+    }
+    const { deps } = setup([game])
+    const query = fakeIgdb({ games: [{ id: 2, game_type: 0 }] })
+    const s = service(deps, fakeSteam({}), query)
+    s.kick()
+    await s.idle()
+    // Static while the match stays.
+    expect(query).not.toHaveBeenCalled()
+    // The user picks the right game (Fix match): IGDB has no rating for it, so the wrong game's 90 goes.
+    game.metadata = { ...game.metadata, sources: { igdb: '2' } }
+    expect(igdbScoreOfOtherGame(game, game.metadata.reviewScore!)).toBe(true)
+    s.kick()
+    await s.idle()
+    expect(game.metadata.reviewScore?.score).toBeUndefined()
+    expect(game.metadata.reviewScore).toMatchObject({ igdbId: 2, missedAt: iso(NOW) })
+    // A score read with the new match is the game's own again.
+    const rated = makeGame(
+      'r',
+      { source: 'gog', externalId: 'r', platformId: 'gog', title: 'Right' },
+      { sources: { igdb: '3' } }
+    )
+    rated.metadata.reviewScore = {
+      source: 'igdb',
+      score: 70,
+      igdbId: 1,
+      via: ratingLookupKey(rated, true)
+    }
+    expect(igdbScoreOfOtherGame(rated, rated.metadata.reviewScore)).toBe(false)
+    // Found by its title (no match then), later matched to that same IGDB game: still its own.
+    const titled = makeGame(
+      't',
+      { source: 'gog', externalId: 't', platformId: 'gog', title: 'T' },
+      { sources: { igdb: '8' } }
+    )
+    titled.metadata.reviewScore = { source: 'igdb', score: 60, igdbId: 8, via: 'title:T' }
+    expect(igdbScoreOfOtherGame(titled, titled.metadata.reviewScore)).toBe(false)
+    titled.metadata.reviewScore = { ...titled.metadata.reviewScore, igdbId: 9 }
+    expect(igdbScoreOfOtherGame(titled, titled.metadata.reviewScore)).toBe(true)
+  })
+
+  it('keeps "Refresh all" in its state file across runs', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'playout-review-scores-'))
+    try {
+      const file = join(dir, 'review-scores.json')
+      const game = makeGame(
+        'g',
+        { source: 'gog', externalId: 'g', platformId: 'gog', title: 'Kept' },
+        {
+          reviewScore: {
+            source: 'igdb',
+            score: 50,
+            via: 'title:Kept',
+            updatedAt: iso(NOW - 1000)
+          }
+        }
+      )
+      const { deps } = setup([game])
+      // IGDB off: the refresh waits for it.
+      const first = service({ ...deps, stateFile: file }, fakeSteam({}), fakeIgdb({}), {
+        loginRejected: () => true
+      })
+      first.refreshIgdb()
+      await first.idle()
+      expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ igdbRefreshAllAt: iso(NOW) })
+      expect(game.metadata.reviewScore?.score).toBe(50)
+      const query = fakeIgdb({ search: { Kept: [{ id: 4, name: 'Kept', rating: 52 }] } })
+      const next = service({ ...deps, stateFile: file }, fakeSteam({}), query)
+      next.kick()
+      await next.idle()
+      expect(game.metadata.reviewScore).toMatchObject({ source: 'igdb', score: 52 })
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it('lifts its own refusal when told the same credentials work again (igdbAccepted)', async () => {

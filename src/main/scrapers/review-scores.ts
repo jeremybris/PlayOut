@@ -11,7 +11,14 @@
 // query), else a title search (one request each; only a close title match from the right year is taken). Every
 // IGDB request shares the IGDB scraper's token and its 4 requests / second limiter.
 //
-// Stored in `metadata.reviewScore`; read again after a month.
+// Stored in `metadata.reviewScore`. A Steam score is read again after a month (people keep reviewing). An IGDB score is
+// static: once a game has one it is never read again in the background (not by its age, nor when its Steam app or
+// IGDB match changes), only when the user asks: "Refresh all metadata" (every game's) or the game's own Refresh. A
+// refresh that finds no score, or cannot reach IGDB, keeps the old one; so does IGDB being off or refusing the login.
+// The IGDB scores are also shared with the paired PCs (streaming/review-scores-sync.ts): a game without a score here
+// takes another PC's, as static as one read here. A game without a score is looked up again after a month.
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs'
+import { dirname } from 'path'
 import type { Game, GameMetadata, RatingsProgress, Settings } from '../../shared/types'
 import type { Logger } from '../logger'
 import { artIdsOf } from './art-ids'
@@ -26,7 +33,10 @@ export const STEAM_ITEMS_URL = 'https://api.steampowered.com/IStoreBrowseService
 export const STEAM_REVIEWS_BATCH = 100
 /** Games per IGDB id / Steam-id query (IGDB returns at most 500 rows; one Steam id can map to two games). */
 export const IGDB_RATINGS_BATCH = 400
-/** A score is read again after this long (people keep reviewing); a game without one is asked again after this long. */
+/**
+ * A Steam score is read again after this long (people keep reviewing); a game without a score is asked again after this
+ * long. Never an IGDB score: that one is read again only on Refresh (ratingDue).
+ */
 export const RATING_REFRESH_MS = 30 * 24 * 60 * 60 * 1000
 const PAUSE_AFTER_FAILURES_MS = 15 * 60 * 1000
 const FAILURES_BEFORE_PAUSE = 3
@@ -140,27 +150,72 @@ export function ratingLookupKey(game: Game, igdbOn: boolean): string {
   return igdbOn ? key : `${key}|no-igdb`
 }
 
+/** The IGDB game a lookup key was made with (the metadata scrape's match), if any. */
+function viaIgdbId(via: string | undefined): number | undefined {
+  const m = via?.match(/^steam:\d*\|igdb:(\d+)(?:\||$)/)
+  return m ? Number.parseInt(m[1], 10) : undefined
+}
+
 /**
- * Whether a game's score should be read now: never read, read a month ago, or looked up by another key since. Games
- * still waiting in the metadata queue are read too (a refresh can keep most of a library waiting for hours); a scrape
- * that matches the game to IGDB changes its key, so it is read again by that match.
+ * Whether a game's IGDB score is of another IGDB game than the one the game is matched to now: the user picked
+ * another match (the game page's Fix match), or a wrong match was dropped. Such a score is wrong, not merely old: it is
+ * read again (and not kept when the new game has none). A score found without a match (by title or Steam app) is the
+ * game's own until a match names another IGDB game.
  */
-export function ratingDue(game: Game, now: number, igdbOn: boolean): boolean {
+export function igdbScoreOfOtherGame(game: Game, record: ReviewScoreRecord): boolean {
+  if (record.source !== 'igdb' || typeof record.score !== 'number') return false
+  const current = scrapedIgdbId(game)
+  const keyed = viaIgdbId(record.via)
+  // Read with today's match: its own.
+  if (keyed !== undefined && keyed === current) return false
+  if (current !== undefined)
+    return record.igdbId !== undefined ? record.igdbId !== current : keyed !== undefined
+  // The match it was read with is gone.
+  return keyed !== undefined && (record.igdbId === undefined || record.igdbId === keyed)
+}
+
+/** When a record was last read (its score's or its miss's time), in milliseconds; 0 when unknown. */
+function readAt(record: ReviewScoreRecord): number {
+  const at = Date.parse(record.updatedAt ?? record.missedAt ?? '')
+  return Number.isFinite(at) ? at : 0
+}
+
+/**
+ * Whether a Refresh asked for a record to be read again and it was not read since: the game's own Refresh
+ * (`refreshAt`, an IGDB score or a miss), or "Refresh all metadata" (`refreshAllAt`, every IGDB score).
+ */
+export function refreshAsked(record: ReviewScoreRecord, refreshAllAt = 0): boolean {
+  const at = readAt(record)
+  const asked = Date.parse(record.refreshAt ?? '')
+  if (Number.isFinite(asked) && asked > at) return true
+  return record.source === 'igdb' && typeof record.score === 'number' && refreshAllAt > at
+}
+
+/**
+ * Whether a game's score should be read now: never read; a Steam score or a miss read a month ago, or looked up by
+ * another key since; any score a Refresh asked for again. An IGDB score is static: only a Refresh makes it due, and
+ * only once the refresh's own scrape is over (so its new match is the one asked) and while IGDB can be asked (a refresh
+ * asked meanwhile waits for it). Games still waiting in the metadata queue are read too (a refresh can keep most of a
+ * library waiting for hours); a scrape that matches a game without an IGDB score to IGDB changes its key, so it is read
+ * again by that match. `refreshAllAt`: when "Refresh all metadata" was last pressed (ms, 0 never).
+ */
+export function ratingDue(game: Game, now: number, igdbOn: boolean, refreshAllAt = 0): boolean {
   if (!titleOf(game)) return false
   // The user's own score (the game page's Edit sheet) is what the game shows: nothing to read for it.
   if (game.user.metadataEdits?.reviewScore !== undefined) return false
   const record = game.metadata.reviewScore
   if (!record) return true
-  // An IGDB score is kept while IGDB cannot be asked (not set up, or the login refused), so there is nothing to read
-  // for it until IGDB works again; it is read again then (by its age, or when the game's key has changed).
-  if (
-    !igdbOn &&
-    record.source === 'igdb' &&
-    typeof record.score === 'number' &&
-    record.via === ratingLookupKey(game, true)
-  )
-    return false
-  // A Steam score does not depend on IGDB: only an IGDB score or a miss is read again when IGDB is set up.
+  const settled = game.metadataStatus !== 'pending'
+  // An IGDB score stays as it is: neither its age nor a new Steam app or IGDB match reads it again, only a Refresh, and
+  // never while IGDB cannot be asked (not set up, or the login refused): it is kept meanwhile.
+  if (record.source === 'igdb' && typeof record.score === 'number')
+    return (
+      igdbOn &&
+      settled &&
+      (refreshAsked(record, refreshAllAt) || igdbScoreOfOtherGame(game, record))
+    )
+  if (settled && refreshAsked(record, refreshAllAt)) return true
+  // A Steam score does not depend on IGDB: only a miss is read again when IGDB is set up.
   if (record.via !== ratingLookupKey(game, record.source === 'steam' || igdbOn)) return true
   const at = Date.parse(record.missedAt ?? record.updatedAt ?? '')
   return !Number.isFinite(at) || now - at >= RATING_REFRESH_MS
@@ -208,6 +263,61 @@ export function igdbScoreRecord(
         updatedAt: nowIso
       }
     : { igdbId: game.id, ...where, missedAt: nowIso }
+}
+
+/** Whether a game may take another PC's IGDB score: no score of its own (none read, or a miss) and none the user set. */
+export function acceptsSyncedIgdbScore(game: Pick<Game, 'metadata' | 'user'>): boolean {
+  if (game.user.metadataEdits?.reviewScore !== undefined) return false
+  return typeof game.metadata.reviewScore?.score !== 'number'
+}
+
+/**
+ * The record of an IGDB score another PC read (streaming/review-scores-sync.ts), for this PC's copy of the game: keyed
+ * by this PC's own lookup key and dated when this PC took it (`now`), not when the other PC read it: a "Refresh all
+ * metadata" pressed here before covers the scores this PC had then, so an old score taken afterwards is not read
+ * again for it. It is as static as one read here.
+ */
+export function syncedIgdbRecord(
+  game: Game,
+  entry: { score: number; count?: number; igdbId?: number; at: number },
+  now: number
+): ReviewScoreRecord {
+  const steamAppId = steamAppFor(game)
+  return {
+    source: 'igdb',
+    score: Math.max(0, Math.min(100, Math.round(entry.score))),
+    ...(entry.count !== undefined ? { count: entry.count } : {}),
+    ...(entry.igdbId !== undefined ? { igdbId: entry.igdbId } : {}),
+    ...(steamAppId ? { steamAppId } : {}),
+    via: ratingLookupKey(game, true),
+    updatedAt: new Date(now).toISOString()
+  }
+}
+
+/**
+ * Fill this PC's games with other PCs' IGDB scores (each only when it still takes one: acceptsSyncedIgdbScore, as it
+ * is now). Written without `library:changed`; returns the games filled (the caller says it once).
+ */
+export function fillSyncedIgdbScores(
+  library: Pick<ReviewScoresDeps['library'], 'getGame' | 'applyMetadata'>,
+  fills: readonly {
+    gameId: string
+    entry: { score: number; count?: number; igdbId?: number; at: number }
+  }[],
+  now: number
+): string[] {
+  const done: string[] = []
+  for (const { gameId, entry } of fills) {
+    const game = library.getGame(gameId)
+    if (!game || !acceptsSyncedIgdbScore(game) || done.includes(gameId)) continue
+    library.applyMetadata(
+      gameId,
+      { metadata: { reviewScore: syncedIgdbRecord(game, entry, now) } },
+      { overwrite: true, quiet: true }
+    )
+    done.push(gameId)
+  }
+  return done
 }
 
 /** The GetItems request for Steam apps' review summaries. */
@@ -403,6 +513,11 @@ export interface ReviewScoresDeps {
   loginRejected?: (settings: Settings) => boolean
   now?: () => number
   sleep?: (ms: number) => Promise<void>
+  /**
+   * Where "Refresh all metadata"'s time is kept (userData/review-scores.json), so every IGDB score it asked for is still
+   * read after a restart. Absent: in memory only (tests).
+   */
+  stateFile?: string
 }
 
 export interface ReviewScoresService {
@@ -413,6 +528,12 @@ export interface ReviewScoresService {
    * games without a score are read (one pass; the same as after a credentials change).
    */
   igdbAccepted(): void
+  /**
+   * The user's Refresh: the IGDB review scores (and the misses) of these games are read again, or every game's IGDB
+   * score for "Refresh all metadata" (no ids), each once its refresh's scrape is over and while IGDB can be asked.
+   * Steam scores keep their monthly re-read.
+   */
+  refreshIgdb(gameIds?: readonly string[]): void
   /** Resolves once no pass is running (tests). */
   idle(): Promise<void>
   dispose(): void
@@ -447,6 +568,36 @@ export function createReviewScores(deps: ReviewScoresDeps): ReviewScoresService 
   let refused: string | null = null
   /** The (incomplete) credentials the "IGDB backup is off" line was logged for. */
   let notedUnconfigured: string | null = null
+  /** When "Refresh all metadata" was last pressed (ms; 0 never): every IGDB score read before is read again. */
+  let refreshAllAt = 0
+  if (deps.stateFile) {
+    try {
+      const saved = JSON.parse(readFileSync(deps.stateFile, 'utf8')) as {
+        igdbRefreshAllAt?: unknown
+      } | null
+      const at =
+        typeof saved?.igdbRefreshAllAt === 'string' ? Date.parse(saved.igdbRefreshAllAt) : NaN
+      if (Number.isFinite(at) && at > 0) refreshAllAt = at
+    } catch {
+      // None saved yet (never pressed), or unreadable: no refresh pending.
+    }
+  }
+
+  function saveState(): void {
+    if (!deps.stateFile) return
+    try {
+      mkdirSync(dirname(deps.stateFile), { recursive: true })
+      const tmp = `${deps.stateFile}.tmp`
+      writeFileSync(
+        tmp,
+        JSON.stringify({ igdbRefreshAllAt: new Date(refreshAllAt).toISOString() }),
+        'utf8'
+      )
+      renameSync(tmp, deps.stateFile)
+    } catch (err) {
+      log.warn('saving the review scores state failed', err)
+    }
+  }
 
   async function pass(): Promise<void> {
     if (disposed) return
@@ -463,7 +614,7 @@ export function createReviewScores(deps: ReviewScoresDeps): ReviewScoresService 
     // Installed games first: those are the ones being looked at.
     const due = library
       .games()
-      .filter((g) => ratingDue(g, now(), igdbOn))
+      .filter((g) => ratingDue(g, now(), igdbOn, refreshAllAt))
       .sort((a, b) => Number(b.installed) - Number(a.installed))
     if (!due.length) return
     log.info(`reading the review score of ${due.length} game(s)`)
@@ -591,7 +742,22 @@ export function createReviewScores(deps: ReviewScoresDeps): ReviewScoresService 
       if (!currentGame) return
       const base = lookedUpBy.get(gameId)
       if (base === undefined || base !== ratingLookupKey(currentGame, true)) return
-      const record = make(steam ? base : ratingLookupKey(currentGame, igdbOn))
+      let record = make(steam ? base : ratingLookupKey(currentGame, igdbOn))
+      // An IGDB score is never lost to a lookup that finds none (IGDB no longer rating the game, or not finding it by
+      // its title again): it is kept, and the refresh counts as done. Not one of another IGDB game than the game's
+      // match now (the user picked another match): that one was wrong.
+      const had = currentGame.metadata.reviewScore
+      if (
+        !steam &&
+        record.score === undefined &&
+        had?.source === 'igdb' &&
+        typeof had.score === 'number' &&
+        !igdbScoreOfOtherGame(currentGame, had)
+      ) {
+        const kept: ReviewScoreRecord = { ...had, updatedAt: nowIso() }
+        delete kept.refreshAt
+        record = kept
+      }
       library.applyMetadata(
         gameId,
         { metadata: { reviewScore: record } },
@@ -839,15 +1005,17 @@ export function createReviewScores(deps: ReviewScoresDeps): ReviewScoresService 
     })()
   }
 
+  function kick(): void {
+    if (disposed) return
+    if (running) {
+      again = true
+      return
+    }
+    start()
+  }
+
   return {
-    kick() {
-      if (disposed) return
-      if (running) {
-        again = true
-        return
-      }
-      start()
-    },
+    kick,
     igdbAccepted() {
       if (disposed) return
       refused = null
@@ -856,6 +1024,27 @@ export function createReviewScores(deps: ReviewScoresDeps): ReviewScoresService 
         return
       }
       start()
+    },
+    refreshIgdb(gameIds) {
+      if (disposed) return
+      const at = now()
+      if (gameIds === undefined) {
+        refreshAllAt = at
+        saveState()
+      } else {
+        const stamp = new Date(at).toISOString()
+        for (const id of gameIds) {
+          const record = library.getGame(id)?.metadata.reviewScore
+          // A Steam score keeps its monthly re-read; a game never read is read anyway.
+          if (!record || (record.source === 'steam' && typeof record.score === 'number')) continue
+          library.applyMetadata(
+            id,
+            { metadata: { reviewScore: { ...record, refreshAt: stamp } } },
+            { overwrite: true, quiet: true }
+          )
+        }
+      }
+      kick()
     },
     async idle() {
       while (running) await running
