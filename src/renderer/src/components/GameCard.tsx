@@ -18,6 +18,7 @@ import {
   useQueuePosition
 } from '../state/installQueue'
 import { installPercent, useInstallProgress } from '../state/installs'
+import { host } from '../lib/host'
 import { useSettingsStore } from '../state/settings'
 import { useRomDownload } from '../state/streaming'
 import { useUiStore } from '../state/ui'
@@ -82,7 +83,12 @@ export const GameCard = memo(function GameCard({
   // No cover and no sign-in art source (SteamGridDB, ScreenScraper, IGDB, TheGamesDB) set up: the placeholder says
   // where covers come from. Not for a paired host's game (its art is the host's), nor before the settings load.
   const signInForCover = useSettingsStore(
-    (s) => cover === undefined && !game.remote && !!s.settings && !artSourcesConfigured(s.settings)
+    (s) =>
+      host.metadataServices &&
+      cover === undefined &&
+      !game.remote &&
+      !!s.settings &&
+      !artSourcesConfigured(s.settings)
   )
   const install = useInstallProgress(game.installed ? null : game.id)
   // A host ROM downloading to this PC (Streaming) draws the same bar: started from the cover menu, it shows here.

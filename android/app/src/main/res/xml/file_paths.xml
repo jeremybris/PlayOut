@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ROM files handed to an emulator that asks for a content URI (ES-DE %ROMPROVIDER%): any storage volume. -->
+<paths>
+    <root-path name="root" path="/" />
+</paths>

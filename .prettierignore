@@ -9,3 +9,4 @@ LICENSE.md
 tsconfig.json
 tsconfig.*.json
 LICENSE
+src/renderer/src/api/android/data

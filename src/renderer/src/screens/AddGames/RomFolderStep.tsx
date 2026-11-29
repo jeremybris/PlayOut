@@ -7,6 +7,7 @@ import { Chip } from '../../components/Chip'
 import { Spinner } from '../../components/Spinner'
 import { useT } from '../../i18n'
 import { cx } from '../../lib/cx'
+import { host } from '../../lib/host'
 import { createLog } from '../../lib/log'
 import { useUiStore } from '../../state/ui'
 import { ScanLiveText } from './SourceCard'
@@ -211,7 +212,7 @@ export function RomFolderStep({
             {scanning ? t('addGames.scanning') : t('addGames.rom.scan')}
           </Button>
         ) : null}
-        {hasRoms ? (
+        {hasRoms && host.metadataServices ? (
           <Button
             focusKey="addgames:rom:import"
             icon={working === 'import' ? <Spinner size="sm" /> : <Download />}

@@ -50,6 +50,11 @@ export interface HostCaps {
   storageTools: boolean
   /** Exit closes the app (a desktop window); on Android the launcher only goes to the background. */
   exit: boolean
+  /**
+   * The sign-in metadata services (SteamGridDB, IGDB, ScreenScraper, TheGamesDB, RetroAchievements) and the ES-DE
+   * import. Android gets its art without an account (app icons, libretro thumbnails).
+   */
+  metadataServices: boolean
 }
 
 const WINDOWS: HostCaps = {
@@ -74,7 +79,8 @@ const WINDOWS: HostCaps = {
   sleepWake: true,
   selfUpdate: true,
   storageTools: true,
-  exit: true
+  exit: true,
+  metadataServices: true
 }
 
 /**
@@ -104,7 +110,8 @@ const LINUX: HostCaps = {
   sleepWake: false,
   selfUpdate: false,
   storageTools: false,
-  exit: true
+  exit: true,
+  metadataServices: true
 }
 
 /** Android: installed games and apps, ROM folders with Android emulators, artwork, play tracking, the system bar. */
@@ -130,7 +137,8 @@ const ANDROID: HostCaps = {
   sleepWake: false,
   selfUpdate: false,
   storageTools: false,
-  exit: false
+  exit: false,
+  metadataServices: false
 }
 
 const CAPS: Record<HostPlatform, HostCaps> = { windows: WINDOWS, linux: LINUX, android: ANDROID }

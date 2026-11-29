@@ -107,7 +107,8 @@ const SECTION_AVAILABLE: Partial<Record<SettingsSection, boolean>> = {
   vr: host.vrMods,
   convert: host.convert,
   streaming: host.streaming,
-  storage: host.storageTools
+  storage: host.storageTools,
+  metadata: host.metadataServices
 }
 
 const SECTIONS: SectionMeta[] = SETTINGS_SECTIONS.filter(

@@ -294,27 +294,29 @@ export function LibrarySection({ settings, patch }: SectionProps): ReactElement 
 
       <div className="section">
         <div className="section__title">{t('settingsLibrary.folders.title')}</div>
-        <PathRow
-          focusKey={fk(SECTION, 'esde')}
-          icon={<Package />}
-          label={t('settingsLibrary.folders.esde.label')}
-          description={t('settingsLibrary.folders.esde.description')}
-          value={settings.library.esdeHome}
-          placeholder={t('settingsLibrary.folders.esde.placeholder')}
-          clearLabel={t('settingsLibrary.folders.esde.clear')}
-          onChoose={chooseEsde}
-          onClear={() => patch({ library: { esdeHome: null } })}
-          extra={
-            <Button
-              focusKey={fk(SECTION, 'importEsde')}
-              icon={importing ? <Spinner size="sm" /> : <Download />}
-              disabled={importing}
-              onPress={importEsde}
-            >
-              {t('settingsLibrary.folders.esde.import')}
-            </Button>
-          }
-        />
+        {host.metadataServices && (
+          <PathRow
+            focusKey={fk(SECTION, 'esde')}
+            icon={<Package />}
+            label={t('settingsLibrary.folders.esde.label')}
+            description={t('settingsLibrary.folders.esde.description')}
+            value={settings.library.esdeHome}
+            placeholder={t('settingsLibrary.folders.esde.placeholder')}
+            clearLabel={t('settingsLibrary.folders.esde.clear')}
+            onChoose={chooseEsde}
+            onClear={() => patch({ library: { esdeHome: null } })}
+            extra={
+              <Button
+                focusKey={fk(SECTION, 'importEsde')}
+                icon={importing ? <Spinner size="sm" /> : <Download />}
+                disabled={importing}
+                onPress={importEsde}
+              >
+                {t('settingsLibrary.folders.esde.import')}
+              </Button>
+            }
+          />
+        )}
         <PathRow
           focusKey={fk(SECTION, 'emulation')}
           icon={<FolderTree />}
@@ -329,7 +331,7 @@ export function LibrarySection({ settings, patch }: SectionProps): ReactElement 
               : t('settingsLibrary.folders.emulation.placeholder')
           }
           clearLabel={t('settingsLibrary.folders.emulation.clear')}
-          onGenerate={generate}
+          onGenerate={host.platform === 'android' ? undefined : generate}
           onChoose={chooseEmulation}
           onClear={() => moveEmulation({ kind: 'default' })}
           // Default moves the folder in use (the setting's, else the older default) to Documents\Emulation: offered
