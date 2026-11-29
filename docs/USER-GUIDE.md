@@ -1959,7 +1959,7 @@ the Library (the gear and wrench left of _All_), which shows the same menu in pl
   direction; **In-game overlay** (on by default: the overlay is drawn inside exclusive full-screen games so they do
   not minimize, never for games with anti-cheat), with the games it is not used for.
 - **System**: _Language_ (PlayOut's menus and messages, applied at once; game names and details are not
-  translated; section 1); launch at login; confirm power actions (sleep, restart, shut down); _Enhanced
+  translated; section 1); launch at login; _Enhanced
   Sleep/Wake_ (on by default):
   - The game you're playing is frozen while the PC sleeps or the screen is locked, and carries on when you're back
     and unlocked. Games protected by anti-cheat are left alone.
@@ -2292,8 +2292,8 @@ battery percentage and charging state, the power button and the clock. Status re
 The **quick panel** opens from the power button, the downloads button or the gauge button in a game's detail panel:
 
 - **Downloads** (while the install queue is not empty, section 3.5): the game downloading now and the ones waiting.
-- **Power**: Exit PlayOut, Minimise, Sleep, Restart, Shut down (with a confirmation when Settings → System →
-  _Confirm power actions_ is on).
+- **Power**: Exit PlayOut, Minimise, Sleep, Restart, Shut down. Exit PlayOut and Minimise act at once; Sleep, Restart
+  and Shut down ask first.
 - **Performance**: power mode (Efficiency / Balanced / Performance, the Windows power modes), brightness and
   volume sliders, CPU and memory use.
 - Shortcuts to the Windows Bluetooth, Wi-Fi and Sound settings pages.

@@ -70,12 +70,10 @@
     "label": "Energía",
     "exit": {
       "label": "Salir de PlayOut",
-      "message": "¿Cerrar el panel y volver al escritorio de Windows?",
       "failed": "No se pudo salir de PlayOut"
     },
     "minimize": {
       "label": "Minimizar",
-      "message": "¿Minimizar PlayOut a la barra de tareas?",
       "failed": "No se pudo minimizar"
     },
     "sleep": {

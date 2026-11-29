@@ -1664,7 +1664,7 @@ AccountStatus`, `importOwned(sources?: StoreSourceId[]): ImportOwnedResult`, `in
   (each emulator: detected path or "not found", Browse, cores dir), Metadata (API keys per scraper, art priority,
   auto-scrape, "Use art from installed store clients" = `scrapers.localArt`, "Refresh all"), Appearance (fullscreen,
   clock, recent count, animations, minimize while playing),
-  Input (deadzone, vibration, swap A/B), System (launch at login, confirm power actions), About (version, licences).
+  Input (deadzone, vibration, swap A/B), System (launch at login), About (version, licences).
 - **Search** overlay (search icon / Y): text input + on-screen keyboard for gamepad use, live-filtered card grid.
 - **Modal transitions**: the backdrop fades and the panel scales from 0.97 (`--dur-modal`); closing reverses it.
   App's ModalHost keeps a closed modal mounted and marks it closing (`hooks/modalClosing.ts`) until its exit
@@ -1672,8 +1672,8 @@ AccountStatus`, `importOwned(sources?: StoreSourceId[]): ImportOwnedResult`, `in
   below gets the buttons and focus returns to the opener) while the host freezes directions and A
   (`input/actions.ts` `setInputFrozen`) so the fading controls cannot be activated. `settings.ui.animations` and
   `prefers-reduced-motion` zero every motion token.
-- **Quick panel** (gauge icon / power icon): power actions (Exit PlayOut, Minimize, Sleep, Restart, Shut down, with
-  confirmation when `confirmPowerActions`), power mode segmented control, brightness and volume sliders, CPU/RAM readout,
+- **Quick panel** (gauge icon / power icon): power actions (Exit PlayOut, Minimize, Sleep, Restart, Shut down; only
+  Sleep, Restart and Shut down confirm, `system.confirmPowerActions` is kept in the schema but unused), power mode segmented control, brightness and volume sliders, CPU/RAM readout,
   shortcuts to Windows Bluetooth/Wi-Fi/Sound settings.
 - **Launching**: a toast `Launching <title>…`; on `launch:error` a dialog with the message and, for missing emulators,
   a button to Settings → Emulators and the emulator's download link.

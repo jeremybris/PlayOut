@@ -3,10 +3,6 @@
   "lead": "Language, startup, power actions, power profiles, memory, music and Windows shortcuts.",
   "exit": {
     "button": "Exit PlayOut",
-    "confirmTitle": "Exit PlayOut",
-    "confirmToTray": "Close the dashboard to the system tray? PlayOut keeps running there.",
-    "confirmToDesktop": "Close the dashboard and return to the Windows desktop?",
-    "confirmButton": "Exit",
     "failed": "Could not exit PlayOut"
   },
   "language": {
@@ -24,10 +20,6 @@
     "minimizeToTray": {
       "label": "Minimize to tray",
       "description": "Closing PlayOut keeps it running in the system tray. Quit from the tray icon's menu."
-    },
-    "confirmPowerActions": {
-      "label": "Confirm power actions",
-      "description": "Ask before sleeping, restarting, shutting down or exiting."
     },
     "enhancedSleepWake": {
       "label": "Enhanced Sleep/Wake",

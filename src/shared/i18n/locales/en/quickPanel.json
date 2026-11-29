@@ -70,12 +70,10 @@
     "label": "Power",
     "exit": {
       "label": "Exit PlayOut",
-      "message": "Close the dashboard and return to the Windows desktop?",
       "failed": "Could not exit playout"
     },
     "minimize": {
       "label": "Minimize",
-      "message": "Minimize PlayOut to the taskbar?",
       "failed": "Could not minimize"
     },
     "sleep": {

@@ -3,10 +3,6 @@
   "lead": "Idioma, inicio, acciones de energía, perfiles de energía, memoria, música y accesos directos de Windows.",
   "exit": {
     "button": "Salir de PlayOut",
-    "confirmTitle": "Salir de PlayOut",
-    "confirmToTray": "¿Cerrar el panel en la bandeja del sistema? PlayOut seguirá funcionando allí.",
-    "confirmToDesktop": "¿Cerrar el panel y volver al escritorio de Windows?",
-    "confirmButton": "Salir",
     "failed": "No se pudo salir de PlayOut"
   },
   "language": {
@@ -24,10 +20,6 @@
     "minimizeToTray": {
       "label": "Minimizar a la bandeja",
       "description": "Al cerrar PlayOut, sigue funcionando en la bandeja del sistema. Sal desde el menú del icono de la bandeja."
-    },
-    "confirmPowerActions": {
-      "label": "Confirmar acciones de energía",
-      "description": "Pregunta antes de suspender, reiniciar, apagar o salir."
     },
     "enhancedSleepWake": {
       "label": "Suspensión/reactivación mejorada",

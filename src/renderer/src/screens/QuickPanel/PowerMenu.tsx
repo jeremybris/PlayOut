@@ -5,7 +5,6 @@ import { api } from '../../api/client'
 import { Menu, MenuItem } from '../../components/MenuItem'
 import { useT, type Translate } from '../../i18n'
 import { createLog } from '../../lib/log'
-import { useSettingsStore } from '../../state/settings'
 import { flushLibraryTabs } from '../../state/libraryTabs'
 import { useUiStore } from '../../state/ui'
 
@@ -15,8 +14,8 @@ interface PowerEntry {
   action: PowerAction
   label: string
   icon: ReactElement
-  /** Confirmation copy; entries without one are confirmed only while confirmPowerActions is on. */
-  message: string
+  /** Confirmation copy: only the PC-wide actions (Sleep, Restart, Shut down) ask first. */
+  message?: string
   /** The toast when main could not do it (a whole sentence per action: word order differs between languages). */
   failed: string
   /** Always confirmed: the action affects the whole PC. */
@@ -31,7 +30,6 @@ function powerEntries(t: Translate): PowerEntry[] {
       action: 'exit',
       label: t('quickPanel.powerMenu.exit.label'),
       icon: <LogOut />,
-      message: t('quickPanel.powerMenu.exit.message'),
       failed: t('quickPanel.powerMenu.exit.failed'),
       critical: false
     },
@@ -39,7 +37,6 @@ function powerEntries(t: Translate): PowerEntry[] {
       action: 'minimize',
       label: t('quickPanel.powerMenu.minimize.label'),
       icon: <Minimize2 />,
-      message: t('quickPanel.powerMenu.minimize.message'),
       failed: t('quickPanel.powerMenu.minimize.failed'),
       critical: false
     },
@@ -79,14 +76,10 @@ export interface PowerMenuProps {
   onAction?: (action: PowerAction) => void
 }
 
-/**
- * Exit / Minimize / Sleep / Restart / Shut down. Sleep, Restart and Shut down always ask first; Exit and
- * Minimize ask only while settings.system.confirmPowerActions is on.
- */
+/** Exit / Minimize / Sleep / Restart / Shut down. Sleep, Restart and Shut down ask first; Exit and Minimize act at once. */
 export function PowerMenu({ focusKey, onAction }: PowerMenuProps): ReactElement {
   const t = useT()
   const entries = useMemo(() => powerEntries(t), [t])
-  const confirmAll = useSettingsStore((s) => s.settings?.system.confirmPowerActions ?? true)
   const openModal = useUiStore((s) => s.openModal)
   const toast = useUiStore((s) => s.toast)
 
@@ -105,7 +98,7 @@ export function PowerMenu({ focusKey, onAction }: PowerMenuProps): ReactElement 
 
   const press = useCallback(
     (entry: PowerEntry) => {
-      if (entry.critical || confirmAll) {
+      if (entry.critical && entry.message) {
         openModal({
           type: 'confirm',
           title: entry.label,
@@ -118,7 +111,7 @@ export function PowerMenu({ focusKey, onAction }: PowerMenuProps): ReactElement 
       }
       run(entry)
     },
-    [confirmAll, openModal, run]
+    [openModal, run]
   )
 
   return (

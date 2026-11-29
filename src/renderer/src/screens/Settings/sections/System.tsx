@@ -17,7 +17,6 @@ import {
   Moon,
   Music,
   Power,
-  ShieldCheck,
   Trash2,
   Volume2,
   Target,
@@ -446,7 +445,6 @@ function MusicGroup({ settings, patch }: SectionProps): ReactElement {
 export function SystemSection({ settings, patch }: SectionProps): ReactElement {
   const t = useT()
   const toast = useUiStore((s) => s.toast)
-  const openModal = useUiStore((s) => s.openModal)
   const { system } = settings
 
   const openWindows = useCallback(
@@ -460,27 +458,12 @@ export function SystemSection({ settings, patch }: SectionProps): ReactElement {
   )
 
   const exit = useCallback(() => {
-    const run = (): void => {
-      flushLibraryTabs()
-      api.powerAction('exit').catch((err) => {
-        log.error('powerAction(exit) failed', err)
-        toast(t('settingsSystem.exit.failed'), 'error')
-      })
-    }
-    if (system.confirmPowerActions) {
-      openModal({
-        type: 'confirm',
-        title: t('settingsSystem.exit.confirmTitle'),
-        message: system.minimizeToTray
-          ? t('settingsSystem.exit.confirmToTray')
-          : t('settingsSystem.exit.confirmToDesktop'),
-        confirmLabel: t('settingsSystem.exit.confirmButton'),
-        onConfirm: run
-      })
-    } else {
-      run()
-    }
-  }, [openModal, system.confirmPowerActions, system.minimizeToTray, t, toast])
+    flushLibraryTabs()
+    api.powerAction('exit').catch((err) => {
+      log.error('powerAction(exit) failed', err)
+      toast(t('settingsSystem.exit.failed'), 'error')
+    })
+  }, [t, toast])
 
   return (
     <>
@@ -513,14 +496,6 @@ export function SystemSection({ settings, patch }: SectionProps): ReactElement {
           description={t('settingsSystem.startup.minimizeToTray.description')}
           checked={system.minimizeToTray}
           onChange={(v) => patch({ system: { minimizeToTray: v } })}
-        />
-        <Toggle
-          focusKey={fk(SECTION, 'confirmPower')}
-          icon={<ShieldCheck />}
-          label={t('settingsSystem.startup.confirmPowerActions.label')}
-          description={t('settingsSystem.startup.confirmPowerActions.description')}
-          checked={system.confirmPowerActions}
-          onChange={(v) => patch({ system: { confirmPowerActions: v } })}
         />
         <Toggle
           focusKey={fk(SECTION, 'sleepWake')}
