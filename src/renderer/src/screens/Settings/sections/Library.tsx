@@ -13,6 +13,7 @@ import { formatRelativeDay } from '../../../lib/format'
 import { useLibraryStore } from '../../../state/library'
 import { useUiStore } from '../../../state/ui'
 import { fk, log, type SectionProps } from '../common'
+import { host } from '../../../lib/host'
 import { PathRow } from '../PathRow'
 import { CoopSection } from '../CoopSection'
 import { LibraryTabsSettings } from './Tabs'
@@ -339,14 +340,16 @@ export function LibrarySection({ settings, patch }: SectionProps): ReactElement 
           }
         />
         {/* PC Saves (main/pc-saves): each added game's save folder is chosen in its Edit sheet. */}
-        <Toggle
-          focusKey={fk(SECTION, 'copyPcSaves')}
-          icon={<Save />}
-          label={t('settingsLibrary.folders.copyPcSaves.label')}
-          description={t('settingsLibrary.folders.copyPcSaves.description')}
-          checked={settings.library.copyPcSaves}
-          onChange={(v) => patch({ library: { copyPcSaves: v } })}
-        />
+        {host.pcSaves && (
+          <Toggle
+            focusKey={fk(SECTION, 'copyPcSaves')}
+            icon={<Save />}
+            label={t('settingsLibrary.folders.copyPcSaves.label')}
+            description={t('settingsLibrary.folders.copyPcSaves.description')}
+            checked={settings.library.copyPcSaves}
+            onChange={(v) => patch({ library: { copyPcSaves: v } })}
+          />
+        )}
       </div>
 
       <div className="section">
@@ -401,7 +404,7 @@ export function LibrarySection({ settings, patch }: SectionProps): ReactElement 
         />
       </div>
 
-      <CoopSection settings={settings} patch={patch} />
+      {host.coop && <CoopSection settings={settings} patch={patch} />}
 
       <LibraryTabsSettings settings={settings} />
     </>

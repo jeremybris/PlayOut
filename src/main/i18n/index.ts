@@ -119,7 +119,9 @@ export interface LanguageSettings {
 export async function setupLanguage(
   settings: LanguageSettings,
   deps: DetectLanguageDeps = {
-    steamLanguage: () => readSteamLanguage(),
+    // The registry is where Steam keeps it on Windows; elsewhere the system's languages decide.
+    steamLanguage: () =>
+      process.platform === 'win32' ? readSteamLanguage() : Promise.resolve(null),
     systemLanguages: windowsLanguages
   },
   log: Logger = createLogger('i18n')

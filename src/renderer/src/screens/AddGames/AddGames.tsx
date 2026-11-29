@@ -19,6 +19,7 @@ import { doesFocusableExist, getCurrentFocusKey, setFocus } from '../../input/fo
 import { useT, type Translate } from '../../i18n'
 import { displayTitle } from '../../lib/library'
 import { createLog } from '../../lib/log'
+import { host } from '../../lib/host'
 import { useAccountsStore } from '../../state/accounts'
 import { useLibraryStore } from '../../state/library'
 import { useSettingsStore } from '../../state/settings'
@@ -290,7 +291,7 @@ export function AddGamesModal({ onClose }: AddGamesModalProps): ReactElement {
             romGameCount={romGameCount}
             onScan={() => scan(['rom'])}
           />
-          <PcGamesCard busy={busy} manualGameCount={manualGameCount} />
+          {host.manualGames && <PcGamesCard busy={busy} manualGameCount={manualGameCount} />}
         </div>
       </section>
       <ButtonHints

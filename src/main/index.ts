@@ -133,6 +133,7 @@ import {
 } from './favorites/favorites-file'
 import { followCustomFilters } from './favorites/custom-filters-follow'
 import { hostname } from 'os'
+import { hostCaps, hostPlatformOfNode } from '../shared/host-platform'
 import { createConvertService } from './convert/convert-service'
 import { createAutoTrimService, helperXboxInfo } from './convert/auto-trim'
 import { createAutoCompressService, type AutoCompressService } from './upgrades/auto-compress'
@@ -286,6 +287,9 @@ if (hasStreamLaunchFlag(process.argv)) {
 }
 
 async function main(cli: CliOptions): Promise<void> {
+  // What this system's build offers (shared/host-platform.ts): the Windows-only services below are created (the IPC
+  // handlers hold them) but never started elsewhere.
+  const caps = hostCaps(hostPlatformOfNode(process.platform))
   initLogger()
   const log = createLogger('main')
   log.info(`PlayOut ${app.getVersion()} starting (${app.isPackaged ? 'packaged' : 'dev'})`, cli)
@@ -432,7 +436,9 @@ async function main(cli: CliOptions): Promise<void> {
   // The emulators PlayOut downloads and sets up itself (docs/emulator-setup.md); the resolver finds them first.
   // An installed PlayOut whose folder the user moved since its last start (the folder is portable): the paths saved
   // inside the old folder follow. Dev and portable runs (same userData) are never installs: they record nothing.
-  const installed = app.isPackaged && !process.env['PORTABLE_EXECUTABLE_DIR']
+  // (The moved-folder bookkeeping belongs to the Windows installer: its registry entry and install folder.)
+  const installed =
+    process.platform === 'win32' && app.isPackaged && !process.env['PORTABLE_EXECUTABLE_DIR']
   const exeDirNow = resolvePaths().exeDir
   const installMove = installed
     ? readInstallMove(
@@ -802,7 +808,7 @@ async function main(cli: CliOptions): Promise<void> {
     runElevatedScript: (script) =>
       runElevated('powershell.exe', compressedPowerShellArgs(script), undefined, { hidden: true })
   })
-  sleepWake.start()
+  if (caps.sleepWake) sleepWake.start()
   settings.onChange(() => sleepWake.sync())
   // Wake with the Xbox button (Settings > System; main/controller-wake). Off by default.
   const controllerWake = createControllerWakeService({
@@ -814,7 +820,7 @@ async function main(cli: CliOptions): Promise<void> {
       runElevated('powershell.exe', compressedPowerShellArgs(script), undefined, { hidden: true }),
     events
   })
-  controllerWake.start()
+  if (caps.sleepWake) controllerWake.start()
   settings.onChange(() => controllerWake.sync())
   // Both windows follow settings changes made in the other one (the overlay's music volume, Settings › Controls), at
   // most once per 100 ms so a slider drag does not flood them.
@@ -1000,7 +1006,7 @@ async function main(cli: CliOptions): Promise<void> {
     log: createLogger('recomp')
   })
   recompDirOf = (id) => recomp.installedDir(id)
-  recomp.start()
+  if (caps.recomp) recomp.start()
   // A recompilation's own card (the browser's Add to library) favourited or not in the library: the browser follows.
   library.onUserFavorite((id) => recomp.noteLibraryFavorite(id))
 
@@ -1044,7 +1050,7 @@ async function main(cli: CliOptions): Promise<void> {
     run: runProcess,
     log: createLogger('ps3-updates')
   })
-  if (!cli.mock) ps3Updates.start()
+  if (!cli.mock && caps.platform === 'windows') ps3Updates.start()
 
   // The install queue (ARCHITECTURE.md §4.8): one download at a time, store installs and ROM downloads from another
   // PC alike. Both register their runner when created; it starts moving after the start-up scan (begin, below).
@@ -1312,7 +1318,7 @@ async function main(cli: CliOptions): Promise<void> {
     ownedApps: () => accounts.steamOwnedApps(),
     installActive: () => installs.trackedGameIds()
   })
-  steamDlc.start()
+  if (caps.steamDlc) steamDlc.start()
   // Upgrades (the game page's Upgrade menu, main/upgrades): tools and files go to the Upgrades folder beside
   // PlayOut.exe (kept by the installer), per-game facts to userData\upgrades.json. PowerShell: a worker for
   // the quick checks (graphics card, drive, signatures) and a small pool for measuring game folders (minutes each).
@@ -1439,7 +1445,8 @@ async function main(cli: CliOptions): Promise<void> {
     log: createLogger('updates'),
     currentVersion: app.getVersion(),
     packaged: app.isPackaged,
-    portable: Boolean(process.env['PORTABLE_EXECUTABLE_FILE']),
+    // The Linux packages do not replace themselves: like the portable exe, the new version is a download.
+    portable: Boolean(process.env['PORTABLE_EXECUTABLE_FILE']) || !caps.selfUpdate,
     updater: () => autoUpdater
   })
 
@@ -1993,15 +2000,20 @@ async function main(cli: CliOptions): Promise<void> {
   // First-time emulator setup (until every emulator is installed), then the folder settings and BIOS links: in the
   // background. A mock run never downloads anything, and a dev run (its root would be node_modules\electron\dist)
   // only with PLAYOUT_EMULATOR_SETUP=1; Settings > Emulators can still install by hand.
-  if (!cli.mock && (app.isPackaged || process.env.PLAYOUT_EMULATOR_SETUP === '1'))
+  if (
+    caps.emulatorSetup &&
+    !cli.mock &&
+    (app.isPackaged || process.env.PLAYOUT_EMULATOR_SETUP === '1')
+  )
     void emulatorSetup.startup()
   const sourcesWithGames = startupScanSources(library.games(), settings.get())
   setTimeout(() => {
     // A mock run shows the renderer's fake Streaming: no host service, port forwarding or discovery of its own
     // (a real PlayOut may be running beside it on the same ports).
-    if (!cli.mock) void streaming.start().catch((err) => log.error('streaming start failed', err))
+    if (!cli.mock && caps.streaming)
+      void streaming.start().catch((err) => log.error('streaming start failed', err))
     // A mock run never touches the controllers, Steam, Game Bar or the power settings.
-    if (!cli.mock) overlay.start()
+    if (!cli.mock && caps.overlay) overlay.start()
     const rescan = sourcesWithGames.size
       ? scan.run([...sourcesWithGames]).catch((err) => log.error('startup scan failed', err))
       : Promise.resolve()

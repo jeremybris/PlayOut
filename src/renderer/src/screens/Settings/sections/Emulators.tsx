@@ -27,6 +27,7 @@ import { useT } from '../../../i18n'
 import { cx } from '../../../lib/cx'
 import { orderChoices, orderEmulators, orderSystems } from '../../../lib/emulatorOrder'
 import { emulatorSetupBar } from '../../../lib/scanBars'
+import { host } from '../../../lib/host'
 import { useLibraryStore } from '../../../state/library'
 import { useUiStore } from '../../../state/ui'
 import { fk, log, shortPath, type SectionProps } from '../common'
@@ -264,18 +265,20 @@ export function EmulatorsSection({ settings, patch }: SectionProps): ReactElemen
 
       <RetroAchievementsAccount credentials={settings.scrapers.retroachievements} />
 
-      <PlayOutEmulators
-        status={setup}
-        running={setupRunning || updatePending}
-        updating={
-          updatePending ||
-          (setupRunning && (progress.total > 0 ? progress : setup?.progress)?.stage === 'updates')
-        }
-        progressLabel={emulatorSetupBar(progress)?.label ?? null}
-        onSetup={() => startSetup()}
-        onUpdate={startUpdate}
-        onOpen={openFolder}
-      />
+      {host.emulatorSetup && (
+        <PlayOutEmulators
+          status={setup}
+          running={setupRunning || updatePending}
+          updating={
+            updatePending ||
+            (setupRunning && (progress.total > 0 ? progress : setup?.progress)?.stage === 'updates')
+          }
+          progressLabel={emulatorSetupBar(progress)?.label ?? null}
+          onSetup={() => startSetup()}
+          onUpdate={startUpdate}
+          onOpen={openFolder}
+        />
+      )}
 
       <div className="section">
         <div className="section__title">{t('settingsEmulators.detected.title')}</div>

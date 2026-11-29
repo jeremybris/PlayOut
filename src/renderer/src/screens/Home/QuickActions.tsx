@@ -3,6 +3,7 @@ import type { ReactElement, ReactNode } from 'react'
 import { useFocusableControl } from '../../hooks/useFocusableControl'
 import { useT } from '../../i18n'
 import { FocusContext, useFocusable } from '../../input/focus'
+import { host } from '../../lib/host'
 import { useUiStore } from '../../state/ui'
 import { QUICK_KEY } from './rows'
 
@@ -28,12 +29,14 @@ export function QuickActions(): ReactElement {
           focusKey={`${QUICK_KEY}:settings`}
           onPress={() => openModal({ type: 'settings' })}
         />
-        <QuickPill
-          icon={<Power />}
-          label={t('home.quickActions.exit')}
-          focusKey={`${QUICK_KEY}:exit`}
-          onPress={() => openModal({ type: 'quickpanel' })}
-        />
+        {host.exit && (
+          <QuickPill
+            icon={<Power />}
+            label={t('home.quickActions.exit')}
+            focusKey={`${QUICK_KEY}:exit`}
+            onPress={() => openModal({ type: 'quickpanel' })}
+          />
+        )}
       </div>
     </FocusContext.Provider>
   )

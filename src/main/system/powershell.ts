@@ -65,6 +65,9 @@ export async function runPowerShell(
   script: string,
   options: PowerShellOptions = {}
 ): Promise<PowerShellResult> {
+  // Off Windows there is no PowerShell: answer as a failed run without spawning anything.
+  if (process.platform !== 'win32')
+    return { stdout: '', stderr: 'PowerShell is not available on this system', code: 1 }
   await acquire()
   try {
     return await new Promise<PowerShellResult>((resolveResult) => {

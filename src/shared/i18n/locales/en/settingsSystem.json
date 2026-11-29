@@ -116,6 +116,10 @@
     "note": "Music plays from the overlay's player: open it with the home button to see what is playing.",
     "volume": "Music volume"
   },
+  "android": {
+    "title": "Android settings",
+    "note": "Opens the matching page of Android's Settings."
+  },
   "windows": {
     "title": "Windows settings",
     "note": "Opens the matching page of the Windows Settings app.",

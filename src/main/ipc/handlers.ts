@@ -42,6 +42,7 @@ import type { SettingsStore } from '../store/settings-store'
 import type { SystemService } from '../system/types'
 import type { UpdateService } from '../updates'
 import { loginItemPath } from '../util/paths'
+import { isAutostartEnabled, setAutostart } from '../system/linux-autostart'
 import type { ApiHandlers } from './register'
 import type { CoopService } from '../coop/coop-service'
 import type { PeerPartyService } from '../peerparty/service'
@@ -778,6 +779,11 @@ export function createHandlers(s: AppServices): ApiHandlers {
       // Report reality, not the stored flag: the Run entry may be missing or stale (portable stub moved, user
       // removed it in Task Manager). Only meaningful for a packaged win32 build (ARCHITECTURE.md 4.7).
       const settings = s.settings.get()
+      if (process.platform === 'linux' && app.isPackaged) {
+        const real = await isAutostartEnabled()
+        if (real !== settings.system.launchAtLogin)
+          return s.settings.update({ system: { launchAtLogin: real } })
+      }
       if (process.platform === 'win32' && app.isPackaged) {
         try {
           const real = app.getLoginItemSettings({
@@ -801,7 +807,12 @@ export function createHandlers(s: AppServices): ApiHandlers {
       if (parsed.library?.emulationDir !== undefined)
         s.emulationMove?.validate(parsed.library.emulationDir)
       const next = s.settings.update(parsed)
-      if (parsed.system?.launchAtLogin !== undefined) {
+      if (parsed.system?.launchAtLogin !== undefined && process.platform === 'linux') {
+        // Linux: an XDG autostart entry (system/linux-autostart.ts).
+        await setAutostart(!!next.system.launchAtLogin).catch((err: Error) =>
+          s.log.warn(`autostart entry not written: ${err.message}`)
+        )
+      } else if (parsed.system?.launchAtLogin !== undefined) {
         try {
           // `path` is mandatory: the portable stub extracts to a temp folder, so process.execPath alone would
           // leave a dead Run entry; electron-builder points PORTABLE_EXECUTABLE_FILE at the real stub exe.
@@ -859,7 +870,12 @@ export function createHandlers(s: AppServices): ApiHandlers {
     async chooseFile(options) {
       const result = await dialog.showOpenDialog(win()!, {
         title: options?.title ?? tMain('mainDialogs.chooseFile'),
-        filters: options?.filters,
+        // A Linux program has no .exe to filter on (most have no extension at all): every file is offered.
+        filters:
+          process.platform !== 'win32' &&
+          options?.filters?.some((f) => f.extensions.includes('exe'))
+            ? undefined
+            : options?.filters,
         properties: ['openFile']
       })
       return result.canceled || !result.filePaths[0] ? null : result.filePaths[0]

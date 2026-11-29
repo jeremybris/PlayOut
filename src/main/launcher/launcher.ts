@@ -7,6 +7,7 @@ import type { Logger } from '../logger'
 import { psQuote, runPowerShell, type PowerShellResult } from '../system/powershell'
 import { isDirectory, isFile, pathExists } from '../util/fs'
 import { isInside, knownFolders, normalizePath } from '../util/paths'
+import { searchPath } from '../emulation/find-rules'
 import {
   findByNames,
   normalizeProcessName,
@@ -162,6 +163,9 @@ export const ALLOWED_LAUNCH_SCHEMES: readonly string[] = [
   'ms-windows-store:'
 ]
 
+/** Linux only: Epic and GOG games start through Heroic Games Launcher (providers/heroic.ts). */
+export const LINUX_LAUNCH_SCHEMES: readonly string[] = ['heroic:']
+
 /** The scheme of a URI with its colon, lower-case ('steam:'); null when the text has none. */
 function uriScheme(uri: string): string | null {
   const match = /^([a-z][a-z0-9.+-]*:)/i.exec(uri)
@@ -170,12 +174,15 @@ function uriScheme(uri: string): string | null {
 
 export function isAllowedLaunchUri(uri: string): boolean {
   const scheme = uriScheme(uri)
-  return scheme !== null && ALLOWED_LAUNCH_SCHEMES.includes(scheme)
+  if (scheme === null) return false
+  if (ALLOWED_LAUNCH_SCHEMES.includes(scheme)) return true
+  return process.platform === 'linux' && LINUX_LAUNCH_SCHEMES.includes(scheme)
 }
 
 const defaultIo: LaunchIo = {
   // Loaded lazily so this module (and its tests) can run outside Electron.
   async openExternal(uri) {
+    if (process.platform === 'linux' && (await openWithLinuxClient(uri))) return
     const { shell } = await import('electron')
     await shell.openExternal(uri)
   },
@@ -188,6 +195,7 @@ const defaultIo: LaunchIo = {
     return { target: link.target, args: link.args, cwd: link.cwd }
   },
   killTree(pid) {
+    if (process.platform !== 'win32') return killTreePosix(pid)
     return new Promise((resolve, reject) => {
       execFile(
         'taskkill.exe',
@@ -200,6 +208,55 @@ const defaultIo: LaunchIo = {
       )
     })
   }
+}
+
+/**
+ * Linux: hand a store URI straight to its client (`steam steam://rungameid/620`, `heroic heroic://launch…`), the
+ * native package or the Flatpak, whichever is installed. Desktop sessions do not always register the scheme
+ * handler (a Flatpak without its portal, a bare window manager), and then xdg-open opens nothing. False when no
+ * client program is found: the caller falls back to the desktop's handler.
+ */
+async function openWithLinuxClient(uri: string): Promise<boolean> {
+  const programs = uri.startsWith('steam:')
+    ? ['steam', 'com.valvesoftware.Steam']
+    : uri.startsWith('heroic:')
+      ? ['heroic', 'com.heroicgameslauncher.hgl']
+      : []
+  for (const program of programs) {
+    const file = await searchPath(program, process.env)
+    if (!file) continue
+    await new Promise<void>((resolve, reject) => {
+      const child = spawn(file, [uri], { detached: true, stdio: 'ignore' })
+      child.once('spawn', () => resolve())
+      child.once('error', reject)
+      child.unref()
+    })
+    return true
+  }
+  return false
+}
+
+/**
+ * End a process and what it started (Linux). PlayOut spawns games detached, which makes each the leader of its own
+ * process group, so signalling the group reaches the children; a pid that leads no group is signalled alone.
+ * SIGTERM first, SIGKILL for what is still there two seconds later.
+ */
+async function killTreePosix(pid: number): Promise<void> {
+  const signal = (sig: NodeJS.Signals): boolean => {
+    let sent = false
+    for (const target of [-pid, pid]) {
+      try {
+        process.kill(target, sig)
+        sent = true
+      } catch {
+        // No such group or process: nothing to end there.
+      }
+    }
+    return sent
+  }
+  if (!signal('SIGTERM')) return
+  await new Promise((resolve) => setTimeout(resolve, 2_000))
+  signal('SIGKILL')
 }
 
 export function createGameLauncher(deps: GameLauncherDeps): LauncherService {
@@ -760,6 +817,8 @@ function spawnDetached(
  * the cmd.exe wrapper for .bat/.cmd/.lnk never does, so EACCES there is a genuine error.
  */
 function needsElevation(err: unknown, command: SpawnCommand): boolean {
+  // Windows only: elsewhere EACCES means the file is not executable, which no prompt fixes.
+  if (process.platform !== 'win32') return false
   return !command.verbatim && (err as NodeJS.ErrnoException).code === 'EACCES'
 }
 

@@ -282,16 +282,20 @@ export async function resolveLaunchCommand(
   const hideWindow = tokens.includes(FLAG_HIDE_WINDOW)
   const escapeSpecials = tokens.includes(FLAG_ESCAPE_SPECIALS)
   // %ESCAPESPECIALS% applies to %ROM% only (ES-DE §4.3 step 10); %ROMRAW% and %GAMEDIR% stay raw.
-  const escapedRom = escapeSpecials ? escapeCmdSpecials(launchPath) : launchPath
+  // The carets are cmd.exe's; on Linux the ROM path is one argv entry of `bash <file>` and needs no escaping.
+  const escapedRom =
+    escapeSpecials && process.platform === 'win32' ? escapeCmdSpecials(launchPath) : launchPath
   if (escapedRom !== launchPath)
     log.debug(`${FLAG_ESCAPE_SPECIALS}: %ROM% passed to the command shell as ${escapedRom}`)
   tokens = tokens.filter(
     (t) => t !== FLAG_RUN_IN_BACKGROUND && t !== FLAG_HIDE_WINDOW && t !== FLAG_ESCAPE_SPECIALS
   )
   if (tokens.includes(FLAG_ENABLE_SHORTCUTS)) {
-    log.warn(
-      `${FLAG_ENABLE_SHORTCUTS} is a Unix/macOS placeholder and was dropped from the ${system.id} command`
-    )
+    // Linux: the placeholder belongs there (it lets ES-DE read .desktop files); PlayOut runs scripts only.
+    if (process.platform === 'win32')
+      log.warn(
+        `${FLAG_ENABLE_SHORTCUTS} is a Unix/macOS placeholder and was dropped from the ${system.id} command`
+      )
     tokens = tokens.filter((t) => t !== FLAG_ENABLE_SHORTCUTS)
   }
   const dropped = tokens.filter(
@@ -392,7 +396,7 @@ export async function resolveLaunchCommand(
     tokens.splice(startIndex, 1)
     const expanded = substitute(value)
     if (expanded) {
-      cwd = normalize(expanded.replace(/\//g, '\\'))
+      cwd = normalize(process.platform === 'win32' ? expanded.replace(/\//g, '\\') : expanded)
       try {
         await ensureDir(cwd)
       } catch (err) {
@@ -526,9 +530,10 @@ export async function bareCommandAvailable(
 
 /** ROM root derived from the game's externalId (`<system>/<relative path>`) when settings do not know it. */
 function romsRootFromExternalId(game: Game, romPath: string): string | null {
-  const rel = game.externalId.replace(/\//g, '\\')
+  const sep = process.platform === 'win32' ? '\\' : '/'
+  const rel = game.externalId.replace(/\//g, sep)
   const full = normalize(romPath)
-  if (full.toLowerCase().endsWith(`\\${rel.toLowerCase()}`))
+  if (full.toLowerCase().endsWith(`${sep}${rel.toLowerCase()}`))
     return full.slice(0, full.length - rel.length - 1)
   return null
 }

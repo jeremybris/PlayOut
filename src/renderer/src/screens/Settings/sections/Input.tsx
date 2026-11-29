@@ -41,6 +41,7 @@ import {
 } from '../../../overlay/text'
 import { useLibraryStore } from '../../../state/library'
 import { useUiStore } from '../../../state/ui'
+import { host } from '../../../lib/host'
 import { fk, log, type SectionProps } from '../common'
 import './homeButton.css'
 
@@ -643,9 +644,10 @@ export function InputSection({ settings, patch }: SectionProps): ReactElement {
         </div>
       </div>
 
-      <HomeButtonGroup settings={settings} patch={patch} />
-      <IngameOverlayGroup settings={settings} patch={patch} />
-      <KeyboardButtonGroup settings={settings} patch={patch} />
+      {/* The Home button, the in-game overlay and its keyboard button belong to the Windows overlay. */}
+      {host.overlay && <HomeButtonGroup settings={settings} patch={patch} />}
+      {host.overlay && <IngameOverlayGroup settings={settings} patch={patch} />}
+      {host.overlay && <KeyboardButtonGroup settings={settings} patch={patch} />}
 
       <div className="section">
         <div className="section__title">{t('settingsInput.controller.title')}</div>

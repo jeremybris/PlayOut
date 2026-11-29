@@ -61,7 +61,37 @@ nsis:
   include: build/installer.nsh
 portable:
   artifactName: ${productName}-${version}-portable.${ext}
+# The Linux build (docs/LINUX.md): an AppImage that runs anywhere, a .deb for Debian/Ubuntu and a plain archive.
+# The Windows-only helpers (Nucleus Co-op, the Xbox and PS5 package helpers, the in-game overlay) are left out.
+linux:
+  executableName: playout
+  category: Game
+  icon: build/icon.png
+  synopsis: Console-style game launcher
+  description: Console-style game launcher for Steam, Heroic (Epic and GOG), ROMs and emulators.
+  maintainer: Jeremy Bristol
+  artifactName: ${productName}-${version}-linux-${arch}.${ext}
+  target:
+    - target: AppImage
+      arch: [x64]
+    - target: deb
+      arch: [x64]
+    - target: tar.gz
+      arch: [x64]
+deb:
+  depends:
+    - libgtk-3-0
+    - libnotify4
+    - libnss3
+    - libxss1
+    - libxtst6
+    - xdg-utils
+    - libatspi2.0-0
+    - libuuid1
+    - libsecret-1-0
 npmRebuild: false
+# Linux only: removes the Windows helper programs from the packed folder (scripts/after-pack.cjs).
+afterPack: scripts/after-pack.cjs
 # Keep in step with UPDATE_REPO in src/main/updates/index.ts. `draft`: latest.yml uploads last, so a release made
 # public from the start breaks every update check until the upload ends (or for good, if it fails). Publish the
 # draft once it is complete. GH_TOKEN is only needed by `npm run release:win`.

@@ -2,6 +2,7 @@
 // time from the active user's localconfig.vdf and picks up Steam's own cached artwork.
 // Recipes: docs/research/playnite-stores.md §4.1 and docs/research/metadata-apis.md §5.4.
 import { promises as fs, type Dirent } from 'fs'
+import { homedir } from 'os'
 import { basename, dirname, join } from 'path'
 import { STORE_PLATFORMS } from '../../shared/platforms'
 import type { ClientInfo, ScannedGame } from '../../shared/types'
@@ -180,6 +181,8 @@ function vdfText(value: VdfValue | undefined): string | undefined {
 
 /** Backslashes, no trailing separator, but keep the separator of a bare drive root ("D:\"). */
 function toWindowsPath(path: string): string {
+  // Linux: Steam writes ordinary POSIX paths, only the trailing separator goes.
+  if (process.platform !== 'win32') return path.trim().replace(/\/+$/, '') || '/'
   const win = path
     .trim()
     .replace(/\//g, '\\')
@@ -666,6 +669,7 @@ function registryString(value: RegistryValue | undefined): string | undefined {
  * A candidate only counts when steam.exe exists in it.
  */
 export async function detectSteam(logger: Logger = log): Promise<SteamDetection> {
+  if (process.platform === 'linux') return detectSteamLinux(logger)
   let autoLoginUser: string | undefined
   const sources: (() => Promise<string[]>)[] = [
     async () => {
@@ -698,6 +702,53 @@ export async function detectSteam(logger: Logger = log): Promise<SteamDetection>
     }
   }
   return { info: { installed: false }, root: null, autoLoginUser }
+}
+
+/**
+ * Where a Linux Steam install keeps its data, most common first: the `~/.steam` symlinks every package sets up, the
+ * XDG data folder, then the Flatpak and Snap sandboxes.
+ */
+export function linuxSteamCandidates(home: string): string[] {
+  return [
+    join(home, '.steam', 'steam'),
+    join(home, '.steam', 'root'),
+    join(home, '.local', 'share', 'Steam'),
+    join(home, '.steam', 'debian-installation'),
+    join(home, '.var', 'app', 'com.valvesoftware.Steam', '.local', 'share', 'Steam'),
+    join(home, '.var', 'app', 'com.valvesoftware.Steam', '.steam', 'steam'),
+    join(home, 'snap', 'steam', 'common', '.local', 'share', 'Steam'),
+    join(home, 'snap', 'steam', 'common', '.steam', 'steam')
+  ]
+}
+
+/** AutoLoginUser from Steam's `registry.vdf` (its stand-in for the Windows registry on Linux). */
+export function parseSteamRegistryVdf(text: string): string | undefined {
+  try {
+    const steam = vdfGet(parseSteamVdf(text), 'Registry', 'HKCU', 'Software', 'Valve', 'Steam')
+    return vdfText(vdfGet(steam, 'AutoLoginUser')) || undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Linux: the first candidate that holds a `steamapps` folder; symlinks are resolved so one install is one root. */
+export async function detectSteamLinux(
+  logger: Logger = log,
+  home: string = homedir()
+): Promise<SteamDetection> {
+  for (const candidate of linuxSteamCandidates(home)) {
+    if (!(await isDirectory(join(candidate, 'steamapps')))) continue
+    let root = candidate
+    try {
+      root = await fs.realpath(candidate)
+    } catch (err) {
+      logger.debug(`steam: ${candidate} not resolved: ${(err as Error).message}`)
+    }
+    const registry = await readTextIfExists(join(home, '.steam', 'registry.vdf'))
+    const autoLoginUser = registry ? parseSteamRegistryVdf(registry) : undefined
+    return { info: { installed: true, path: root }, root, autoLoginUser }
+  }
+  return { info: { installed: false }, root: null, autoLoginUser: undefined }
 }
 
 let lastDetection: { detection: SteamDetection; at: number } | null = null

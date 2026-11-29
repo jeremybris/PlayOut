@@ -49,6 +49,7 @@ import { cx } from '../../lib/cx'
 import { formatDate } from '../../lib/format'
 import { displayTitle } from '../../lib/library'
 import { createLog } from '../../lib/log'
+import { host } from '../../lib/host'
 import { formatBytes } from '../../lib/format'
 import { downloadRunning, remotePrimaryAction, streamActive, streamBusy } from '../../lib/streaming'
 import { queueStarting } from '../../state/installQueue'
@@ -259,7 +260,7 @@ export function PlayMenu({
   // keep it in the library), as Settings › Convert runs them (the result goes next to it; the game keeps its play
   // time and art). Known once its system is (loaded above for "Play with …"). Not while the game runs (its file is in
   // use) or another conversion does.
-  const conversions = conversionsForGame(game, system)
+  const conversions = host.convert ? conversionsForGame(game, system) : []
   const convertRunning = useConvertStore((s) => !!s.status?.running)
   const gameRunning = runningId === game.id
   const convertBlocked = convertRunning || gameRunning
