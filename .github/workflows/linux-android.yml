@@ -1,13 +1,18 @@
-# Builds the Linux packages (AppImage, deb, tar.gz) and the Android APK, smoke-tests both, and on a `ports-v*` tag
-# publishes them as a GitHub release. The release is a pre-release and never "latest": the Windows app updates itself
+# Builds the Linux packages (AppImage, deb, tar.gz) and the Android APK, smoke-tests both. Run by hand with
+# "publish" it also publishes them as a GitHub release (set the ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD and
+# ANDROID_KEY_ALIAS secrets first, or the APK is debug-signed; docs/release-notes-ports.md is the release text). The release is a pre-release and never "latest": the Windows app updates itself
 # from the latest release's latest.yml (src/main/updates), which must stay the Windows release.
 name: Linux and Android
 
 on:
   push:
     branches: [linux-android-port]
-    tags: ['ports-v*']
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a pre-release (tag ports-v<version>) from this run
+        type: boolean
+        default: false
 
 concurrency:
   group: linux-android-${{ github.ref }}
@@ -147,7 +152,7 @@ jobs:
 
   release:
     name: Publish the release
-    if: startsWith(github.ref, 'refs/tags/ports-v')
+    if: github.event_name == 'workflow_dispatch' && inputs.publish
     needs: [linux, android, android-smoke]
     runs-on: ubuntu-latest
     permissions:
@@ -164,7 +169,7 @@ jobs:
           VERSION=$(node -p "require('./package.json').version")
           cd artifacts
           sha256sum linux/* android/* | sed 's#  [a-z]*/#  #' > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" \
+          gh release create "ports-v$VERSION" --target "$GITHUB_SHA" \
             --repo "$GITHUB_REPOSITORY" \
             --title "PlayOut $VERSION for Linux and Android (preview)" \
             --notes-file ../docs/release-notes-ports.md \
