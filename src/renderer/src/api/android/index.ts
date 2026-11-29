@@ -456,6 +456,10 @@ export function createAndroidApi(): PlayOutApi {
     try {
       const apps = await refreshPackages()
       const merged = mergeAndroidApps(games, apps, OWN_PACKAGE)
+      log(
+        `apps: ${apps.length} installed (${apps.filter((a) => a.isGame).length} games), ` +
+          `${merged.added.length} added, ${merged.removed.length} removed`
+      )
       totals.added.push(...merged.added)
       totals.updated += merged.updated.length
       totals.removed += merged.removed.length
