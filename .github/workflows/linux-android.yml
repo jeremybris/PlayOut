@@ -1,5 +1,6 @@
-# Builds the Linux packages (AppImage, deb, tar.gz) and the Android APK, smoke-tests both. Run by hand with
-# "publish" it also publishes them as a GitHub release (set the ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD and
+# Builds the Linux packages (AppImage, deb, tar.gz) and the Android APK, smoke-tests both. Every published Windows
+# release (tag v<version>) runs it on that release's commit and publishes the ports as "ports-v<version>"; run by hand
+# with "publish" it does the same for the commit chosen. The ports are published as a GitHub release (set the ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD and
 # ANDROID_KEY_ALIAS secrets first, or the APK is debug-signed; docs/release-notes-ports.md is the release text). The release is a pre-release and never "latest": the Windows app updates itself
 # from the latest release's latest.yml (src/main/updates), which must stay the Windows release.
 name: Linux and Android
@@ -7,6 +8,8 @@ name: Linux and Android
 on:
   push:
     branches: [linux-android-port]
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       publish:
@@ -24,6 +27,7 @@ permissions:
 jobs:
   linux:
     name: Linux packages
+    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -71,6 +75,7 @@ jobs:
 
   android:
     name: Android APK
+    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -151,7 +156,9 @@ jobs:
 
   release:
     name: Publish the release
-    if: github.event_name == 'workflow_dispatch' && inputs.publish
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.publish) ||
+      (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v'))
     needs: [linux, android, android-smoke]
     runs-on: ubuntu-latest
     permissions:
@@ -168,6 +175,11 @@ jobs:
           VERSION=$(node -p "require('./package.json').version")
           cd artifacts
           sha256sum linux/* android/* | sed 's#  [a-z]*/#  #' > SHA256SUMS.txt
+          if gh release view "ports-v$VERSION" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "ports-v$VERSION exists: its files are replaced"
+            gh release upload "ports-v$VERSION" --repo "$GITHUB_REPOSITORY" --clobber linux/* android/* SHA256SUMS.txt
+            exit 0
+          fi
           gh release create "ports-v$VERSION" --target "$GITHUB_SHA" \
             --repo "$GITHUB_REPOSITORY" \
             --title "PlayOut $VERSION for Linux and Android (preview)" \
