@@ -19,6 +19,8 @@ files:
   - '!docs/*'
   - '!scripts/*'
   - '!out/web/**'
+  # The Android build's page (npm run build:android:web): it goes into the APK, never into the desktop packages.
+  - '!out/android-web/**'
   - '!coop-handlers/**'
   - '!coop-helper/**'
   # The Xbox helper's C# project; its build (resources/xbox) ships unpacked like resources/coop.
