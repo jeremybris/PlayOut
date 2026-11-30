@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PlayOut</string>
+    <string name="storage_title">Access to your files</string>
+    <string name="storage_message">PlayOut reads your ROM folder and hands ROMs to your emulators. Android asks you to allow “All files access” for that. Android games work without it.</string>
+    <string name="storage_allow">Allow</string>
+    <string name="storage_later">Not now</string>
+    <string name="pick_app_title">Add an app</string>
+</resources>

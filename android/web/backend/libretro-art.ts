@@ -1,8 +1,30 @@
 // Box art for ROM games without any account or API key: the libretro thumbnail collection, which names its images
 // after No-Intro / Redump game names, the names ROM files usually carry. It is read from its home on GitHub
 // (github.com/libretro-thumbnails, one repository per system), then from the project's own server
-// (thumbnails.libretro.com). Pure URL building; the download itself goes through the shell (Bridge.downloadToMedia).
-import { cleanRomTitle, stemOf } from './paths'
+// (thumbnails.libretro.com). Pure URL building; backend/index.ts downloads through the image cache.
+
+/** File name without its last extension ("Game (USA).sfc" -> "Game (USA)"). */
+function stemOf(name: string): string {
+  const dot = name.lastIndexOf('.')
+  return dot <= 0 ? name : name.slice(0, dot)
+}
+
+/** "Super Mario World (USA) [!]" -> { title: 'Super Mario World', tags: ['USA', '!'] }. */
+function cleanRomTitle(fileName: string, stripExtension = true): { title: string; tags: string[] } {
+  let name = fileName
+  if (stripExtension) name = name.replace(/\.[^./\\]+$/, '')
+  const tags: string[] = []
+  name = name.replace(/\s*[([]([^()[\]]*)[)\]]/g, (_m, tag: string) => {
+    const t = tag.trim()
+    if (t) tags.push(t)
+    return ''
+  })
+  name = name.replace(/_/g, ' ').replace(/\s+/g, ' ').trim()
+  name = name.replace(/\s+[-–—]+$/, '')
+  const m = name.match(/^(.*),\s*(The|A|An)$/i)
+  if (m) name = `${m[2]} ${m[1]}`
+  return { title: name || fileName, tags }
+}
 
 /** ES-DE system id -> the name of that system in the libretro thumbnail collection. */
 export const LIBRETRO_SYSTEMS: Readonly<Record<string, string>> = {

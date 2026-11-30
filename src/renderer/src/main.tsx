@@ -1,5 +1,3 @@
-// `?android=1` in a browser: the Android shell's stand-in, installed before anything asks which system this is.
-import './api/android/dev-bridge'
 import './styles/tokens.css'
 import './styles/base.css'
 import './styles/components.css'

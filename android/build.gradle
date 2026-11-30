@@ -1,4 +1,5 @@
-// PlayOut for Android: a WebView shell around the same renderer the desktop app uses. See README.md.
+// PlayOut for Android. The web bundle (the renderer and the JavaScript backend) is built into
+// app/src/main/assets/www by `npm run build:android:web` at the repository root; this project wraps it.
 plugins {
-    id 'com.android.application' version '8.5.2' apply false
+    id "com.android.application" version "8.7.3" apply false
 }

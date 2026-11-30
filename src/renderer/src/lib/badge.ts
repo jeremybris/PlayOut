@@ -12,6 +12,7 @@ import {
   type LucideIcon
 } from 'lucide-react'
 import {
+  siAndroid,
   siAtari,
   siBattledotnet,
   siCommodore,
@@ -57,6 +58,7 @@ const SIMPLE_ICONS: Record<string, SimpleGlyph> = {
   steam: siSteam,
   epicgames: siEpicgames,
   gogdotcom: siGogdotcom,
+  android: siAndroid,
   ea: siEa,
   battledotnet: siBattledotnet,
   ubisoft: siUbisoft,

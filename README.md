@@ -105,7 +105,7 @@ in-game overlay) are left out there.
 | `PlayOut-<version>-linux-x86_64.AppImage` | Linux, any distribution: make it executable and run it.                        |
 | `PlayOut-<version>-linux-amd64.deb`       | Linux, Debian / Ubuntu package.                                                |
 | `PlayOut-<version>-linux-x64.tar.gz`      | Linux, plain archive.                                                          |
-| `PlayOut-<version>-android.apk`           | Android 8 or later (phones, tablets, handhelds, Android TV): install the file. |
+| `PlayOut-<version>-android.apk`           | Android 7 or later (phones, tablets, handhelds, Android TV): install the file. |
 
 - **Linux** ([docs/LINUX.md](docs/LINUX.md)): Steam, Epic and GOG through Heroic Games Launcher, ROM folders with
   ES-DE's Linux emulator rules, native games, artwork and metadata, play tracking, the system bar.

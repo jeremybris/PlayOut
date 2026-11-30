@@ -5,7 +5,7 @@ the "latest" release; these builds do not update themselves.
 
 | File                              | For                                                                                      |
 | --------------------------------- | ---------------------------------------------------------------------------------------- |
-| `PlayOut-…-android.apk`           | Android 8 or later: phones, tablets, handhelds, Android TV. Open the file to install it. |
+| `PlayOut-…-android.apk`           | Android 7 or later: phones, tablets, handhelds, Android TV. Open the file to install it. |
 | `PlayOut-…-linux-x86_64.AppImage` | Any Linux distribution: `chmod +x` and run.                                              |
 | `PlayOut-…-linux-amd64.deb`       | Debian, Ubuntu, Mint, Pop!\_OS: `sudo apt install ./PlayOut-…-linux-amd64.deb`           |
 | `PlayOut-…-linux-x64.tar.gz`      | Anything else: unpack and run `./playout`.                                               |
@@ -28,17 +28,21 @@ ROM conversion, the in-game overlay and the Windows power tools. Details: `docs/
 
 ## Android
 
-The same interface in an Android app, with the features rebuilt on Android's own APIs:
+PlayOut's own interface and backend code in an Android app (`android/`), with Android in place
+of Windows:
 
-- Your installed Android games are the library (apps can be shown too); they start with one press.
-- ROM folders (the ES-DE layout) are scanned and started in the Android emulators you have installed: RetroArch and
-  the standalone ones.
-- Cover art for ROMs without any account or key, app icons for Android games.
-- Play tracking, favourites, search, the Library with its filters and tabs.
+- Installed Android games are found by a scan, with a cover drawn from each app's icon; other apps you installed are
+  added hidden (Show hidden games, then Unhide). They start with one press.
+- ROM folders (the ES-DE layout) use the same scanner as on Windows and start in the Android emulators you have
+  installed: 105 emulators across 180 systems, from ES-DE's Android definitions.
+- Cover art for ROMs without any account or key (libretro thumbnails); signed in under Settings › Metadata, the same
+  scrapers as on Windows; HowLongToBeat times, the PlayOut database, ES-DE gamelist import.
+- Play tracking, favourites, search, the Library with its filters and tabs, the edit sheet, every language.
 - System bar and quick panel: battery, network, volume, brightness, shortcuts into Android's settings.
 - Controller, touch and remote; can be chosen as the home screen.
 
-Details and the full list of what is and is not there: `android/README.md`.
+Windows-only features (the PC stores, Co-Op, upgrades, recompilations, VR mods, streaming, the overlay,
+RetroAchievements sign-in) are left out. Details: `android/README.md`.
 
 ## Notes
 

@@ -1,47 +1,49 @@
 import groovy.json.JsonSlurper
 
 plugins {
-    id 'com.android.application'
+    id "com.android.application"
 }
 
-// One version for every PlayOut build: the root package.json.
-def rootPackage = new JsonSlurper().parse(new File(rootDir, '../package.json'))
-def appVersion = rootPackage.version as String
-def versionParts = appVersion.tokenize('.-').findAll { it.isInteger() }.collect { it as int }
-while (versionParts.size() < 3) versionParts << 0
-def appVersionCode = versionParts[0] * 1000000 + versionParts[1] * 1000 + versionParts[2]
+// One version for both PlayOuts: package.json's.
+def pkg = new JsonSlurper().parse(new File(rootDir, "../package.json"))
+def parts = pkg.version.tokenize(".").collect { it.replaceAll(/\D.*/, "").toInteger() }
 
-// The renderer's Android build (`npm run build:android-web` in the repository root).
-def webBuild = new File(rootDir, '../out/android-web')
-def webAssets = layout.buildDirectory.dir('generated/playoutAssets').get().asFile
-
-// Release signing comes from the environment (CI secrets); without it the release build is signed with the debug
-// key, which installs fine but cannot update a build signed with another key.
-def keystorePath = System.getenv('PLAYOUT_KEYSTORE')
-def hasReleaseKey = keystorePath != null && !keystorePath.isEmpty() && new File(keystorePath).exists()
+// Release signing: android/keystore.properties (not in the repository) names the keystore. Without it the release
+// build is signed with the debug key, so `assembleRelease` always produces an installable APK.
+def keystoreFile = new File(rootDir, "keystore.properties")
+def keystore = new Properties()
+if (keystoreFile.exists()) keystoreFile.withInputStream { keystore.load(it) }
+// CI (.github/workflows/linux-android.yml) names the keystore in the environment instead.
+def envKeystore = System.getenv("PLAYOUT_KEYSTORE")
+if (!keystoreFile.exists() && envKeystore && new File(envKeystore).exists()) {
+    keystore["storeFile"] = envKeystore
+    keystore["storePassword"] = System.getenv("PLAYOUT_KEYSTORE_PASSWORD") ?: ""
+    keystore["keyAlias"] = System.getenv("PLAYOUT_KEY_ALIAS") ?: ""
+    keystore["keyPassword"] = System.getenv("PLAYOUT_KEY_PASSWORD") ?: keystore["storePassword"]
+    if (System.getenv("PLAYOUT_KEYSTORE_TYPE")) keystore["storeType"] = System.getenv("PLAYOUT_KEYSTORE_TYPE")
+}
+def hasReleaseKey = keystore["storeFile"] != null
 
 android {
-    namespace 'com.playout.app'
-    compileSdk 34
+    namespace "com.playout.app"
+    compileSdk 35
 
     defaultConfig {
-        applicationId 'com.playout.app'
-        minSdk 26
-        targetSdk 34
-        versionCode appVersionCode
-        versionName "${appVersion}-android"
+        applicationId "com.playout.app"
+        minSdk 24
+        targetSdk 35
+        versionCode parts[0] * 1000000 + parts[1] * 10000 + parts[2]
+        versionName pkg.version
     }
 
     signingConfigs {
         release {
             if (hasReleaseKey) {
-                storeFile new File(keystorePath)
-                storePassword System.getenv('PLAYOUT_KEYSTORE_PASSWORD')
-                keyAlias System.getenv('PLAYOUT_KEY_ALIAS')
-                keyPassword(System.getenv('PLAYOUT_KEY_PASSWORD') ?: System.getenv('PLAYOUT_KEYSTORE_PASSWORD'))
-                if (System.getenv('PLAYOUT_KEYSTORE_TYPE')) {
-                    storeType = System.getenv('PLAYOUT_KEYSTORE_TYPE')
-                }
+                storeFile rootProject.file(keystore["storeFile"])
+                if (keystore["storeType"]) storeType keystore["storeType"]
+                storePassword keystore["storePassword"]
+                keyAlias keystore["keyAlias"]
+                keyPassword keystore["keyPassword"]
             }
         }
     }
@@ -49,8 +51,12 @@ android {
     buildTypes {
         release {
             minifyEnabled false
-            signingConfig = hasReleaseKey ? signingConfigs.release : signingConfigs.debug
+            signingConfig hasReleaseKey ? signingConfigs.release : signingConfigs.debug
         }
+    }
+
+    buildFeatures {
+        buildConfig true
     }
 
     compileOptions {
@@ -58,10 +64,9 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
-    sourceSets {
-        main {
-            assets.srcDir(webAssets)
-        }
+    // The bundle's images and scripts are already compressed or served as they are.
+    androidResources {
+        noCompress += ["png", "webp", "jpg", "woff2"]
     }
 
     lint {
@@ -70,21 +75,7 @@ android {
     }
 }
 
-tasks.register('copyWebAssets', Copy) {
-    doFirst {
-        if (!new File(webBuild, 'index.html').exists()) {
-            throw new GradleException("The renderer is not built: run `npm run build:android-web` in the repository root first (${webBuild} has no index.html).")
-        }
-    }
-    from webBuild
-    into new File(webAssets, 'web')
-}
-
-tasks.named('preBuild') {
-    dependsOn 'copyWebAssets'
-}
-
 dependencies {
-    implementation 'androidx.core:core:1.13.1'
-    implementation 'androidx.webkit:webkit:1.11.0'
+    implementation "androidx.core:core:1.13.1"
+    implementation "androidx.webkit:webkit:1.12.1"
 }

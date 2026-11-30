@@ -86,9 +86,8 @@ jobs:
         with:
           gradle-version: '8.9'
       - run: npm ci --no-audit --no-fund
-      - name: Unit tests of the Android API
-        run: npx vitest run src/renderer/src/api/android
-      - run: npm run build:android-web
+      # Typechecks the Android backend against the shared code, generates the Android systems, bundles the page.
+      - run: npm run build:android:web
       - name: Release key
         id: key
         env:

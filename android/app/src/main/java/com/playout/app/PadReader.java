@@ -36,14 +36,14 @@ final class PadReader implements InputManager.InputDeviceListener {
         final float[] triggers = new float[2];
     }
 
-    private final Bridge bridge;
+    private final PlayOutBridge bridge;
     private final InputManager inputManager;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Map<Integer, Pad> pads = new LinkedHashMap<>();
     private boolean sendPending;
     private boolean listening;
 
-    PadReader(Context context, Bridge bridge) {
+    PadReader(Context context, PlayOutBridge bridge) {
         this.bridge = bridge;
         this.inputManager = (InputManager) context.getSystemService(Context.INPUT_SERVICE);
     }
@@ -207,7 +207,7 @@ final class PadReader implements InputManager.InputDeviceListener {
             }
             JSONObject payload = new JSONObject();
             payload.put("pads", list);
-            bridge.emit("pads", payload.toString());
+            bridge.emit("pads", payload);
         } catch (JSONException ignored) {
             // Only thrown for NaN or infinite numbers, which clean() rules out.
         }

@@ -2,6 +2,8 @@
 build/
 app/build/
 local.properties
-*.keystore
+keystore.properties
 *.jks
-*.p12
+*.keystore
+# The web bundle is built from the repository's sources (npm run build:android:web).
+app/src/main/assets/www/

@@ -263,7 +263,7 @@ export function EmulatorsSection({ settings, patch }: SectionProps): ReactElemen
         </div>
       </div>
 
-      {host.metadataServices && (
+      {host.metadataServices && host.retroAchievements && (
         <RetroAchievementsAccount credentials={settings.scrapers.retroachievements} />
       )}
 

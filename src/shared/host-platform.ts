@@ -1,5 +1,5 @@
 // What the PlayOut build running here can do. PlayOut started on Windows; the Linux desktop build (Electron) and the
-// Android build (the same renderer in a WebView, src/renderer/src/api/android) offer the parts of it that exist on
+// Android build (the same renderer in a WebView, over the backend of android/web) offer the parts of it that exist on
 // those systems. Everything the UI shows or hides per system is decided from this one table, never from scattered
 // `process.platform` tests.
 import type { StoreSourceId } from './types'
@@ -51,10 +51,12 @@ export interface HostCaps {
   /** Exit closes the app (a desktop window); on Android the launcher only goes to the background. */
   exit: boolean
   /**
-   * The sign-in metadata services (SteamGridDB, IGDB, ScreenScraper, TheGamesDB, RetroAchievements) and the ES-DE
-   * import. Android gets its art without an account (app icons, libretro thumbnails).
+   * The sign-in metadata services (SteamGridDB, IGDB, ScreenScraper, TheGamesDB) and the ES-DE import. Android has
+   * them too, and gets its first art without an account (app icons, libretro thumbnails).
    */
   metadataServices: boolean
+  /** The RetroAchievements account and lists (main/achievements); on Android the emulators' own support only. */
+  retroAchievements: boolean
 }
 
 const WINDOWS: HostCaps = {
@@ -80,7 +82,8 @@ const WINDOWS: HostCaps = {
   selfUpdate: true,
   storageTools: true,
   exit: true,
-  metadataServices: true
+  metadataServices: true,
+  retroAchievements: true
 }
 
 /**
@@ -111,7 +114,8 @@ const LINUX: HostCaps = {
   selfUpdate: false,
   storageTools: false,
   exit: true,
-  metadataServices: true
+  metadataServices: true,
+  retroAchievements: true
 }
 
 /** Android: installed games and apps, ROM folders with Android emulators, artwork, play tracking, the system bar. */
@@ -138,7 +142,8 @@ const ANDROID: HostCaps = {
   selfUpdate: false,
   storageTools: false,
   exit: false,
-  metadataServices: false
+  metadataServices: true,
+  retroAchievements: false
 }
 
 const CAPS: Record<HostPlatform, HostCaps> = { windows: WINDOWS, linux: LINUX, android: ANDROID }
