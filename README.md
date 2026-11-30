@@ -94,6 +94,26 @@ Settings → About → **Check for Updates** looks for a newer release on
 [jeremybris/PlayOut](https://github.com/jeremybris/PlayOut/releases). The installed version
 downloads it with a progress bar and restarts to install; the portable exe opens the release page instead.
 
+### Linux and Android
+
+PlayOut also runs on Linux and on Android. Both are the same interface over the parts of PlayOut that exist on
+those systems; the Windows-only tools (Nucleus Co-op, DLSS swapping, recompilations, streaming between PCs, the
+in-game overlay) are left out there.
+
+| File                                      | What it is                                                                     |
+| ----------------------------------------- | ------------------------------------------------------------------------------ |
+| `PlayOut-<version>-linux-x86_64.AppImage` | Linux, any distribution: make it executable and run it.                        |
+| `PlayOut-<version>-linux-amd64.deb`       | Linux, Debian / Ubuntu package.                                                |
+| `PlayOut-<version>-linux-x64.tar.gz`      | Linux, plain archive.                                                          |
+| `PlayOut-<version>-android.apk`           | Android 8 or later (phones, tablets, handhelds, Android TV): install the file. |
+
+- **Linux** ([docs/LINUX.md](docs/LINUX.md)): Steam, Epic and GOG through Heroic Games Launcher, ROM folders with
+  ES-DE's Linux emulator rules, native games, artwork and metadata, play tracking, the system bar.
+- **Android** ([android/README.md](android/README.md)): installed Android games, ROM folders started in Android
+  emulators, artwork, play tracking, the system bar; it can be set as the home screen.
+
+These builds are published as their own pre-release, apart from the Windows releases.
+
 ## Quick start
 
 1. Start PlayOut. It opens full screen; `F11` toggles between full screen and a window.

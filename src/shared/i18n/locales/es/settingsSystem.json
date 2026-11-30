@@ -116,6 +116,10 @@
     "note": "La música suena desde el reproductor de la superposición: ábrela con el botón Home para ver qué se está reproduciendo.",
     "volume": "Volumen de la música"
   },
+  "android": {
+    "title": "Ajustes de Android",
+    "note": "Abre la página correspondiente de los Ajustes de Android."
+  },
   "windows": {
     "title": "Configuración de Windows",
     "note": "Abre la página correspondiente de la aplicación Configuración de Windows.",

@@ -23,6 +23,7 @@ import { useT, type Translate } from '../../i18n'
 import { FocusContext, setFocus, useFocusable } from '../../input/focus'
 import { useSettingsStore } from '../../state/settings'
 import { SETTINGS_SECTIONS, useUiStore, type SettingsSection } from '../../state/ui'
+import { host } from '../../lib/host'
 import { isSection, navFocusKey, useSettingsPatch, type SectionProps } from './common'
 import { AboutSection } from './sections/About'
 import { AppearanceSection } from './sections/Appearance'
@@ -100,7 +101,19 @@ const SECTION_META: Record<SettingsSection, Omit<SectionMeta, 'id'>> = {
 }
 
 /** The sections in the menu's order, which is SETTINGS_SECTIONS' order: the one list of section ids. */
-const SECTIONS: SectionMeta[] = SETTINGS_SECTIONS.map((id) => ({ id, ...SECTION_META[id] }))
+/** A section whose whole feature this system's build does not have (lib/host.ts) is not listed. */
+const SECTION_AVAILABLE: Partial<Record<SettingsSection, boolean>> = {
+  recompilations: host.recomp,
+  vr: host.vrMods,
+  convert: host.convert,
+  streaming: host.streaming,
+  storage: host.storageTools,
+  metadata: host.metadataServices
+}
+
+const SECTIONS: SectionMeta[] = SETTINGS_SECTIONS.filter(
+  (id) => SECTION_AVAILABLE[id] !== false
+).map((id) => ({ id, ...SECTION_META[id] }))
 
 export interface SettingsModalProps {
   /** Section to open first (one of SETTINGS_SECTIONS: 'library', 'emulators', 'streaming', 'metadata', …). */

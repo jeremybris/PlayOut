@@ -27,6 +27,7 @@ import { useT } from '../../../i18n'
 import { cx } from '../../../lib/cx'
 import { orderChoices, orderEmulators, orderSystems } from '../../../lib/emulatorOrder'
 import { emulatorSetupBar } from '../../../lib/scanBars'
+import { host, isAndroid } from '../../../lib/host'
 import { useLibraryStore } from '../../../state/library'
 import { useUiStore } from '../../../state/ui'
 import { fk, log, shortPath, type SectionProps } from '../common'
@@ -262,20 +263,24 @@ export function EmulatorsSection({ settings, patch }: SectionProps): ReactElemen
         </div>
       </div>
 
-      <RetroAchievementsAccount credentials={settings.scrapers.retroachievements} />
+      {host.metadataServices && (
+        <RetroAchievementsAccount credentials={settings.scrapers.retroachievements} />
+      )}
 
-      <PlayOutEmulators
-        status={setup}
-        running={setupRunning || updatePending}
-        updating={
-          updatePending ||
-          (setupRunning && (progress.total > 0 ? progress : setup?.progress)?.stage === 'updates')
-        }
-        progressLabel={emulatorSetupBar(progress)?.label ?? null}
-        onSetup={() => startSetup()}
-        onUpdate={startUpdate}
-        onOpen={openFolder}
-      />
+      {host.emulatorSetup && (
+        <PlayOutEmulators
+          status={setup}
+          running={setupRunning || updatePending}
+          updating={
+            updatePending ||
+            (setupRunning && (progress.total > 0 ? progress : setup?.progress)?.stage === 'updates')
+          }
+          progressLabel={emulatorSetupBar(progress)?.label ?? null}
+          onSetup={() => startSetup()}
+          onUpdate={startUpdate}
+          onOpen={openFolder}
+        />
+      )}
 
       <div className="section">
         <div className="section__title">{t('settingsEmulators.detected.title')}</div>
@@ -331,13 +336,16 @@ export function EmulatorsSection({ settings, patch }: SectionProps): ReactElemen
                     </span>
                   </div>
                   <div className="settings-row__actions">
-                    <Button
-                      focusKey={fk(SECTION, `${emulator.id}:browse`)}
-                      icon={<FolderOpen />}
-                      onPress={() => browse(emulator)}
-                    >
-                      {t('settingsEmulators.detected.browse')}
-                    </Button>
+                    {/* An Android emulator is an installed app, not a file to point at. */}
+                    {!isAndroid && (
+                      <Button
+                        focusKey={fk(SECTION, `${emulator.id}:browse`)}
+                        icon={<FolderOpen />}
+                        onPress={() => browse(emulator)}
+                      >
+                        {t('settingsEmulators.detected.browse')}
+                      </Button>
+                    )}
                     {emulator.foundBy === 'override' ? (
                       <Button
                         focusKey={fk(SECTION, `${emulator.id}:clear`)}

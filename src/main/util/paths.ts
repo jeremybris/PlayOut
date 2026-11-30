@@ -14,6 +14,21 @@ export interface KnownFolders {
 
 export function knownFolders(): KnownFolders {
   const env = process.env
+  if (process.platform === 'linux') {
+    // The XDG folders stand in for their Windows counterparts, so code that keeps its own files under "local app
+    // data" writes to ~/.local/share and nothing ever creates an AppData folder in the home directory.
+    const home = env.HOME || homedir()
+    return {
+      userProfile: home,
+      appData: env.XDG_CONFIG_HOME || join(home, '.config'),
+      localAppData: env.XDG_DATA_HOME || join(home, '.local', 'share'),
+      programData: '/usr/share',
+      programFiles: '/opt',
+      programFilesX86: '/opt',
+      publicDir: home,
+      systemDrive: '/'
+    }
+  }
   const userProfile = env.USERPROFILE || homedir()
   const systemDrive = env.SystemDrive || 'C:'
   return {

@@ -106,6 +106,16 @@ function parseReply(text: string): Reply | null {
   }
 }
 
+/** The worker of a system without PowerShell (Linux): nothing runs, every script rejects with 'unavailable'. */
+export function unavailablePsWorker(): PsWorker {
+  return {
+    run: () =>
+      Promise.reject(new PsError('unavailable', 'PowerShell is not available on this system')),
+    isRunning: () => false,
+    dispose: () => undefined
+  }
+}
+
 /**
  * One long-lived `powershell.exe -Command -` process: scripts are written to its stdin one at a time and answered
  * with delimited JSON lines. A fresh process costs ~1 s per call on this machine; the warm worker answers most
@@ -113,6 +123,9 @@ function parseReply(text: string): Reply | null {
  * a minute, commands run in one-shot processes (`runPowerShell`) for a minute before the worker is tried again.
  */
 export function createPsWorker(options: PsWorkerOptions): PsWorker {
+  // Off Windows there is no PowerShell: every script fails at once as 'unavailable' (callers already treat that as
+  // "no answer") and nothing is spawned. A caller that names an executable (tests) still gets the real worker.
+  if (process.platform !== 'win32' && !options.exe) return unavailablePsWorker()
   const { log } = options
   const exe = options.exe ?? 'powershell.exe'
   const init = options.init ?? ''

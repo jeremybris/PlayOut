@@ -31,6 +31,7 @@ import { downloadQueueSafeFocusKey } from '../../lib/focusKeys'
 import { formatClock, formatMegabytes, formatPercent } from '../../lib/format'
 import { displayTitle } from '../../lib/library'
 import { createLog } from '../../lib/log'
+import { host, isAndroid } from '../../lib/host'
 import { useInstallQueueStore } from '../../state/installQueue'
 import { useLibraryStore } from '../../state/library'
 import { useSettingsStore } from '../../state/settings'
@@ -252,7 +253,9 @@ export function QuickPanel({ focus, onClose }: QuickPanelProps): ReactElement {
   }, [refreshPerf])
 
   const openWindows = useCallback(
+    // A system without settings pages to open (Linux): the tiles only show their value.
     (page: WindowsSettingsPage) => {
+      if (!host.osSettings) return
       api.openWindowsSettings(page).catch((err) => {
         log.error(`openWindowsSettings(${page}) failed`, err)
         toast(t('quickPanel.errors.windowsSettings'), 'error')
@@ -465,22 +468,26 @@ export function QuickPanel({ focus, onClose }: QuickPanelProps): ReactElement {
         </div>
       </div>
 
-      <div className="qp-group">
-        <div className="qp-group__title">{t('quickPanel.windowsSettings.title')}</div>
-        <div className="qp-shortcuts">
-          {shortcuts(t).map((entry) => (
-            <Button
-              key={entry.page}
-              focusKey={`quickpanel:win:${entry.page}`}
-              className="qp-shortcut"
-              icon={entry.icon}
-              onPress={() => openWindows(entry.page)}
-            >
-              {entry.label}
-            </Button>
-          ))}
+      {host.osSettings && (
+        <div className="qp-group">
+          <div className="qp-group__title">
+            {isAndroid ? t('settingsSystem.android.title') : t('quickPanel.windowsSettings.title')}
+          </div>
+          <div className="qp-shortcuts">
+            {shortcuts(t).map((entry) => (
+              <Button
+                key={entry.page}
+                focusKey={`quickpanel:win:${entry.page}`}
+                className="qp-shortcut"
+                icon={entry.icon}
+                onPress={() => openWindows(entry.page)}
+              >
+                {entry.label}
+              </Button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       <ButtonHints
         hints={[

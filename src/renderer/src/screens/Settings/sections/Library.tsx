@@ -13,6 +13,7 @@ import { formatRelativeDay } from '../../../lib/format'
 import { useLibraryStore } from '../../../state/library'
 import { useUiStore } from '../../../state/ui'
 import { fk, log, type SectionProps } from '../common'
+import { host } from '../../../lib/host'
 import { PathRow } from '../PathRow'
 import { CoopSection } from '../CoopSection'
 import { LibraryTabsSettings } from './Tabs'
@@ -293,27 +294,29 @@ export function LibrarySection({ settings, patch }: SectionProps): ReactElement 
 
       <div className="section">
         <div className="section__title">{t('settingsLibrary.folders.title')}</div>
-        <PathRow
-          focusKey={fk(SECTION, 'esde')}
-          icon={<Package />}
-          label={t('settingsLibrary.folders.esde.label')}
-          description={t('settingsLibrary.folders.esde.description')}
-          value={settings.library.esdeHome}
-          placeholder={t('settingsLibrary.folders.esde.placeholder')}
-          clearLabel={t('settingsLibrary.folders.esde.clear')}
-          onChoose={chooseEsde}
-          onClear={() => patch({ library: { esdeHome: null } })}
-          extra={
-            <Button
-              focusKey={fk(SECTION, 'importEsde')}
-              icon={importing ? <Spinner size="sm" /> : <Download />}
-              disabled={importing}
-              onPress={importEsde}
-            >
-              {t('settingsLibrary.folders.esde.import')}
-            </Button>
-          }
-        />
+        {host.metadataServices && (
+          <PathRow
+            focusKey={fk(SECTION, 'esde')}
+            icon={<Package />}
+            label={t('settingsLibrary.folders.esde.label')}
+            description={t('settingsLibrary.folders.esde.description')}
+            value={settings.library.esdeHome}
+            placeholder={t('settingsLibrary.folders.esde.placeholder')}
+            clearLabel={t('settingsLibrary.folders.esde.clear')}
+            onChoose={chooseEsde}
+            onClear={() => patch({ library: { esdeHome: null } })}
+            extra={
+              <Button
+                focusKey={fk(SECTION, 'importEsde')}
+                icon={importing ? <Spinner size="sm" /> : <Download />}
+                disabled={importing}
+                onPress={importEsde}
+              >
+                {t('settingsLibrary.folders.esde.import')}
+              </Button>
+            }
+          />
+        )}
         <PathRow
           focusKey={fk(SECTION, 'emulation')}
           icon={<FolderTree />}
@@ -328,7 +331,7 @@ export function LibrarySection({ settings, patch }: SectionProps): ReactElement 
               : t('settingsLibrary.folders.emulation.placeholder')
           }
           clearLabel={t('settingsLibrary.folders.emulation.clear')}
-          onGenerate={generate}
+          onGenerate={host.platform === 'android' ? undefined : generate}
           onChoose={chooseEmulation}
           onClear={() => moveEmulation({ kind: 'default' })}
           // Default moves the folder in use (the setting's, else the older default) to Documents\Emulation: offered
@@ -339,14 +342,16 @@ export function LibrarySection({ settings, patch }: SectionProps): ReactElement 
           }
         />
         {/* PC Saves (main/pc-saves): each added game's save folder is chosen in its Edit sheet. */}
-        <Toggle
-          focusKey={fk(SECTION, 'copyPcSaves')}
-          icon={<Save />}
-          label={t('settingsLibrary.folders.copyPcSaves.label')}
-          description={t('settingsLibrary.folders.copyPcSaves.description')}
-          checked={settings.library.copyPcSaves}
-          onChange={(v) => patch({ library: { copyPcSaves: v } })}
-        />
+        {host.pcSaves && (
+          <Toggle
+            focusKey={fk(SECTION, 'copyPcSaves')}
+            icon={<Save />}
+            label={t('settingsLibrary.folders.copyPcSaves.label')}
+            description={t('settingsLibrary.folders.copyPcSaves.description')}
+            checked={settings.library.copyPcSaves}
+            onChange={(v) => patch({ library: { copyPcSaves: v } })}
+          />
+        )}
       </div>
 
       <div className="section">
@@ -401,7 +406,7 @@ export function LibrarySection({ settings, patch }: SectionProps): ReactElement 
         />
       </div>
 
-      <CoopSection settings={settings} patch={patch} />
+      {host.coop && <CoopSection settings={settings} patch={patch} />}
 
       <LibraryTabsSettings settings={settings} />
     </>

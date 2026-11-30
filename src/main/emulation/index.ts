@@ -13,7 +13,12 @@ import { tMain } from '../i18n'
 
 /** Where PlayOut itself lives: the real exe folder for the portable build, the install folder otherwise. */
 export function resolvePaths(): FindRulesPaths {
-  const exeDir = process.env.PORTABLE_EXECUTABLE_DIR || dirname(process.execPath)
+  // An AppImage runs from a read-only mount: "next to PlayOut" is the folder that holds the .AppImage file.
+  const exeDir =
+    process.env.PORTABLE_EXECUTABLE_DIR ||
+    (process.platform === 'linux' && process.env.APPIMAGE
+      ? dirname(process.env.APPIMAGE)
+      : dirname(process.execPath))
   let userDataDir: string
   try {
     userDataDir = app.getPath('userData')
@@ -36,6 +41,8 @@ export interface EmulationServiceWithCache extends EmulationService {
 
 /** Marks the emulators PlayOut can download and set up itself. */
 function withInstallable(status: EmulatorStatus): EmulatorStatus {
+  // The emulators PlayOut sets up are Windows builds.
+  if (process.platform !== 'win32') return status
   return specOf(status.id) ? { ...status, installable: true } : status
 }
 
@@ -45,8 +52,12 @@ function withInstallable(status: EmulatorStatus): EmulatorStatus {
  */
 export function createEmulationService(deps: EmulationServiceDeps): EmulationServiceWithCache {
   const { log } = deps
-  const catalog = loadSystemCatalog(join(deps.resourcesDir, 'systems.json'))
-  const rules = loadFindRules(join(deps.resourcesDir, 'find-rules.json'))
+  // Linux has its own launch commands and find rules (ES-DE's Linux files, scripts/build-systems-linux.mjs); the
+  // systems themselves are the same on every platform.
+  const platformDir =
+    process.platform === 'linux' ? join(deps.resourcesDir, 'linux') : deps.resourcesDir
+  const catalog = loadSystemCatalog(join(platformDir, 'systems.json'))
+  const rules = loadFindRules(join(platformDir, 'find-rules.json'))
   const arcadeAssets = loadMameAssets(join(deps.resourcesDir, 'mame-assets.json'))
   const paths = resolvePaths()
   const getSettings = (): ReturnType<typeof deps.settings.get> => deps.settings.get()

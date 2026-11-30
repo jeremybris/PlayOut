@@ -205,7 +205,7 @@ export function pathDirs(env: NodeJS.ProcessEnv): string[] {
   return [
     ...new Set(
       value
-        .split(';')
+        .split(process.platform === 'win32' ? ';' : ':')
         .map((s) => s.trim().replace(/^"|"$/g, ''))
         .filter(Boolean)
     )
@@ -222,13 +222,32 @@ export async function searchPath(
   extraDirs: string[] = [],
   searched: string[] = []
 ): Promise<string | null> {
-  const file = extname(name) ? name : `${name}.exe`
-  for (const dir of [...new Set([...extraDirs, ...pathDirs(env)])]) {
+  // Linux: the name as it is (`org.libretro.RetroArch` has no extension to add), and the folders where Flatpak,
+  // Snap and per-user installs put their launchers even when the desktop session did not add them to PATH.
+  const windows = process.platform === 'win32'
+  const file = !windows || extname(name) ? name : `${name}.exe`
+  const dirs = windows ? pathDirs(env) : [...pathDirs(env), ...linuxProgramDirs(env)]
+  for (const dir of [...new Set([...extraDirs, ...dirs])]) {
     const candidate = join(dir, file)
     searched.push(candidate)
     if (await isFile(candidate)) return candidate
   }
   return null
+}
+
+/** Where Linux launchers live besides PATH: Flatpak exports (system and user), Snap, and the user's own bin folders. */
+export function linuxProgramDirs(env: NodeJS.ProcessEnv): string[] {
+  const home = env.HOME || knownFolders().userProfile
+  return [
+    join(home, '.local', 'bin'),
+    join(home, 'bin'),
+    join(home, 'Applications'),
+    '/var/lib/flatpak/exports/bin',
+    join(home, '.local', 'share', 'flatpak', 'exports', 'bin'),
+    '/snap/bin',
+    '/usr/games',
+    '/usr/local/games'
+  ]
 }
 
 /** Check a static path; the file name may contain * and ? wildcards (first match in name order wins). */

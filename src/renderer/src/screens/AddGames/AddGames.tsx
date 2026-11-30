@@ -19,6 +19,7 @@ import { doesFocusableExist, getCurrentFocusKey, setFocus } from '../../input/fo
 import { useT, type Translate } from '../../i18n'
 import { displayTitle } from '../../lib/library'
 import { createLog } from '../../lib/log'
+import { host } from '../../lib/host'
 import { useAccountsStore } from '../../state/accounts'
 import { useLibraryStore } from '../../state/library'
 import { useSettingsStore } from '../../state/settings'
@@ -244,41 +245,43 @@ export function AddGamesModal({ onClose }: AddGamesModalProps): ReactElement {
         </>
       }
     >
-      <section className="addgames__section" aria-label={t('addGames.stores')}>
-        <h2 className="addgames__heading">{t('addGames.stores')}</h2>
-        {sources === null ? (
-          sourcesError ? (
-            <p className="addgames__status addgames__status--error">
-              {t('addGames.storeListFailed', { error: sourcesError })}
-            </p>
+      {host.stores.length > 0 && (
+        <section className="addgames__section" aria-label={t('addGames.stores')}>
+          <h2 className="addgames__heading">{t('addGames.stores')}</h2>
+          {sources === null ? (
+            sourcesError ? (
+              <p className="addgames__status addgames__status--error">
+                {t('addGames.storeListFailed', { error: sourcesError })}
+              </p>
+            ) : (
+              <Spinner label={t('addGames.detectingStores')} className="addgames__status" />
+            )
           ) : (
-            <Spinner label={t('addGames.detectingStores')} className="addgames__status" />
-          )
-        ) : (
-          <div className="addgames__grid">
-            {stores.map((source) => (
-              <SourceCard
-                key={source.id}
-                source={source}
-                platform={platforms.find((p) => p.id === source.id)}
-                progress={progress[source.id]}
-                scanning={scanning.has(source.id)}
-                error={scanErrors[source.id]}
-                onScan={() => void scan([source.id])}
-                onInstall={() => install(source.id, source.name)}
-                account={accountOf(source.id)}
-                signingIn={pendingSignIn === source.id}
-                onSignIn={
-                  isStore(source.id) ? () => onSignIn(source.id as StoreSourceId) : undefined
-                }
-                onSignOut={
-                  isStore(source.id) ? () => onSignOut(source.id as StoreSourceId) : undefined
-                }
-              />
-            ))}
-          </div>
-        )}
-      </section>
+            <div className="addgames__grid">
+              {stores.map((source) => (
+                <SourceCard
+                  key={source.id}
+                  source={source}
+                  platform={platforms.find((p) => p.id === source.id)}
+                  progress={progress[source.id]}
+                  scanning={scanning.has(source.id)}
+                  error={scanErrors[source.id]}
+                  onScan={() => void scan([source.id])}
+                  onInstall={() => install(source.id, source.name)}
+                  account={accountOf(source.id)}
+                  signingIn={pendingSignIn === source.id}
+                  onSignIn={
+                    isStore(source.id) ? () => onSignIn(source.id as StoreSourceId) : undefined
+                  }
+                  onSignOut={
+                    isStore(source.id) ? () => onSignOut(source.id as StoreSourceId) : undefined
+                  }
+                />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
       <section className="addgames__section" aria-label={t('addGames.romsAndPc')}>
         <h2 className="addgames__heading">{t('addGames.romsAndPc')}</h2>
         <div className="addgames__grid addgames__grid--wide">
@@ -290,7 +293,7 @@ export function AddGamesModal({ onClose }: AddGamesModalProps): ReactElement {
             romGameCount={romGameCount}
             onScan={() => scan(['rom'])}
           />
-          <PcGamesCard busy={busy} manualGameCount={manualGameCount} />
+          {host.manualGames && <PcGamesCard busy={busy} manualGameCount={manualGameCount} />}
         </div>
       </section>
       <ButtonHints

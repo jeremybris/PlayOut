@@ -351,6 +351,13 @@ export function pickExecutable(
  * Every *.exe under `dir`, at most `maxDepth` directory levels down, skipping hidden entries and the folders that
  * only hold redistributables, engines, tools and the like. Never throws on unreadable folders.
  */
+/** Linux: what a game's start file is called (Unity's Game.x86_64, an AppImage, a start script, or no extension). */
+const LINUX_PROGRAM = /(\.(x86_64|x86|amd64|appimage|sh|run|bin)|^[^.]+)$/i
+
+function isCandidateName(name: string): boolean {
+  return process.platform === 'win32' ? /\.exe$/i.test(name) : LINUX_PROGRAM.test(name)
+}
+
 export async function collectExecutables(
   dir: string,
   maxDepth = MAX_SCAN_DEPTH
@@ -369,8 +376,10 @@ export async function collectExecutables(
         if (current.depth < maxDepth && !isSkippedDirectory(entry.name)) {
           queue.push({ path: entryPath, relative, depth: current.depth + 1 })
         }
-      } else if (entry.isFile() && /\.exe$/i.test(entry.name)) {
+      } else if (entry.isFile() && isCandidateName(entry.name)) {
         const stats = await statSafe(entryPath)
+        // Linux: a program is a file with the execute bit, whatever its name.
+        if (process.platform !== 'win32' && !(stats && (stats.mode & 0o111) !== 0)) continue
         found.push({
           path: entryPath,
           relativePath: relative,
@@ -754,6 +763,8 @@ async function inspectExecutables(
   const results = new Map<string, ExeInspection>()
   for (const item of items) results.set(normalizePath(item.path), { path: item.path })
   if (!items.length) return []
+  // Version resources and embedded icons are a Windows executable's; elsewhere the file name is all there is.
+  if (process.platform !== 'win32') return items.map((i) => results.get(normalizePath(i.path))!)
   const wantsIcons = items.some((i) => i.iconPath)
   if (wantsIcons) {
     try {
@@ -850,7 +861,7 @@ export function createManualProvider(deps: ManualProviderDeps): ManualProvider {
     const exePath = resolve(input.exePath.trim())
     if (!(await isFile(exePath)))
       throw new Error(tMain('mainApp.scan.exeMissing', { path: exePath }))
-    if (!/\.exe$/i.test(exePath))
+    if (process.platform === 'win32' && !/\.exe$/i.test(exePath))
       log.warn(`${exePath} is not an .exe file; it will be launched directly anyway`)
     const [info] = await inspectExecutables(
       [{ path: exePath, iconPath: iconPathFor(exePath, iconDir) }],

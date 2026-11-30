@@ -3,6 +3,7 @@ import type { Logger } from '../logger'
 import { asArray } from '../system/powershell'
 import { createPsWorker, type PsWorker } from '../system/ps-worker'
 import { isInside, normalizePath } from '../util/paths'
+import { createLinuxProcessIo } from './linux-processes'
 
 export interface ProcessInfo {
   pid: number
@@ -170,7 +171,7 @@ function coalesced<T>(run: () => Promise<T>): (maxAgeMs: number) => Promise<T> {
 
 export function createProcessMonitor(
   log: Logger,
-  io: ProcessMonitorIo = createWorkerIo(log)
+  io: ProcessMonitorIo = process.platform === 'linux' ? createLinuxProcessIo() : createWorkerIo(log)
 ): ProcessMonitor {
   const full = coalesced(async () => {
     const t0 = performance.now()

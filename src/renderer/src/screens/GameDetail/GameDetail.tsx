@@ -39,6 +39,7 @@ import { isStoreFilter } from '../../lib/storeFilters'
 import { formatDate } from '../../lib/format'
 import { displayTitle } from '../../lib/library'
 import { createLog } from '../../lib/log'
+import { host } from '../../lib/host'
 import { heroUrl, logoUrl } from '../../lib/media'
 import { storeNameOf } from '../../lib/platforms'
 import { localPlayersShown } from '../../lib/localPlayers'
@@ -832,7 +833,7 @@ export function GameDetailModal({ gameId, onClose }: GameDetailModalProps): Reac
         onPlay={() => play()}
         playsRecomp={!!recompToPlay(game)}
         coop={
-          meta.coop && game.installed
+          host.coop && meta.coop && game.installed
             ? { onPress: () => startCoop(game), busy: coopBusy }
             : undefined
         }
@@ -840,17 +841,19 @@ export function GameDetailModal({ gameId, onClose }: GameDetailModalProps): Reac
           // A recompilation of it is installed and Play already starts it: the UP square opens the Recompilation page
           // instead (accent-filled, as an installed recompilation), except while one installs or updates (UP shows its
           // progress). While its original can be downloaded from a paired PC, UP starts the recompilation as usual.
-          ((up) =>
-            recompToPlay(game) && !hostCopy && up && up.state !== 'busy'
-              ? {
-                  state: 'installed' as const,
-                  onPress: () => openRecomp(),
-                  label: t('gameDetail.recomp.squareLabel')
-                }
-              : up)(recompButton(title, recompInfo, recompProgress, launchRecomp, openRecomp))
+          !host.recomp
+            ? undefined
+            : ((up) =>
+                recompToPlay(game) && !hostCopy && up && up.state !== 'busy'
+                  ? {
+                      state: 'installed' as const,
+                      onPress: () => openRecomp(),
+                      label: t('gameDetail.recomp.squareLabel')
+                    }
+                  : up)(recompButton(title, recompInfo, recompProgress, launchRecomp, openRecomp))
         }
         peerParty={
-          peerPartyStatus?.supported
+          host.coop && peerPartyStatus?.supported
             ? {
                 onPress: () => startPeerParty(game),
                 busy: !!peerPartyProgress,
@@ -863,7 +866,11 @@ export function GameDetailModal({ gameId, onClose }: GameDetailModalProps): Reac
         }
         upgrade={
           // An installed PC game of this PC (not a ROM, not a host's game) with a folder to work on.
-          game.source !== 'rom' && game.installed && !game.remote && !!game.installDir
+          host.upgrades &&
+          game.source !== 'rom' &&
+          game.installed &&
+          !game.remote &&
+          !!game.installDir
             ? { onPress: setUpgradeAnchor, open: upgradeAnchor !== null }
             : undefined
         }
@@ -982,7 +989,7 @@ export function GameDetailModal({ gameId, onClose }: GameDetailModalProps): Reac
               : undefined
           }
           onManageDlc={
-            canManageSteamDlc(game)
+            host.steamDlc && canManageSteamDlc(game)
               ? () => {
                   closeMenu()
                   openModal({ type: 'steam-dlc', gameId: game.id, mode: 'manage' })

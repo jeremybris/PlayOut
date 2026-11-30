@@ -26,6 +26,7 @@ import { toggleGenreTag, type GenreTagRow } from '../../lib/genreTagPicker'
 import { installSizeText, parseSizeInput } from '../../lib/installSize'
 import { displayTitle } from '../../lib/library'
 import { createLog } from '../../lib/log'
+import { host } from '../../lib/host'
 import {
   FIELD_FORM_KEYS,
   controlsAllNoneKeeps,
@@ -861,7 +862,9 @@ function EditForm({
               className="gsheet__field"
             />
             {/* A game the user added: its save folder, copied to PC Saves in the Emulation folder (applied at once). */}
-            {game.source === 'manual' ? <PcSaveFolderRow game={game} focusKey={fk} /> : null}
+            {host.pcSaves && game.source === 'manual' ? (
+              <PcSaveFolderRow game={game} focusKey={fk} />
+            ) : null}
             <Toggle
               focusKey={fk('hidden')}
               label={t('gameDetail.edit.settings.hide')}

@@ -5,6 +5,7 @@ import { api } from '../../api/client'
 import { Menu, MenuItem } from '../../components/MenuItem'
 import { useT, type Translate } from '../../i18n'
 import { createLog } from '../../lib/log'
+import { host } from '../../lib/host'
 import { flushLibraryTabs } from '../../state/libraryTabs'
 import { useUiStore } from '../../state/ui'
 
@@ -79,7 +80,14 @@ export interface PowerMenuProps {
 /** Exit / Minimize / Sleep / Restart / Shut down. Sleep, Restart and Shut down ask first; Exit and Minimize act at once. */
 export function PowerMenu({ focusKey, onAction }: PowerMenuProps): ReactElement {
   const t = useT()
-  const entries = useMemo(() => powerEntries(t), [t])
+  // Exit and Minimize belong to a desktop window; sleep, restart and shut down to a PC PlayOut may turn off.
+  const entries = useMemo(
+    () =>
+      powerEntries(t).filter((e) =>
+        e.action === 'exit' || e.action === 'minimize' ? host.exit : host.powerActions
+      ),
+    [t]
+  )
   const openModal = useUiStore((s) => s.openModal)
   const toast = useUiStore((s) => s.toast)
 

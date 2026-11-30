@@ -1,0 +1,4 @@
+// PlayOut for Android: a WebView shell around the same renderer the desktop app uses. See README.md.
+plugins {
+    id 'com.android.application' version '8.5.2' apply false
+}

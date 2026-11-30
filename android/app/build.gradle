@@ -1,0 +1,90 @@
+import groovy.json.JsonSlurper
+
+plugins {
+    id 'com.android.application'
+}
+
+// One version for every PlayOut build: the root package.json.
+def rootPackage = new JsonSlurper().parse(new File(rootDir, '../package.json'))
+def appVersion = rootPackage.version as String
+def versionParts = appVersion.tokenize('.-').findAll { it.isInteger() }.collect { it as int }
+while (versionParts.size() < 3) versionParts << 0
+def appVersionCode = versionParts[0] * 1000000 + versionParts[1] * 1000 + versionParts[2]
+
+// The renderer's Android build (`npm run build:android-web` in the repository root).
+def webBuild = new File(rootDir, '../out/android-web')
+def webAssets = layout.buildDirectory.dir('generated/playoutAssets').get().asFile
+
+// Release signing comes from the environment (CI secrets); without it the release build is signed with the debug
+// key, which installs fine but cannot update a build signed with another key.
+def keystorePath = System.getenv('PLAYOUT_KEYSTORE')
+def hasReleaseKey = keystorePath != null && !keystorePath.isEmpty() && new File(keystorePath).exists()
+
+android {
+    namespace 'com.playout.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.playout.app'
+        minSdk 26
+        targetSdk 34
+        versionCode appVersionCode
+        versionName "${appVersion}-android"
+    }
+
+    signingConfigs {
+        release {
+            if (hasReleaseKey) {
+                storeFile new File(keystorePath)
+                storePassword System.getenv('PLAYOUT_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('PLAYOUT_KEY_ALIAS')
+                keyPassword(System.getenv('PLAYOUT_KEY_PASSWORD') ?: System.getenv('PLAYOUT_KEYSTORE_PASSWORD'))
+                if (System.getenv('PLAYOUT_KEYSTORE_TYPE')) {
+                    storeType = System.getenv('PLAYOUT_KEYSTORE_TYPE')
+                }
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig = hasReleaseKey ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    sourceSets {
+        main {
+            assets.srcDir(webAssets)
+        }
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+tasks.register('copyWebAssets', Copy) {
+    doFirst {
+        if (!new File(webBuild, 'index.html').exists()) {
+            throw new GradleException("The renderer is not built: run `npm run build:android-web` in the repository root first (${webBuild} has no index.html).")
+        }
+    }
+    from webBuild
+    into new File(webAssets, 'web')
+}
+
+tasks.named('preBuild') {
+    dependsOn 'copyWebAssets'
+}
+
+dependencies {
+    implementation 'androidx.core:core:1.13.1'
+    implementation 'androidx.webkit:webkit:1.11.0'
+}

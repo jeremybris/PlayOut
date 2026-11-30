@@ -47,6 +47,7 @@ import {
   wattsRange
 } from '../../../overlay/text'
 import { useUiStore } from '../../../state/ui'
+import { host, isAndroid } from '../../../lib/host'
 import { PathRow } from '../PathRow'
 import { fk, log, type SectionProps } from '../common'
 import { controllerWakeText, showControllerWakeText } from './controllerWakeText'
@@ -472,62 +473,75 @@ export function SystemSection({ settings, patch }: SectionProps): ReactElement {
           <h2 className="settings-section__title">{t('settingsSystem.title')}</h2>
           <p className="settings-section__lead">{t('settingsSystem.lead')}</p>
         </div>
-        <Button focusKey={fk(SECTION, 'exit')} variant="danger" icon={<LogOut />} onPress={exit}>
-          {t('settingsSystem.exit.button')}
-        </Button>
+        {host.exit && (
+          <Button focusKey={fk(SECTION, 'exit')} variant="danger" icon={<LogOut />} onPress={exit}>
+            {t('settingsSystem.exit.button')}
+          </Button>
+        )}
       </div>
 
       <LanguageGroup settings={settings} patch={patch} />
 
-      <div className="section">
-        <div className="section__title">{t('settingsSystem.startup.title')}</div>
-        <Toggle
-          focusKey={fk(SECTION, 'login')}
-          icon={<Power />}
-          label={t('settingsSystem.startup.launchAtLogin.label')}
-          description={t('settingsSystem.startup.launchAtLogin.description')}
-          checked={system.launchAtLogin}
-          onChange={(v) => patch({ system: { launchAtLogin: v } })}
-        />
-        <Toggle
-          focusKey={fk(SECTION, 'tray')}
-          icon={<Minimize2 />}
-          label={t('settingsSystem.startup.minimizeToTray.label')}
-          description={t('settingsSystem.startup.minimizeToTray.description')}
-          checked={system.minimizeToTray}
-          onChange={(v) => patch({ system: { minimizeToTray: v } })}
-        />
-        <Toggle
-          focusKey={fk(SECTION, 'sleepWake')}
-          icon={<Moon />}
-          label={t('settingsSystem.startup.enhancedSleepWake.label')}
-          description={t('settingsSystem.startup.enhancedSleepWake.description')}
-          checked={system.enhancedSleepWake}
-          onChange={(v) => patch({ system: { enhancedSleepWake: v } })}
-        />
-        <ControllerWakeToggle settings={settings} patch={patch} />
-      </div>
-
-      <PowerProfilesGroup settings={settings} patch={patch} />
-      <MemoryGroup settings={settings} patch={patch} />
-      <MusicGroup settings={settings} patch={patch} />
-
-      <div className="section">
-        <div className="section__title">{t('settingsSystem.windows.title')}</div>
-        <p className="settings-note">{t('settingsSystem.windows.note')}</p>
-        <div className="shortcuts">
-          {windowsPages(t).map((entry) => (
-            <Button
-              key={entry.page}
-              focusKey={fk(SECTION, `win:${entry.page}`)}
-              icon={entry.icon}
-              onPress={() => openWindows(entry.page)}
-            >
-              {entry.label}
-            </Button>
-          ))}
+      {/* Start with the system and the tray are a desktop's; sleep/wake handling and the power tools are Windows'. */}
+      {host.autostart && (
+        <div className="section">
+          <div className="section__title">{t('settingsSystem.startup.title')}</div>
+          <Toggle
+            focusKey={fk(SECTION, 'login')}
+            icon={<Power />}
+            label={t('settingsSystem.startup.launchAtLogin.label')}
+            description={t('settingsSystem.startup.launchAtLogin.description')}
+            checked={system.launchAtLogin}
+            onChange={(v) => patch({ system: { launchAtLogin: v } })}
+          />
+          <Toggle
+            focusKey={fk(SECTION, 'tray')}
+            icon={<Minimize2 />}
+            label={t('settingsSystem.startup.minimizeToTray.label')}
+            description={t('settingsSystem.startup.minimizeToTray.description')}
+            checked={system.minimizeToTray}
+            onChange={(v) => patch({ system: { minimizeToTray: v } })}
+          />
+          {host.sleepWake && (
+            <Toggle
+              focusKey={fk(SECTION, 'sleepWake')}
+              icon={<Moon />}
+              label={t('settingsSystem.startup.enhancedSleepWake.label')}
+              description={t('settingsSystem.startup.enhancedSleepWake.description')}
+              checked={system.enhancedSleepWake}
+              onChange={(v) => patch({ system: { enhancedSleepWake: v } })}
+            />
+          )}
+          {host.sleepWake && <ControllerWakeToggle settings={settings} patch={patch} />}
         </div>
-      </div>
+      )}
+
+      {host.overlay && <PowerProfilesGroup settings={settings} patch={patch} />}
+      {host.overlay && <MemoryGroup settings={settings} patch={patch} />}
+      {host.overlay && <MusicGroup settings={settings} patch={patch} />}
+
+      {host.osSettings && (
+        <div className="section">
+          <div className="section__title">
+            {t(isAndroid ? 'settingsSystem.android.title' : 'settingsSystem.windows.title')}
+          </div>
+          <p className="settings-note">
+            {t(isAndroid ? 'settingsSystem.android.note' : 'settingsSystem.windows.note')}
+          </p>
+          <div className="shortcuts">
+            {windowsPages(t).map((entry) => (
+              <Button
+                key={entry.page}
+                focusKey={fk(SECTION, `win:${entry.page}`)}
+                icon={entry.icon}
+                onPress={() => openWindows(entry.page)}
+              >
+                {entry.label}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
     </>
   )
 }
