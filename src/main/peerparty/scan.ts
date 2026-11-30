@@ -1,4 +1,4 @@
-import { promises as fs } from 'fs'
+import { promises as fs } from '../util/real-fs'
 import { join } from 'path'
 import type { PeerPartyService } from '../../shared/peerparty'
 import type { SourceId } from '../../shared/types'

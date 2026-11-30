@@ -3,7 +3,7 @@
 // program in the install folder (stored relative to it) or anywhere else (stored as a full path: a setup-program
 // port puts the game where it chooses). A choice must be an existing .exe file; it survives updates while its file
 // is still there and "Automatic" goes back to PlayOut's pick.
-import { promises as fs } from 'fs'
+import { promises as fs } from '../util/real-fs'
 import { basename, extname, isAbsolute, relative, resolve } from 'path'
 import type {
   InstalledRecomp,

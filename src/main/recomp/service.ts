@@ -6,7 +6,7 @@
 // <Emulation folder>/Recompilations Saves before and after, save folders searched for after install and detected
 // around the first play when nobody knows them.
 import { spawn as nodeSpawn, type ChildProcess, type SpawnOptions } from 'child_process'
-import { promises as fs } from 'fs'
+import { promises as fs } from '../util/real-fs'
 import { findMovedRecompDir } from './moved-dir'
 import { homedir as osHomedir, hostname } from 'os'
 import { basename, dirname, extname, join, resolve } from 'path'

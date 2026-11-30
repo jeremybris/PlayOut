@@ -11,6 +11,8 @@ const shim = (name: string): string => resolve('android/web/shims', name).split(
 
 const NODE_SHIMS: Record<string, string> = {
   fs: shim('fs.ts'),
+  // Electron's unpatched fs (src/main/util/real-fs.ts): Android has no asar archives, the same shim serves both.
+  'original-fs': shim('fs.ts'),
   'fs/promises': shim('fs-promises.ts'),
   path: shim('path.ts'),
   os: shim('os.ts'),

@@ -1,12 +1,21 @@
-import { promises as fs, readFileSync } from 'fs'
+// PlayOut's own resources (mame-assets.json, inside its app.asar when packaged) are read through Electron's patched fs;
+// everything in the ROM folders through the unpatched one, which never opens a game's app.asar as an archive (and so
+// never keeps it open: util/real-fs.ts).
+import { readFileSync } from 'fs'
+import { promises as fs, type Stats } from '../util/real-fs'
 import { basename, dirname, join, relative, resolve } from 'path'
 import { z } from 'zod'
 import type { ScannedGame, SystemDefinition } from '../../shared/types'
 import type { Logger } from '../logger'
-import { isFile, listDir, readTextIfExists, statSafe } from '../util/fs'
+import { listDir } from '../util/fs'
 import { cleanRomTitle } from '../util/text'
 import { isHeldDirName } from '../services/held-files'
 import { sfoFileString } from './sfo'
+
+const statSafe = (path: string): Promise<Stats | null> => fs.stat(path).catch(() => null)
+const isFile = async (path: string): Promise<boolean> => !!(await statSafe(path))?.isFile()
+const readTextIfExists = (path: string): Promise<string | null> =>
+  fs.readFile(path, 'utf8').catch(() => null)
 
 export interface RomScanOptions {
   romsRoot: string

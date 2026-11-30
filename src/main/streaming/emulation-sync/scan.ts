@@ -1,5 +1,5 @@
 import { createHash } from 'crypto'
-import { createReadStream, promises as fs, type Dirent } from 'fs'
+import { createReadStream, promises as fs, type Dirent } from '../../util/real-fs'
 import { join } from 'path'
 import { pipeline } from 'stream/promises'
 import { renameRetry } from '../../util/fs'

@@ -1,4 +1,4 @@
-import { createReadStream, createWriteStream, promises as fs } from 'fs'
+import { createReadStream, createWriteStream, promises as fs } from './real-fs'
 import { dirname, join, normalize, sep } from 'path'
 import { Transform, type TransformCallback } from 'stream'
 import { pipeline } from 'stream/promises'

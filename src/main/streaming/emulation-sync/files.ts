@@ -1,5 +1,4 @@
-import { promises as fs, realpath } from 'fs'
-import { promisify } from 'util'
+import { promises as fs } from '../../util/real-fs'
 import { dirname, join } from 'path'
 import { renameRetry, RM_RETRY } from '../../util/fs'
 
@@ -21,7 +20,9 @@ const exists = (path: string): Promise<boolean> =>
     () => false
   )
 
-const realpathNative = promisify(realpath.native)
+// fs.promises.realpath is the native one (realpath.native): it resolves junctions and 8.3 names. Unpatched, so a synced
+// app.asar is never opened as an archive, which would keep it open and its folder could not be renamed or removed.
+const realpathNative = (path: string): Promise<string> => fs.realpath(path)
 
 /**
  * Whether `relative` under `root` really is there: no junction, link or short (8.3) name anywhere on the way. The

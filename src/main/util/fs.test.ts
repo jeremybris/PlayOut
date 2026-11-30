@@ -1,4 +1,5 @@
-import { promises as fs } from 'fs'
+// renameRetry renames through the unpatched fs (real-fs.ts): that is the object to spy on, in Node and in Electron.
+import { promises as fs } from './real-fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renameRetry } from './fs'
 

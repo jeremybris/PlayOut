@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'crypto'
-import { promises as fs } from 'fs'
+import { promises as fs } from '../../util/real-fs'
 import { dirname, join } from 'path'
 import type { Logger } from '../../logger'
 import { renameRetry, RM_RETRY } from '../../util/fs'

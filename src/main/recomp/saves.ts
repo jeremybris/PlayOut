@@ -5,7 +5,7 @@
 // The resolved folders are what cloud.ts copies to and from the Emulation folder, so everything here errs on the side of
 // a narrower folder: a save root is never a drive, the user's profile, a known folder itself, or the install folder.
 import { createHash } from 'crypto'
-import { createReadStream, promises as fs, type Dirent } from 'fs'
+import { createReadStream, promises as fs, type Dirent } from '../util/real-fs'
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'path'
 import type { InstalledRecomp, RecompEntry } from '../../shared/recomp'
 import { isInside, normalizePath, type KnownFolders } from '../util/paths'

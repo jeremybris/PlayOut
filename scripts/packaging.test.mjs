@@ -16,7 +16,8 @@ const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const dependencies = Object.keys(pkg.dependencies ?? {})
 const devDependencies = Object.keys(pkg.devDependencies ?? {})
 
-const BUILTINS = new Set(builtinModules.flatMap((m) => [m, `node:${m}`]))
+// Plus Electron's own built-in 'original-fs' (the unpatched fs of src/main/util/real-fs.ts), which Node's list lacks.
+const BUILTINS = new Set([...builtinModules, 'original-fs'].flatMap((m) => [m, `node:${m}`]))
 const ALIASES = ['@shared', '@renderer']
 
 /** Bare package name of an import specifier: 'electron-log/main' -> 'electron-log', '@a/b/c' -> '@a/b'. */

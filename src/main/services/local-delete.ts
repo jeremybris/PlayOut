@@ -5,7 +5,7 @@
 // Recycle Bin behind strict guards (never a folder that looks like more than one game). Every path
 // is derived here from the library record: the renderer only ever sends a game id.
 import { spawn, type ChildProcess, type SpawnOptions } from 'child_process'
-import { promises as fs } from 'fs'
+import { promises as fs } from '../util/real-fs'
 import { homedir } from 'os'
 import { basename, dirname, extname, isAbsolute, join, parse, relative, resolve, sep } from 'path'
 import type {

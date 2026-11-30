@@ -5,7 +5,7 @@
 // user_root is each recompilation's own setting, so the file is looked for: under the folder the catalog names as the
 // game's user data, under the recompilation's save folders, then as any achievements\<TITLE ID>.toml below its install
 // folder or the user's usual data folders.
-import { promises as fs, type Dirent } from 'node:fs'
+import { promises as fs, type Dirent } from '../../util/real-fs'
 import { join } from 'node:path'
 
 /** Unlocked achievement id -> when (ISO time), or null when the file does not say. */

@@ -1,7 +1,7 @@
 // What Compress games automatically (auto-compress.ts) asks of the rest of PlayOut before and while it compresses a
 // game: whether anything else is busy, whether the game's store is still writing it, and how its folder changes.
 // Built from injected parts so the wiring in index.ts can be tested.
-import { promises as fs } from 'node:fs'
+import { promises as fs } from '../util/real-fs'
 import { dirname, join } from 'node:path'
 import type { Game } from '../../shared/types'
 import { acfShowsDownload } from '../steam-dlc/acf'

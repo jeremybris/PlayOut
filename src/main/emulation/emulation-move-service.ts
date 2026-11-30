@@ -1,4 +1,4 @@
-import { promises as fs } from 'fs'
+import { promises as fs } from '../util/real-fs'
 import { dirname, join, parse } from 'path'
 import type {
   EmulationFolderOffer,

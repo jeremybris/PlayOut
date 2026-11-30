@@ -1,9 +1,10 @@
 import { promises as fs } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Logger } from '../logger'
 import { crc32Update } from '../util/hash'
+import { promises as realFs } from '../util/real-fs'
 import { detectArchive, extractArchive, flattenSingleRoot } from './archive'
 import type { Runner } from './types'
 
@@ -148,6 +149,23 @@ describe('extractArchive: zip', () => {
     expect(calls[0]!.file).toMatch(/System32[\\/]tar\.exe$/i)
     expect(calls[0]!.args).toEqual(['-xf', file, '-C', dest])
     expect(await fs.readdir(dest)).toEqual(['a.txt'])
+  })
+
+  it('fails naming the folder, without running tar, when the partial output cannot be cleared', async () => {
+    const zip = makeZip({ 'a.txt': 'a' })
+    zip.writeUInt16LE(0xffff, zip.length - 22 + 10)
+    const file = await write('big.zip', zip)
+    // A file in it held open: Node's rm retries for as long as it stays open (here, for ever).
+    const rm = vi.spyOn(realFs, 'rm').mockImplementation(() => new Promise<never>(() => undefined))
+    try {
+      const { run, calls } = fakeRunner([{ code: 0 }])
+      await expect(
+        extractArchive(file, dest, { sevenZip: noSevenZip, run, log, removeTimeoutMs: 50 })
+      ).rejects.toThrow(dest)
+      expect(calls).toHaveLength(0)
+    } finally {
+      rm.mockRestore()
+    }
   })
 
   it('reports a tar failure', async () => {

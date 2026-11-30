@@ -1,4 +1,4 @@
-import { promises as fs } from 'fs'
+import { promises as fs } from '../util/real-fs'
 import { basename, dirname, extname, isAbsolute, join, parse, relative, resolve, sep } from 'path'
 import type { Game } from '../../shared/types'
 import {

@@ -1,5 +1,10 @@
 import { promises as fs, type Dirent, type Stats } from 'fs'
 import { join } from 'path'
+import { promises as realFs } from './real-fs'
+
+// These helpers use Electron's patched fs, which reads PlayOut's own app.asar; walk and listDir only list folders, which
+// is safe in a game folder holding an app.asar. Stat, read, copy or delete inside a game, recompilation or emulator
+// folder through util/real-fs.ts (renameRetry already does).
 
 export async function pathExists(path: string): Promise<boolean> {
   try {
@@ -110,7 +115,8 @@ export async function renameRetry(
   const platform = options.platform ?? process.platform
   for (let i = 0; ; i++) {
     try {
-      await fs.rename(from, to)
+      // Unpatched: what is renamed is a game, staging or emulator folder, which may hold an app.asar (real-fs.ts).
+      await realFs.rename(from, to)
       return
     } catch (err) {
       const code = (err as NodeJS.ErrnoException).code ?? ''

@@ -202,6 +202,23 @@ See `src/shared/types.ts`. Key points:
   `libraryService`, `settingsStore`, `sessionsStore`, `providers`, `emulation`, `launcher`, `metadataService`, `systemStatus`,
   `accounts` and `installs` (§4.8; created after `scan` and the main window, disposed in `before-quit` next to the
   launcher, their store flushed with the others).
+- **Game folders and app.asar** (`util/real-fs.ts`). Electron patches Node's `fs` so that a path through a file named
+  `*.asar` is read as an archive. Such a file stats as an empty folder, and Electron then holds it open for the
+  session, so renaming or deleting its folders fails with EPERM / EBUSY. It cannot be written ("Invalid package"),
+  and `fs.promises.rm` of a folder holding one retries for hours. Electron and NW.js games ship `resources\app.asar`
+  (King Kong Recompiled's launcher does, and its install hung). So modules that extract, walk, size, copy, move or
+  delete folders PlayOut does not own import `util/real-fs.ts` (Electron's unpatched `original-fs`) instead of `fs`:
+  `recomp/*`, `emulator-setup/{archive,overlay,service}`, `util/zip`, `util/fs` `renameRetry`,
+  `services/{install-size,local-delete,held-files}`, `vr-mods/install`, `emulation/{emulation-move,rom-scanner}`,
+  `streaming/{emulation-sync,rom-transfer,texture-packs}`, `upgrades/*`, `coop/exe`, `peerparty/{scan,exe}`,
+  `pc-saves`, `save-copy/shared`. Only PlayOut's own app.asar (its bundled files) is read with the patched `fs`: `rom-scanner`
+  reads `mame-assets.json` (under `app.getAppPath()`, inside app.asar when packaged) with the patched `readFileSync`.
+  A folder removal that may meet a held file uses real-fs `removeTree`: capped (the caller names the folder in its
+  error), and a removal that timed out stays tracked, so a second one of the same folder, or `waitForRemoval` before
+  anything is put in it, waits for it instead of deleting new files beside it. `emulator-setup/archive` clears a
+  failed unzip's output this way (`mainEmulatorSetup.archive.removeStuck`).
+  `original-fs` is external in the main build (`electron.vite.config.ts`; Linux uses the same bundle), Node's `fs` in
+  plain-Node tests (`vitest.config.ts`) and the fs shim on Android (`vite.android.config.ts`).
 
 ### 4.2 Stores (`store/*`)
 
@@ -1366,6 +1383,12 @@ project's code is in PlayOut (both are GPL-3): their JSON is read, their behavio
   pattern, then the previous file's name, then scoring), checked against decomp-buddy's scanned SHA-256 or GitHub's
   digest (a mismatch fails; neither = installed with a warning), extracted through `<dir>.staging`. Updates back up
   the player's files and overlay the new release. Installers (setup .exe / .msi) are saved, never run silently.
+  Every file call on a recompilation folder goes through `util/real-fs.ts` (§4.1, "Game folders and app.asar"). A
+  failed install is logged and reported ('failed') before its staging folder and download are removed; that clean-up
+  holds the install queue 10 s at most. Every folder removal is capped at 2 minutes (`removeTree`;
+  `mainRecomp.install.removeStuck` names the folder), so a held file can never leave an install busy for good. An
+  install first waits (same cap) for a removal of its folder, staging folder or download folder still running from an
+  earlier attempt.
 - **Service** (`service.ts`, `createRecompService`): every recompilation API method. Start-up: the catalog loads
   20 s after start and then daily, followed by the update check of installed recompilations and the automatic
   updates of those with `autoUpdate`. Releases and READMEs come through the same cache (6 h / 24 h).
@@ -1721,6 +1744,10 @@ at 42 %, mock flag `installing`, `docs/screenshots/detail-installing.png`); `scr
 - `npm run dev` — Electron + Vite with HMR. `npm run dev:web` — renderer only in the browser with the mock API.
 - `npm run typecheck`, `npm run lint`, `npm run test` (vitest: unit tests for parsers, scanners, launch-command, stores;
   then `node --test "scripts/*.test.mjs"`: packaging invariants in `scripts/packaging.test.mjs`).
+- `npm run test:electron [-- <files>]` — vitest inside Electron (`ELECTRON_RUN_AS_NODE=1`, `scripts/test-electron.mjs`),
+  where `fs` is Electron's asar-patched one, as in the main process. By default it runs the app.asar tests
+  (`util/real-fs.test.ts`, `util/fs.test.ts`, `recomp/install-asar.test.ts`). A test that spies on the file calls of a
+  module using `util/real-fs.ts` spies on real-fs's `promises` (the same object as Node's in plain-Node runs).
 - `npm run build:win` — NSIS installer + portable exe in `dist/`.
   app.asar holds `out/{main,preload,renderer}`, `resources/` and the production `node_modules` of package.json
   `dependencies` only (the packages the main/preload bundles externalise: zod, protobufjs, fast-xml-parser, @node-steam/vdf,

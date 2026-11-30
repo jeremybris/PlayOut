@@ -6,7 +6,7 @@
 // path rules cannot see through), a folder holding the game's programs, links and junctions (the folder itself, one
 // above it or one inside it), PlayOut's own folders, and a folder another game already copies. Sizes are checked here
 // too (and again on every copy, by cloud.ts).
-import { promises as fs } from 'fs'
+import { promises as fs } from '../util/real-fs'
 import { dirname, extname, isAbsolute, join, parse, relative, resolve } from 'path'
 import { isWritableSaveRoot, MAX_SYNC_BYTES } from '../recomp/cloud'
 import { isSafeSaveRoot, listSaveFiles, MAX_SAVE_FILES, type SaveFile } from '../recomp/saves'

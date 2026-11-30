@@ -6,7 +6,14 @@
 // <root>/.playout/backups/<id>/ before an update or an uninstall. Installer downloads (setup.exe / .msi) are never
 // run silently: they are saved into the install folder for the player to run.
 import { createHash } from 'crypto'
-import { createReadStream, promises as fs } from 'fs'
+// Recompilation folders hold whatever a release ships, Electron launchers with an app.asar among it: every file call
+// here goes through the unpatched fs (util/real-fs.ts), else that file reads as a folder and its folder hangs in rm.
+import {
+  createReadStream,
+  promises as fs,
+  removeTree as removeTreeBounded,
+  waitForRemoval
+} from '../util/real-fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'path'
 import { pipeline } from 'stream/promises'
 import { crc32, deflateRawSync } from 'zlib'
@@ -19,7 +26,7 @@ import {
 import { detectArchive, extractArchive, flattenSingleRoot } from '../emulator-setup/archive'
 import { downloadFile, safeFileName, type HttpDeps } from '../emulator-setup/download'
 import type { Logger, Runner } from '../emulator-setup/types'
-import { renameRetry, RM_RETRY } from '../util/fs'
+import { renameRetry } from '../util/fs'
 import { isInside, normalizePath } from '../util/paths'
 import { isSidePiece, pickWindowsAsset } from './assets'
 import { sha256FromDigest, type GhRelease } from './releases'
@@ -40,6 +47,8 @@ export interface InstallDeps {
   now?: () => Date
   /** Free bytes on the volume holding `dir` (tests); default fs.statfs. Null = unknown (not checked). */
   freeSpace?: (dir: string) => Promise<number | null>
+  /** How long removing a folder (a staging leftover, the install folder) may take before it fails; default 2 min. */
+  cleanupTimeoutMs?: number
 }
 
 export const unverifiedWarning = (): string => tMain('mainRecomp.install.unverified')
@@ -121,6 +130,8 @@ const SFX_SCAN_BYTES = 4 * 1024 * 1024
 const SEVEN_ZIP_SIGNATURE = Buffer.from([0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c])
 const EXTRACT_TIMEOUT_MS = 30 * 60_000
 const PROGRESS_INTERVAL_MS = 250
+const CLEANUP_TIMEOUT_MS = 2 * 60_000
+const FAILED_CLEANUP_WAIT_MS = 10_000
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err))
 
@@ -236,6 +247,18 @@ async function resolveKey(dir: string, key: string): Promise<string | null> {
   return current
 }
 
+const removeStuck = (path: string) => (): Error =>
+  new Error(tMain('mainRecomp.install.removeStuck', { folder: path }))
+
+/**
+ * Removes a folder (missing is fine). One that is still not gone after `timeoutMs` (a file in it held open: Node's rm
+ * then retries for as long as it stays open) fails, naming the folder, instead of holding the install or uninstall up.
+ * That removal goes on, and a later one of the same folder waits for it (util/real-fs.ts removeTree).
+ */
+export async function removeTree(path: string, timeoutMs = CLEANUP_TIMEOUT_MS): Promise<void> {
+  await removeTreeBounded(path, timeoutMs, removeStuck(path))
+}
+
 /** Moves a file, copying when the two paths are on different volumes. */
 export async function moveFile(from: string, to: string): Promise<void> {
   try {
@@ -302,10 +325,16 @@ async function unpack(
   assetName: string,
   deps: InstallDeps
 ): Promise<void> {
-  await fs.rm(staging, RM_RETRY)
+  // A failed attempt's leftover goes first.
+  await removeTree(staging, deps.cleanupTimeoutMs)
   const kind = await detectArchive(file)
   if (kind === 'zip' || kind === '7z') {
-    await extractArchive(file, staging, { sevenZip: deps.sevenZip, run: deps.run, log: deps.log })
+    await extractArchive(file, staging, {
+      sevenZip: deps.sevenZip,
+      run: deps.run,
+      log: deps.log,
+      removeTimeoutMs: deps.cleanupTimeoutMs
+    })
     return
   }
   if (kind !== 'sfx')
@@ -327,7 +356,7 @@ async function unpack(
         `${assetName}: 7-Zip could not open it (${message(err)}); installing the program as it is`
       )
     }
-    await fs.rm(staging, RM_RETRY)
+    await removeTree(staging, deps.cleanupTimeoutMs)
     await fs.mkdir(staging, { recursive: true })
   }
   await fs.copyFile(file, join(staging, safeFileName(assetName)))
@@ -726,6 +755,10 @@ export async function installRecomp(
         version: release.tag_name
       })
     })
+    // A removal of these folders still running from an earlier attempt (one that timed out) would delete what this
+    // install downloads or unpacks into them: it has to end first.
+    for (const path of [dir, staging, downloadDir])
+      await waitForRemoval(path, deps.cleanupTimeoutMs ?? CLEANUP_TIMEOUT_MS, removeStuck(path))
     const picked = pickWindowsAsset(release.assets, {
       pattern: entry.assetPattern,
       previousName: previous?.asset ?? null,
@@ -856,7 +889,7 @@ export async function installRecomp(
       })
       const existing = await fs.readdir(dir).catch(() => [] as string[])
       if (!existing.length) {
-        await fs.rm(dir, RM_RETRY)
+        await removeTree(dir, deps.cleanupTimeoutMs)
         await fs.mkdir(dirname(dir), { recursive: true })
         await renameRetry(staging, dir)
       } else {
@@ -894,11 +927,13 @@ export async function installRecomp(
             sinceMs,
             deps.log
           )
-        await fs.rm(staging, RM_RETRY)
+        await removeTree(staging, deps.cleanupTimeoutMs)
       }
       exe = await findExe(dir, entry.exe ?? previousExe, entry)
     }
-    await fs.rm(downloadDir, RM_RETRY).catch(() => undefined)
+    await removeTree(downloadDir, deps.cleanupTimeoutMs).catch((err) =>
+      deps.log.warn(`${downloadDir}: not removed (${message(err)})`)
+    )
 
     const at = now().toISOString()
     const record: InstalledRecomp = {
@@ -938,10 +973,19 @@ export async function installRecomp(
     })
     return record
   } catch (err) {
-    await fs.rm(staging, RM_RETRY).catch(() => undefined)
-    await fs.rm(downloadDir, RM_RETRY).catch(() => undefined)
+    // Reported before the clean-up, which is bounded too: a clean-up that cannot finish never hides the failure. It
+    // holds the install queue for FAILED_CLEANUP_WAIT_MS at most; a removal still running then goes on, and the next
+    // install of this recompilation waits for it (waitForRemoval above).
     deps.log.warn(`${entry.id}: install of ${release.tag_name} failed: ${message(err)}`)
     emit('failed', { message: message(err) })
+    const wait = Math.min(deps.cleanupTimeoutMs ?? CLEANUP_TIMEOUT_MS, FAILED_CLEANUP_WAIT_MS)
+    await Promise.all(
+      [staging, downloadDir].map((leftover) =>
+        removeTree(leftover, wait).catch((e) =>
+          deps.log.warn(`${leftover}: not removed after the failed install (${message(e)})`)
+        )
+      )
+    )
     throw err
   }
 }
@@ -952,7 +996,7 @@ export async function installRecomp(
  */
 export async function uninstallRecomp(
   installed: InstalledRecomp,
-  deps: Pick<InstallDeps, 'root' | 'cacheDir' | 'log' | 'now'>
+  deps: Pick<InstallDeps, 'root' | 'cacheDir' | 'log' | 'now' | 'cleanupTimeoutMs'>
 ): Promise<void> {
   const dir = resolve(installed.dir)
   if (!isInside(deps.root, dir) || normalizePath(dir) === normalizePath(resolve(deps.root)))
@@ -969,11 +1013,14 @@ export async function uninstallRecomp(
   } catch (err) {
     deps.log.warn(`${installed.id}: player files could not be backed up (${message(err)})`)
   }
-  await fs.rm(dir, RM_RETRY)
-  await fs.rm(`${dir}.staging`, RM_RETRY).catch(() => undefined)
-  await fs
-    .rm(join(deps.cacheDir, 'downloads', safeRecompId(installed.id)), RM_RETRY)
-    .catch(() => undefined)
+  await removeTree(dir, deps.cleanupTimeoutMs)
+  for (const leftover of [
+    `${dir}.staging`,
+    join(deps.cacheDir, 'downloads', safeRecompId(installed.id))
+  ])
+    await removeTree(leftover, deps.cleanupTimeoutMs).catch((err) =>
+      deps.log.warn(`${leftover}: not removed (${message(err)})`)
+    )
   deps.log.info(`${installed.id}: uninstalled from ${dir}`)
 }
 

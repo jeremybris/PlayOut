@@ -6,7 +6,9 @@ const shared = resolve('src/shared')
 
 export default defineConfig({
   main: {
-    resolve: { alias: { '@shared': shared } }
+    resolve: { alias: { '@shared': shared } },
+    // Electron's unpatched fs (src/main/util/real-fs.ts): an Electron built-in, which Node's module list leaves out.
+    build: { rolldownOptions: { external: ['original-fs', 'node:original-fs'] } }
   },
   preload: {
     resolve: { alias: { '@shared': shared } }

@@ -1,6 +1,6 @@
 import type { GpuInfo, OptiScalerState } from '@shared/upgrades'
 import { createHash } from 'crypto'
-import { constants as fsConstants, createReadStream, promises as fs } from 'fs'
+import { constants as fsConstants, createReadStream, promises as fs } from '../util/real-fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'path'
 import { tMain } from '../i18n'
 

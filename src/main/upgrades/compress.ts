@@ -1,4 +1,4 @@
-import { promises as fs, type Dirent } from 'fs'
+import { promises as fs, type Dirent } from '../util/real-fs'
 import { isAbsolute, join, parse as parsePath, relative, resolve } from 'path'
 import { psQuote } from '../system/powershell'
 import type { CompressAlgorithm, CompressState } from '../../shared/upgrades'

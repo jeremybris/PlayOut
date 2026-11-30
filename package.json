@@ -28,6 +28,7 @@
     "build:android": "npm run build:android:web && cd android && gradlew assembleRelease",
     "test": "vitest run && node --test \"scripts/*.test.mjs\"",
     "test:unit": "vitest run",
+    "test:electron": "node scripts/test-electron.mjs",
     "test:scripts": "node --test \"scripts/*.test.mjs\"",
     "i18n:check": "node scripts/i18n-check.mjs",
     "screenshot": "node scripts/screenshot.mjs",

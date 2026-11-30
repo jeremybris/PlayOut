@@ -16,7 +16,7 @@
 // Safety: files are only ever deleted inside a save root (and only files the save listing itself reports, never
 // through a link) or inside this recomp's copy folder; every deletion is checked with isInside.
 import { randomBytes } from 'crypto'
-import { promises as fs, type Dirent } from 'fs'
+import { promises as fs, type Dirent } from '../util/real-fs'
 import { homedir } from 'os'
 import { basename, dirname, isAbsolute, join, resolve } from 'path'
 import { deflateRawSync } from 'zlib'

@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'crypto'
-import { constants as fsConstants, promises as fs, type Dirent } from 'fs'
+import { constants as fsConstants, promises as fs, type Dirent } from '../util/real-fs'
 import { basename, join, relative } from 'path'
 import type { ResolvedDownload } from '../emulator-setup/types'
 import type { FoundUpscalerDll, UpscalerDllKind } from '../../shared/upgrades'

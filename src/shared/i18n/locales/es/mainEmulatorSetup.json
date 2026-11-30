@@ -56,7 +56,8 @@
     "notArchive": "{file} no es un archivo zip, 7z ni autoextraíble",
     "tarFailed": "no se pudo descomprimir {file} (tar salió con {code}: {output})",
     "unpackFailed": "no se pudo descomprimir {file} ({error})",
-    "sfxFailed": "no se pudo descomprimir {file} (el autoextraíble salió con {code}: {output})"
+    "sfxFailed": "no se pudo descomprimir {file} (el autoextraíble salió con {code}: {output})",
+    "removeStuck": "PlayOut no pudo eliminar {folder}: un archivo de la carpeta está en uso. Cierra los programas que lo usan (o reinicia PlayOut o el PC) y vuelve a intentarlo"
   },
   "junction": {
     "inTheWay": "No se puede enlazar: {path} está en el camino (quítalo e inténtalo de nuevo)",

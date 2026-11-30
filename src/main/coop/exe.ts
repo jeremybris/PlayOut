@@ -1,5 +1,5 @@
 import type { CoopHandlerEntry, Game } from '@shared/types'
-import { promises as fs } from 'fs'
+import { promises as fs } from '../util/real-fs'
 import { basename, dirname, join, sep } from 'path'
 
 /**

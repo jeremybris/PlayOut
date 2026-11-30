@@ -1,4 +1,4 @@
-import { promises as fs } from 'fs'
+import { promises as fs } from '../util/real-fs'
 import { dirname, join, resolve, sep } from 'path'
 import { renameRetry, RM_RETRY } from '../util/fs'
 import { tMain } from '../i18n'

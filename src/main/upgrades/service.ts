@@ -20,7 +20,7 @@
 // minutes per game; a walk that takes longer shows the last result (anti-cheat "unknown" when there is none).
 import { spawn } from 'child_process'
 import { createHash } from 'crypto'
-import { createReadStream, promises as fs } from 'fs'
+import { createReadStream, promises as fs } from '../util/real-fs'
 import { basename, join, resolve } from 'path'
 import { pipeline } from 'stream/promises'
 import { StringDecoder } from 'string_decoder'

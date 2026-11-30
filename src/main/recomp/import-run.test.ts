@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { promises as fs } from 'fs'
+import { promises as fs } from '../util/real-fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import type { InstalledRecomp, RecompEntry, RecompImportProgress } from '../../shared/recomp'

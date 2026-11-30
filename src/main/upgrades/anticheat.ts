@@ -3,7 +3,7 @@
 // FileDetectionRuleSets (MIT; reimplemented, not copied) with a few precise additions: every path inside the folder,
 // lowercased with "/" separators and folders ending in "/", is tested against them. Anti-cheat built into the game's
 // program (VAC, Denuvo Anti-Cheat) or installed only system-wide (FACEIT) leaves nothing to find there.
-import { promises as fs } from 'fs'
+import { promises as fs } from '../util/real-fs'
 import { join } from 'path'
 import type { Game } from '../../shared/types'
 import { riskTagsOf } from '../../shared/upgrades'

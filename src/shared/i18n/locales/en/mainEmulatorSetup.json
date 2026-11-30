@@ -56,7 +56,8 @@
     "notArchive": "{file} is not a zip, 7z or self-extracting archive",
     "tarFailed": "could not unpack {file} (tar exit {code}: {output})",
     "unpackFailed": "could not unpack {file} ({error})",
-    "sfxFailed": "could not unpack {file} (self-extractor exit {code}: {output})"
+    "sfxFailed": "could not unpack {file} (self-extractor exit {code}: {output})",
+    "removeStuck": "PlayOut could not delete {folder}: a file in it is in use. Close the programs using it (or restart PlayOut or the PC), then try again"
   },
   "junction": {
     "inTheWay": "Cannot link: {path} is in the way (remove it and try again)",

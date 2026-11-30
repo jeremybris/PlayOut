@@ -185,6 +185,7 @@
     "checksumMismatch": "{file}: la descarga no coincide con la suma de verificación de GitHub",
     "savingSetup": "Guardando el programa de instalación",
     "empty": "{file} está vacío",
+    "removeStuck": "PlayOut no pudo eliminar {folder}: un archivo de la carpeta está en uso. Cierra los programas que lo usan (o reinicia PlayOut o el PC) y vuelve a intentarlo",
     "updatingTo": "Actualizando a {tag}",
     "installing": "Instalando",
     "backupFailed": "No se pudo respaldar tus archivos en la carpeta de {name} ({error}), así que no se cambió nada; inténtalo de nuevo",

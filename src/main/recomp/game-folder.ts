@@ -5,7 +5,7 @@
 // player's own image of the game there with its Xbox helper (`extract`: verified file by file, written under a
 // `.playout-partial` name and renamed last, so the setup never sees a half-unpacked folder).
 import { createHash } from 'crypto'
-import { createReadStream, promises as fs } from 'fs'
+import { createReadStream, promises as fs } from '../util/real-fs'
 import { dirname, join } from 'path'
 import type { Game } from '../../shared/types'
 import { helperPresent, parseHelperLine, spawnHelper, type HelperRun } from '../convert/xbox-helper'

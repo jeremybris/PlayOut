@@ -1,4 +1,4 @@
-import { promises as fs, type Dirent } from 'fs'
+import { promises as fs, type Dirent } from '../util/real-fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

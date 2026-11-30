@@ -1,5 +1,5 @@
 import { createHash } from 'crypto'
-import { createReadStream, createWriteStream, promises as fs, type Stats } from 'fs'
+import { createReadStream, createWriteStream, promises as fs, type Stats } from '../util/real-fs'
 import { Transform } from 'stream'
 import { pipeline } from 'stream/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'path'

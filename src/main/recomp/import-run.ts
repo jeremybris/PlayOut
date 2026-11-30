@@ -15,7 +15,7 @@
 // from (or while the running programs cannot be listed), or while the other launcher is open. The other launcher's
 // own records are not touched (it simply finds the folder gone). Saves in the folder move with it; saves elsewhere
 // stay where they are (the save search finds them).
-import { promises as fs } from 'fs'
+import { promises as fs } from '../util/real-fs'
 import { basename, join, parse, relative, resolve } from 'path'
 import type {
   InstalledRecomp,

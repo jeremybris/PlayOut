@@ -1,4 +1,4 @@
-import { promises as fs } from 'fs'
+import { promises as fs } from '../util/real-fs'
 import { join } from 'path'
 import { normalizeGameId, type GameIdKind } from '../emulation/disc-id'
 import { safeEntryPath } from '../util/zip'

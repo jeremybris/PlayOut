@@ -2,7 +2,7 @@
 // "Recompilations Saves") and the PC games' (src/main/pc-saves/service.ts, copies in "PC Saves"). The copying itself
 // (three-way hashes, backups, all-or-nothing restores) is src/main/recomp/cloud.ts, shared by both.
 import { randomUUID } from 'crypto'
-import { promises as fs, mkdirSync, readFileSync, writeFileSync } from 'fs'
+import { promises as fs, mkdirSync, readFileSync, writeFileSync } from '../util/real-fs'
 import { join } from 'path'
 
 /** The file in PlayOut's data folder holding this install's own id (machineIdOf). */

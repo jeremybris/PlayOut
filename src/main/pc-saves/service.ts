@@ -10,7 +10,7 @@
 // key) is used only after the user said yes ("Use the copy from <PC>?"). Saves are never deleted outside what a restore
 // replaces (and that is backed up first); Clear forgets the folder and leaves both sides as they are.
 import { createHash } from 'crypto'
-import { promises as fs } from 'fs'
+import { promises as fs } from '../util/real-fs'
 import { hostname } from 'os'
 import { dirname, join, resolve } from 'path'
 import {

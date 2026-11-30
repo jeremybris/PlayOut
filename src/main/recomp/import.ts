@@ -11,7 +11,7 @@
 //    nothing into the folder; the project's own recomplauncher.json (when it ships one) names the repository, and a
 //    VERSION / BUILDINFO.json / RELEASE.json file sometimes the version.
 //  - Decomp Buddy: <install folder>\<game> with decomp-buddy.json (repo, repoUrl, release.tag, release.files, plan).
-import { promises as fs } from 'fs'
+import { promises as fs } from '../util/real-fs'
 import { basename, dirname, isAbsolute, join, resolve } from 'path'
 import type { RecompEntry, RecompImportItem, RecompImportLauncher } from '../../shared/recomp'
 import { isInside, normalizePath } from '../util/paths'

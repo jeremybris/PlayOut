@@ -3,7 +3,7 @@
 // table in the game's executable: an entry replaces the one with the same id, or is added (mergeAchievements). Where it
 // is looked for follows the runtime's own lookup beside the game's data folder (ReXGlue, BSD-3-Clause:
 // title_state.cpp FindMetadataPath): <root>\metadata, <root's parent>\metadata, then <root> itself.
-import { promises as fs } from 'node:fs'
+import { promises as fs } from '../../util/real-fs'
 import { dirname, join } from 'node:path'
 import type { XdbfAchievement } from './xdbf'
 

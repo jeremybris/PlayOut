@@ -4,7 +4,7 @@
 // environment variable, or a copy into a folder of the install). Behaviour follows RecompLauncher's "game" / named
 // inputs format (docs/DEVELOPERS.md, docs/SETUP-INPUTS.md), reimplemented here; nothing of the recomp is run.
 import { createHash } from 'crypto'
-import { createReadStream, promises as fs } from 'fs'
+import { createReadStream, promises as fs } from '../util/real-fs'
 import { homedir } from 'os'
 import { basename, dirname, extname, isAbsolute, join, parse as parsePath, resolve } from 'path'
 import { z } from 'zod'

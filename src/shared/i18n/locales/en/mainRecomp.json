@@ -185,6 +185,7 @@
     "checksumMismatch": "{file}: the download does not match GitHub's checksum",
     "savingSetup": "Saving the setup program",
     "empty": "{file} is empty",
+    "removeStuck": "PlayOut could not delete {folder}: a file in it is in use. Close the programs using it (or restart PlayOut or the PC), then try again",
     "updatingTo": "Updating to {tag}",
     "installing": "Installing",
     "backupFailed": "Your files in {name}'s folder could not be backed up ({error}), so nothing was changed; try again",

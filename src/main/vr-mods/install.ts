@@ -5,7 +5,7 @@
 // self-extractor handling, no setup program, no launch. An update lays the new release over the old one (the
 // release's files replaced, files the player changed kept, files the old release shipped but the new one does not
 // removed); the player's own files are zipped into <VR Mods>/.playout/backups/<id>/ before an update or a removal.
-import { promises as fs } from 'fs'
+import { promises as fs } from '../util/real-fs'
 import { dirname, join, resolve } from 'path'
 import type { InstalledVrMod, VrModEntry, VrModProgress } from '../../shared/vr-mods'
 import { vrModRepo } from '../../shared/vr-mods'

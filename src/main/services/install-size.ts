@@ -2,7 +2,7 @@
 // one (Steam's SizeOnDisk, Epic's InstallSize), from the file for a ROM (with the discs a playlist or cue sheet names),
 // or from adding up its install folder; a game that is not installed shows the store's disk space requirement
 // (Steam's "Storage: 8 GB") as an estimate.
-import { lstat, readdir, readFile, stat } from 'node:fs/promises'
+import { promises } from '../util/real-fs'
 import { homedir } from 'node:os'
 import { dirname, extname, join, parse, resolve } from 'node:path'
 import { recompInPlaceOf } from '../../shared/recomp-play'
@@ -29,6 +29,9 @@ import { HttpError, RateLimiter } from '../scrapers/http'
 import { NO_DIAG, type DiagLog } from '../diag-log'
 import type { LibraryService } from './library-service'
 import { createSizeCache, type SizeCache } from './size-cache'
+
+// Game folders, through the unpatched fs: a game's app.asar would be sized 0 and held open (util/real-fs.ts).
+const { lstat, readdir, readFile, stat } = promises
 
 /** A folder measurement is redone after this long (a patch, a mod, a DLC); so is a failed one. */
 const FOLDER_TTL_MS = 7 * 24 * 60 * 60 * 1000

@@ -1,6 +1,6 @@
-import { promises as fs } from 'fs'
+import { promises as fs, removeTree } from '../util/real-fs'
 import { join } from 'path'
-import { RM_RETRY, renameRetry } from '../util/fs'
+import { renameRetry } from '../util/fs'
 import { extractZip } from '../util/zip'
 import type { Logger, Runner } from './types'
 import { tMain } from '../i18n'
@@ -14,6 +14,17 @@ export type ArchiveKind = 'zip' | '7z' | 'sfx' | 'unknown'
 
 /** 7-Zip and the SFX may take a while on a 500 MB archive behind an antivirus scan. */
 const EXTRACT_TIMEOUT_MS = 30 * 60_000
+
+/** How long clearing a folder may take: a file in it held open makes Node's rm retry for as long as it stays open. */
+const REMOVE_TIMEOUT_MS = 2 * 60_000
+
+/** Removes `path`, failing (the folder named) rather than hanging when a file in it is held open. */
+const removeBounded = (path: string, timeoutMs = REMOVE_TIMEOUT_MS): Promise<void> =>
+  removeTree(
+    path,
+    timeoutMs,
+    () => new Error(tMain('mainEmulatorSetup.archive.removeStuck', { folder: path }))
+  )
 
 /** The archive's kind, from its first bytes (the file name's extension is not trusted). */
 export async function detectArchive(file: string): Promise<ArchiveKind> {
@@ -52,13 +63,13 @@ export async function flattenSingleRoot(dir: string, levels = 2): Promise<void> 
     await renameRetry(join(dir, name), aside)
     for (const child of await fs.readdir(aside))
       await renameRetry(join(aside, child), join(dir, child))
-    await fs.rm(aside, RM_RETRY)
+    await removeBounded(aside)
   }
 }
 
 /** Empties `dir` (a failed attempt's partial output) and recreates it. */
-async function resetDir(dir: string): Promise<void> {
-  await fs.rm(dir, RM_RETRY)
+async function resetDir(dir: string, timeoutMs?: number): Promise<void> {
+  await removeBounded(dir, timeoutMs)
   await fs.mkdir(dir, { recursive: true })
 }
 
@@ -72,7 +83,7 @@ function windowsTar(): string {
 async function extractZipFile(
   file: string,
   destDir: string,
-  deps: { run: Runner; log: Logger }
+  deps: { run: Runner; log: Logger; removeTimeoutMs?: number }
 ): Promise<void> {
   try {
     // listZip already turns backslash names (Azahar's msys2 zip) into '/', so "x\" folder entries are skipped as
@@ -84,7 +95,7 @@ async function extractZipFile(
       `${file}: built-in unzip failed (${err instanceof Error ? err.message : String(err)}); using tar.exe`
     )
   }
-  await resetDir(destDir)
+  await resetDir(destDir, deps.removeTimeoutMs)
   const result = await deps.run(windowsTar(), ['-xf', file, '-C', destDir], {
     timeoutMs: EXTRACT_TIMEOUT_MS
   })
@@ -125,12 +136,13 @@ async function sevenZipExtract(
 /**
  * Unpack `file` (zip, 7z or 7-Zip SFX, recognised by content) into `destDir`, then remove a single top-level folder.
  * `destDir` should be a fresh staging folder: a failed attempt's output is cleared before a fallback runs.
- * `options.flattenLevels` caps how many single top-level folders are removed (default 2, see flattenSingleRoot).
+ * `deps.removeTimeoutMs` bounds clearing that output (default 2 min: a file held open in it fails the unpack, naming the
+ * folder, instead of holding it up). `options.flattenLevels` caps how many single top-level folders are removed (default 2, see flattenSingleRoot).
  */
 export async function extractArchive(
   file: string,
   destDir: string,
-  deps: { sevenZip: () => Promise<string>; run: Runner; log: Logger },
+  deps: { sevenZip: () => Promise<string>; run: Runner; log: Logger; removeTimeoutMs?: number },
   options: { flattenLevels?: number } = {}
 ): Promise<void> {
   await fs.mkdir(destDir, { recursive: true })
@@ -150,7 +162,7 @@ export async function extractArchive(
       const failure = await sevenZipExtract(file, destDir, deps)
       if (failure) {
         deps.log.warn(`${file}: 7-Zip could not read the self-extractor (${failure}); running it`)
-        await resetDir(destDir)
+        await resetDir(destDir, deps.removeTimeoutMs)
         const result = await deps.run(file, [`-o${destDir}`, '-y'], {
           timeoutMs: EXTRACT_TIMEOUT_MS
         })

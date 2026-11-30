@@ -7,7 +7,7 @@
 //
 // Every scan and walker skips the holding folder (isHeldDirName): the ROM scanner, ROM transfers, Trim Games, the
 // Emulation folder sync, Delete from this PC's folder checks.
-import { promises as fs } from 'fs'
+import { promises as fs } from '../util/real-fs'
 import { basename, dirname, isAbsolute, join, resolve } from 'path'
 import { renameRetry } from '../util/fs'
 import { normalizePath } from '../util/paths'

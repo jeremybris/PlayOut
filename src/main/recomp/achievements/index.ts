@@ -8,7 +8,7 @@
 // recompilation's achievements.toml are read fresh each time. The executable is decrypted and unpacked in steps that
 // give the event loop a turn, so the main process never stalls on it.
 import { createHash } from 'node:crypto'
-import { promises as fs, type Dirent } from 'node:fs'
+import { promises as fs, type Dirent } from '../../util/real-fs'
 import { dirname, extname, isAbsolute, join, resolve } from 'node:path'
 import type { AchievementsInfo, Game } from '../../../shared/types'
 import { mainLanguage } from '../../i18n'

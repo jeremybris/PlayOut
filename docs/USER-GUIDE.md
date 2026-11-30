@@ -1402,6 +1402,11 @@ once a day). Started offline, it uses the copy from last time and checks as soon
 - **Where they go:** `<PlayOut folder>\Recompilations\<name>\` (next to PlayOut.exe), or
   `%APPDATA%\PlayOut\Recompilations\` when PlayOut is in Program Files or its folder cannot be written. Settings →
   Recompilations shows the folder.
+- **When an install fails** (a broken download, no space, a file in use), the page says why and you can install the
+  recompilation again right away. PlayOut removes whatever the failed attempt unpacked. If PlayOut cannot delete a
+  folder because a file in it is in use, the message names the folder: close the programs using it (or restart
+  PlayOut or the PC) and install again. Recompilations that ship their own launcher app (an Electron `app.asar`, as King Kong
+  Recompiled does) install like any other.
 
 ### 4.6 VR mods: play flat PC games in VR
 

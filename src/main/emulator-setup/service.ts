@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from 'fs'
-import { promises as fs } from 'fs'
+import { promises as fs } from '../util/real-fs'
 import { basename, dirname, join, resolve, sep } from 'path'
 import { z } from 'zod'
 import type {
