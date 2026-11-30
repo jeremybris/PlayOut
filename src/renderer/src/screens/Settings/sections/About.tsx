@@ -1,4 +1,5 @@
 import { PEERPARTY_REPO_URL } from '@shared/peerparty'
+import { isAndroid } from '../../../lib/platform'
 import type { AppInfo, UpdateStatus } from '@shared/types'
 import { siDiscord, siKofi } from 'simple-icons'
 import { Bug, Download, ExternalLink, FolderOpen, Info, RefreshCw, RotateCw } from 'lucide-react'
@@ -346,7 +347,29 @@ export function AboutSection(): ReactElement {
 
       <div className="section">
         <div className="section__title">{t('settingsAbout.install.title')}</div>
-        <UpdateRow openExternal={openExternal} />
+        {isAndroid ? (
+          <div className="settings-row">
+            <span className="control__icon">
+              <Info />
+            </span>
+            <div className="settings-row__text">
+              <span className="settings-row__label">PlayOut for Android {info?.version ?? ''}</span>
+              <span className="settings-row__desc">
+                {t('android.about.lead')} {t('android.about.updates')}
+              </span>
+            </div>
+            <div className="settings-row__actions">
+              <Button
+                focusKey={fk(SECTION, 'releases')}
+                onPress={() => openExternal('https://github.com/jeremybris/PlayOut/releases')}
+              >
+                {t('android.about.releases')}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <UpdateRow openExternal={openExternal} />
+        )}
         <div className="settings-row">
           <span className="control__icon">
             <Info />

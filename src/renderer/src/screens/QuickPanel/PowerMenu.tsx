@@ -1,4 +1,5 @@
 import type { PowerAction } from '@shared/types'
+import { isAndroid } from '../../lib/platform'
 import { LogOut, Minimize2, Moon, Power, RotateCcw } from 'lucide-react'
 import { useCallback, useMemo, type ReactElement } from 'react'
 import { api } from '../../api/client'
@@ -25,7 +26,7 @@ interface PowerEntry {
 
 /** The menu's entries in the language shown (built per language, never kept in a module constant). */
 function powerEntries(t: Translate): PowerEntry[] {
-  return [
+  const entries: PowerEntry[] = [
     {
       action: 'exit',
       label: t('quickPanel.powerMenu.exit.label'),
@@ -67,6 +68,8 @@ function powerEntries(t: Translate): PowerEntry[] {
       danger: true
     }
   ]
+  // Android: sleep, restart and shut down belong to the device's own power button and menu.
+  return isAndroid ? entries.filter((e) => e.action === 'exit' || e.action === 'minimize') : entries
 }
 
 export interface PowerMenuProps {

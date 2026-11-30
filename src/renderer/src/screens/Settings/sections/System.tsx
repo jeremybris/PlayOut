@@ -1,4 +1,5 @@
 import type { ControllerWakeStatus } from '@shared/controller-wake'
+import { isAndroid } from '../../../lib/platform'
 import type { MemoryStatus } from '@shared/memory'
 import type { PerformanceStatus } from '@shared/overlay'
 import type { WindowsSettingsPage } from '@shared/types'
@@ -479,42 +480,51 @@ export function SystemSection({ settings, patch }: SectionProps): ReactElement {
 
       <LanguageGroup settings={settings} patch={patch} />
 
-      <div className="section">
-        <div className="section__title">{t('settingsSystem.startup.title')}</div>
-        <Toggle
-          focusKey={fk(SECTION, 'login')}
-          icon={<Power />}
-          label={t('settingsSystem.startup.launchAtLogin.label')}
-          description={t('settingsSystem.startup.launchAtLogin.description')}
-          checked={system.launchAtLogin}
-          onChange={(v) => patch({ system: { launchAtLogin: v } })}
-        />
-        <Toggle
-          focusKey={fk(SECTION, 'tray')}
-          icon={<Minimize2 />}
-          label={t('settingsSystem.startup.minimizeToTray.label')}
-          description={t('settingsSystem.startup.minimizeToTray.description')}
-          checked={system.minimizeToTray}
-          onChange={(v) => patch({ system: { minimizeToTray: v } })}
-        />
-        <Toggle
-          focusKey={fk(SECTION, 'sleepWake')}
-          icon={<Moon />}
-          label={t('settingsSystem.startup.enhancedSleepWake.label')}
-          description={t('settingsSystem.startup.enhancedSleepWake.description')}
-          checked={system.enhancedSleepWake}
-          onChange={(v) => patch({ system: { enhancedSleepWake: v } })}
-        />
-        <ControllerWakeToggle settings={settings} patch={patch} />
-      </div>
+      {/* Windows only: start with Windows, the tray, sleep and wake, power profiles, memory, the overlay's music. */}
+      {isAndroid ? null : (
+        <>
+          <div className="section">
+            <div className="section__title">{t('settingsSystem.startup.title')}</div>
+            <Toggle
+              focusKey={fk(SECTION, 'login')}
+              icon={<Power />}
+              label={t('settingsSystem.startup.launchAtLogin.label')}
+              description={t('settingsSystem.startup.launchAtLogin.description')}
+              checked={system.launchAtLogin}
+              onChange={(v) => patch({ system: { launchAtLogin: v } })}
+            />
+            <Toggle
+              focusKey={fk(SECTION, 'tray')}
+              icon={<Minimize2 />}
+              label={t('settingsSystem.startup.minimizeToTray.label')}
+              description={t('settingsSystem.startup.minimizeToTray.description')}
+              checked={system.minimizeToTray}
+              onChange={(v) => patch({ system: { minimizeToTray: v } })}
+            />
+            <Toggle
+              focusKey={fk(SECTION, 'sleepWake')}
+              icon={<Moon />}
+              label={t('settingsSystem.startup.enhancedSleepWake.label')}
+              description={t('settingsSystem.startup.enhancedSleepWake.description')}
+              checked={system.enhancedSleepWake}
+              onChange={(v) => patch({ system: { enhancedSleepWake: v } })}
+            />
+            <ControllerWakeToggle settings={settings} patch={patch} />
+          </div>
 
-      <PowerProfilesGroup settings={settings} patch={patch} />
-      <MemoryGroup settings={settings} patch={patch} />
-      <MusicGroup settings={settings} patch={patch} />
+          <PowerProfilesGroup settings={settings} patch={patch} />
+          <MemoryGroup settings={settings} patch={patch} />
+          <MusicGroup settings={settings} patch={patch} />
+        </>
+      )}
 
       <div className="section">
-        <div className="section__title">{t('settingsSystem.windows.title')}</div>
-        <p className="settings-note">{t('settingsSystem.windows.note')}</p>
+        <div className="section__title">
+          {isAndroid ? t('android.system.title') : t('settingsSystem.windows.title')}
+        </div>
+        <p className="settings-note">
+          {isAndroid ? t('android.system.note') : t('settingsSystem.windows.note')}
+        </p>
         <div className="shortcuts">
           {windowsPages(t).map((entry) => (
             <Button

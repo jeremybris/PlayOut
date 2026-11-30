@@ -1,3 +1,4 @@
+import { isAndroid } from '../../lib/platform'
 import type { ImportResult, ScanProgress, ScanResult, SourceStatus } from '@shared/types'
 import { Download, FolderOpen, FolderPlus, RefreshCw } from 'lucide-react'
 import { useCallback, useState, type ReactElement } from 'react'
@@ -85,6 +86,14 @@ export function RomFolderStep({
     try {
       const folder = await api.chooseFolder(t('addGames.rom.chooseEmulation'))
       if (!folder) return
+      // Android: the picked folder is the ROM folder itself (there is no Emulation folder to move).
+      if (isAndroid) {
+        await api.updateSettings({ library: { romsRoot: folder } })
+        toast(t('addGames.rom.folderSet', { folder }))
+        setImported(null)
+        window.setTimeout(() => void rescan(), 300)
+        return
+      }
       openModal({
         type: 'emulation-move',
         request: { kind: 'choose', picked: folder },
@@ -158,7 +167,7 @@ export function RomFolderStep({
         ) : null}
       </header>
       <div className="srccard__info">
-        <span>{t('addGames.rom.info')}</span>
+        <span>{isAndroid ? t('android.addGames.rom.info') : t('addGames.rom.info')}</span>
         {summary ? (
           <div className="romstep__summary">
             {summary.systems.length > 0 ? (
@@ -198,7 +207,7 @@ export function RomFolderStep({
           icon={working === 'choose' ? <Spinner size="sm" /> : <FolderPlus />}
           onPress={() => void chooseFolder()}
         >
-          {t('addGames.rom.change')}
+          {isAndroid ? t('android.addGames.rom.change') : t('addGames.rom.change')}
         </Button>
         {romsRoot ? (
           <Button

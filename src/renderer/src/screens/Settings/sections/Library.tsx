@@ -10,6 +10,7 @@ import { Spinner } from '../../../components/Spinner'
 import { Toggle } from '../../../components/Toggle'
 import { useT, type Translate } from '../../../i18n'
 import { formatRelativeDay } from '../../../lib/format'
+import { isAndroid } from '../../../lib/platform'
 import { useLibraryStore } from '../../../state/library'
 import { useUiStore } from '../../../state/ui'
 import { fk, log, type SectionProps } from '../common'
@@ -227,6 +228,44 @@ export function LibrarySection({ settings, patch }: SectionProps): ReactElement 
       .finally(() => setImporting(false))
   }, [t, toast])
 
+  // PlayOut for Android: the ROM folder is chosen directly (there is no Emulation folder to keep it in).
+  const setRomsRoot = useCallback(
+    (folder: string | null, message: string) => {
+      patch({ library: { romsRoot: folder } })
+      if (!folder) return
+      toast(message, 'success')
+      // After the setting is saved: the scan reads it.
+      window.setTimeout(() => scan(['rom']), 300)
+    },
+    [patch, scan, toast]
+  )
+  const chooseRoms = useCallback(() => {
+    api
+      .chooseFolder(t('android.library.roms.picker'))
+      .then((folder) => {
+        if (folder) setRomsRoot(folder, t('android.library.roms.set'))
+      })
+      .catch((err) => {
+        log.error('chooseFolder failed', err)
+        toast(t('settingsLibrary.toasts.folderPickerFailed'), 'error')
+      })
+  }, [setRomsRoot, t, toast])
+  const generateRoms = useCallback(() => {
+    api
+      .generateFolders('roms')
+      .then((made) => {
+        if (made)
+          setRomsRoot(
+            made.path,
+            t('android.library.roms.generated', { created: made.created, path: made.path })
+          )
+      })
+      .catch((err) => {
+        log.error('generateFolders failed', err)
+        toast(err instanceof Error ? err.message : String(err), 'error')
+      })
+  }, [setRomsRoot, t, toast])
+
   const scanningAll = scanning.has('all')
 
   return (
@@ -314,39 +353,59 @@ export function LibrarySection({ settings, patch }: SectionProps): ReactElement 
             </Button>
           }
         />
-        <PathRow
-          focusKey={fk(SECTION, 'emulation')}
-          icon={<FolderTree />}
-          label={t('settingsLibrary.folders.emulation.label')}
-          description={t('settingsLibrary.folders.emulation.description')}
-          value={settings.library.emulationDir}
-          placeholder={
-            defaultEmulationDir
-              ? t('settingsLibrary.folders.emulation.placeholderPath', {
-                  path: defaultEmulationDir
-                })
-              : t('settingsLibrary.folders.emulation.placeholder')
-          }
-          clearLabel={t('settingsLibrary.folders.emulation.clear')}
-          onGenerate={generate}
-          onChoose={chooseEmulation}
-          onClear={() => moveEmulation({ kind: 'default' })}
-          // Default moves the folder in use (the setting's, else the older default) to Documents\Emulation: offered
-          // whenever that is not the folder in use already.
-          clearEnabled={
-            !!documentsEmulationDir &&
-            !samePath(settings.library.emulationDir || defaultEmulationDir, documentsEmulationDir)
-          }
-        />
-        {/* PC Saves (main/pc-saves): each added game's save folder is chosen in its Edit sheet. */}
-        <Toggle
-          focusKey={fk(SECTION, 'copyPcSaves')}
-          icon={<Save />}
-          label={t('settingsLibrary.folders.copyPcSaves.label')}
-          description={t('settingsLibrary.folders.copyPcSaves.description')}
-          checked={settings.library.copyPcSaves}
-          onChange={(v) => patch({ library: { copyPcSaves: v } })}
-        />
+        {isAndroid ? (
+          <PathRow
+            focusKey={fk(SECTION, 'roms')}
+            icon={<FolderTree />}
+            label={t('android.library.roms.label')}
+            description={t('android.library.roms.description')}
+            value={settings.library.romsRoot}
+            placeholder={t('android.library.roms.placeholder')}
+            clearLabel={t('android.library.roms.clear')}
+            onGenerate={generateRoms}
+            onChoose={chooseRoms}
+            onClear={() => patch({ library: { romsRoot: null } })}
+          />
+        ) : (
+          <>
+            <PathRow
+              focusKey={fk(SECTION, 'emulation')}
+              icon={<FolderTree />}
+              label={t('settingsLibrary.folders.emulation.label')}
+              description={t('settingsLibrary.folders.emulation.description')}
+              value={settings.library.emulationDir}
+              placeholder={
+                defaultEmulationDir
+                  ? t('settingsLibrary.folders.emulation.placeholderPath', {
+                      path: defaultEmulationDir
+                    })
+                  : t('settingsLibrary.folders.emulation.placeholder')
+              }
+              clearLabel={t('settingsLibrary.folders.emulation.clear')}
+              onGenerate={generate}
+              onChoose={chooseEmulation}
+              onClear={() => moveEmulation({ kind: 'default' })}
+              // Default moves the folder in use (the setting's, else the older default) to Documents\Emulation: offered
+              // whenever that is not the folder in use already.
+              clearEnabled={
+                !!documentsEmulationDir &&
+                !samePath(
+                  settings.library.emulationDir || defaultEmulationDir,
+                  documentsEmulationDir
+                )
+              }
+            />
+            {/* PC Saves (main/pc-saves): each added game's save folder is chosen in its Edit sheet. */}
+            <Toggle
+              focusKey={fk(SECTION, 'copyPcSaves')}
+              icon={<Save />}
+              label={t('settingsLibrary.folders.copyPcSaves.label')}
+              description={t('settingsLibrary.folders.copyPcSaves.description')}
+              checked={settings.library.copyPcSaves}
+              onChange={(v) => patch({ library: { copyPcSaves: v } })}
+            />
+          </>
+        )}
       </div>
 
       <div className="section">
@@ -401,7 +460,7 @@ export function LibrarySection({ settings, patch }: SectionProps): ReactElement 
         />
       </div>
 
-      <CoopSection settings={settings} patch={patch} />
+      {isAndroid ? null : <CoopSection settings={settings} patch={patch} />}
 
       <LibraryTabsSettings settings={settings} />
     </>

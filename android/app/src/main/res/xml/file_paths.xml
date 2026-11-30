@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Every readable file: ROMs can be on internal storage or on an SD card. -->
+    <root-path name="root" path="." />
+</paths>

@@ -1,3 +1,4 @@
+import { isAndroid } from '../../lib/platform'
 import {
   STORE_SOURCES,
   type AccountStatus,
@@ -244,7 +245,12 @@ export function AddGamesModal({ onClose }: AddGamesModalProps): ReactElement {
         </>
       }
     >
-      <section className="addgames__section" aria-label={t('addGames.stores')}>
+      {/* Android has no store clients: installed Android games are a source of their own (the card below). */}
+      <section
+        className="addgames__section"
+        aria-label={t('addGames.stores')}
+        style={isAndroid ? { display: 'none' } : undefined}
+      >
         <h2 className="addgames__heading">{t('addGames.stores')}</h2>
         {sources === null ? (
           sourcesError ? (
@@ -280,7 +286,9 @@ export function AddGamesModal({ onClose }: AddGamesModalProps): ReactElement {
         )}
       </section>
       <section className="addgames__section" aria-label={t('addGames.romsAndPc')}>
-        <h2 className="addgames__heading">{t('addGames.romsAndPc')}</h2>
+        <h2 className="addgames__heading">
+          {isAndroid ? t('android.addGames.heading') : t('addGames.romsAndPc')}
+        </h2>
         <div className="addgames__grid addgames__grid--wide">
           <RomFolderStep
             romsRoot={romsRoot}
@@ -381,15 +389,19 @@ function PcGamesCard({
           <Monitor />
         </span>
         <div className="srccard__titles">
-          <span className="srccard__name">{t('addGames.pc.label')}</span>
-          <span className="srccard__status">{t('addGames.pc.status')}</span>
+          <span className="srccard__name">
+            {isAndroid ? t('android.addGames.app.label') : t('addGames.pc.label')}
+          </span>
+          <span className="srccard__status">
+            {isAndroid ? t('android.addGames.app.status') : t('addGames.pc.status')}
+          </span>
         </div>
         {manualGameCount > 0 ? (
           <Chip accent>{t('addGames.games', { count: manualGameCount })}</Chip>
         ) : null}
       </header>
       <div className="srccard__info">
-        <span>{t('addGames.pc.info')}</span>
+        <span>{isAndroid ? t('android.addGames.app.info') : t('addGames.pc.info')}</span>
         {result ? (
           <span>
             {result.titles.length > 0
@@ -406,15 +418,17 @@ function PcGamesCard({
           icon={working === 'exe' ? <Spinner size="sm" /> : <FilePlus />}
           onPress={() => void addExe()}
         >
-          {t('addGames.pc.addExe')}
+          {isAndroid ? t('android.addGames.app.add') : t('addGames.pc.addExe')}
         </Button>
-        <Button
-          focusKey="addgames:pc:folder"
-          icon={working === 'folder' ? <Spinner size="sm" /> : <FolderSearch />}
-          onPress={() => void scanFolder()}
-        >
-          {t('addGames.pc.scanFolder')}
-        </Button>
+        {isAndroid ? null : (
+          <Button
+            focusKey="addgames:pc:folder"
+            icon={working === 'folder' ? <Spinner size="sm" /> : <FolderSearch />}
+            onPress={() => void scanFolder()}
+          >
+            {t('addGames.pc.scanFolder')}
+          </Button>
+        )}
       </footer>
       {error ? <p className="srccard__error">{error}</p> : null}
     </article>

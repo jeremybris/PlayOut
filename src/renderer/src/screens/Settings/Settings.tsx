@@ -23,6 +23,7 @@ import { useT, type Translate } from '../../i18n'
 import { FocusContext, setFocus, useFocusable } from '../../input/focus'
 import { useSettingsStore } from '../../state/settings'
 import { SETTINGS_SECTIONS, useUiStore, type SettingsSection } from '../../state/ui'
+import { isAndroid } from '../../lib/platform'
 import { isSection, navFocusKey, useSettingsPatch, type SectionProps } from './common'
 import { AboutSection } from './sections/About'
 import { AppearanceSection } from './sections/Appearance'
@@ -100,7 +101,16 @@ const SECTION_META: Record<SettingsSection, Omit<SectionMeta, 'id'>> = {
 }
 
 /** The sections in the menu's order, which is SETTINGS_SECTIONS' order: the one list of section ids. */
-const SECTIONS: SectionMeta[] = SETTINGS_SECTIONS.map((id) => ({ id, ...SECTION_META[id] }))
+/** Sections about features that exist only in PlayOut for Windows: left out of the Android menu (lib/platform.ts). */
+const WINDOWS_ONLY_SECTIONS: ReadonlySet<SettingsSection> = new Set([
+  'recompilations',
+  'vr',
+  'convert',
+  'streaming'
+])
+const SECTIONS: SectionMeta[] = SETTINGS_SECTIONS.filter(
+  (id) => !isAndroid || !WINDOWS_ONLY_SECTIONS.has(id)
+).map((id) => ({ id, ...SECTION_META[id] }))
 
 export interface SettingsModalProps {
   /** Section to open first (one of SETTINGS_SECTIONS: 'library', 'emulators', 'streaming', 'metadata', …). */

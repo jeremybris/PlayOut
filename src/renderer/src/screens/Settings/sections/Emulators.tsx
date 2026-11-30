@@ -1,4 +1,5 @@
 import { findEmulatorCommand } from '@shared/emulators'
+import { isAndroid } from '../../../lib/platform'
 import type { EmulatorSetupStatus, EmulatorStatus, SystemInfo } from '@shared/types'
 import { updateReportLines, updateSummary } from './emulatorUpdateText'
 import {
@@ -255,27 +256,35 @@ export function EmulatorsSection({ settings, patch }: SectionProps): ReactElemen
         <div>
           <h2 className="settings-section__title">{t('settingsEmulators.title')}</h2>
           <p className="settings-section__lead">
-            {emulators
-              ? t('settingsEmulators.lead', { found, total: emulators.length })
-              : t('settingsEmulators.leadLoading')}
+            {isAndroid
+              ? `${t('android.emulators.lead')}${emulators ? ` ${t('android.emulators.found', { count: found, total: emulators.length })}` : ''}`
+              : emulators
+                ? t('settingsEmulators.lead', { found, total: emulators.length })
+                : t('settingsEmulators.leadLoading')}
           </p>
         </div>
       </div>
 
-      <RetroAchievementsAccount credentials={settings.scrapers.retroachievements} />
+      {/* Android: emulators are apps from a store; achievements and BIOS links are the emulator apps' own. */}
+      {isAndroid ? null : (
+        <>
+          <RetroAchievementsAccount credentials={settings.scrapers.retroachievements} />
 
-      <PlayOutEmulators
-        status={setup}
-        running={setupRunning || updatePending}
-        updating={
-          updatePending ||
-          (setupRunning && (progress.total > 0 ? progress : setup?.progress)?.stage === 'updates')
-        }
-        progressLabel={emulatorSetupBar(progress)?.label ?? null}
-        onSetup={() => startSetup()}
-        onUpdate={startUpdate}
-        onOpen={openFolder}
-      />
+          <PlayOutEmulators
+            status={setup}
+            running={setupRunning || updatePending}
+            updating={
+              updatePending ||
+              (setupRunning &&
+                (progress.total > 0 ? progress : setup?.progress)?.stage === 'updates')
+            }
+            progressLabel={emulatorSetupBar(progress)?.label ?? null}
+            onSetup={() => startSetup()}
+            onUpdate={startUpdate}
+            onOpen={openFolder}
+          />
+        </>
+      )}
 
       <div className="section">
         <div className="section__title">{t('settingsEmulators.detected.title')}</div>
@@ -413,39 +422,43 @@ export function EmulatorsSection({ settings, patch }: SectionProps): ReactElemen
         )}
       </div>
 
-      <div className="section">
-        <div className="section__title">RetroArch</div>
-        <PathRow
-          focusKey={fk(SECTION, 'cores')}
-          icon={<Layers />}
-          label={t('settingsEmulators.cores.label')}
-          description={
-            retroarch?.coresDir && !settings.emulators.coresDir
-              ? t('settingsEmulators.cores.detected', { path: shortPath(retroarch.coresDir) })
-              : t('settingsEmulators.cores.description')
-          }
-          value={settings.emulators.coresDir}
-          placeholder={
-            retroarch?.coresDir
-              ? t('settingsEmulators.cores.autoDetect')
-              : t('settingsEmulators.cores.notSet')
-          }
-          onChoose={chooseCoresDir}
-          onClear={() => patch({ emulators: { coresDir: null } })}
-        />
-      </div>
+      {isAndroid ? null : (
+        <>
+          <div className="section">
+            <div className="section__title">RetroArch</div>
+            <PathRow
+              focusKey={fk(SECTION, 'cores')}
+              icon={<Layers />}
+              label={t('settingsEmulators.cores.label')}
+              description={
+                retroarch?.coresDir && !settings.emulators.coresDir
+                  ? t('settingsEmulators.cores.detected', { path: shortPath(retroarch.coresDir) })
+                  : t('settingsEmulators.cores.description')
+              }
+              value={settings.emulators.coresDir}
+              placeholder={
+                retroarch?.coresDir
+                  ? t('settingsEmulators.cores.autoDetect')
+                  : t('settingsEmulators.cores.notSet')
+              }
+              onChoose={chooseCoresDir}
+              onClear={() => patch({ emulators: { coresDir: null } })}
+            />
+          </div>
 
-      <div className="section">
-        <div className="section__title">{t('settingsEmulators.ps3.title')}</div>
-        <Toggle
-          focusKey={fk(SECTION, 'ps3AutoUpdate')}
-          icon={<RefreshCw />}
-          label={t('settingsEmulators.ps3.label')}
-          description={t('settingsEmulators.ps3.description')}
-          checked={settings.emulators.ps3AutoUpdate}
-          onChange={(v) => patch({ emulators: { ps3AutoUpdate: v } })}
-        />
-      </div>
+          <div className="section">
+            <div className="section__title">{t('settingsEmulators.ps3.title')}</div>
+            <Toggle
+              focusKey={fk(SECTION, 'ps3AutoUpdate')}
+              icon={<RefreshCw />}
+              label={t('settingsEmulators.ps3.label')}
+              description={t('settingsEmulators.ps3.description')}
+              checked={settings.emulators.ps3AutoUpdate}
+              onChange={(v) => patch({ emulators: { ps3AutoUpdate: v } })}
+            />
+          </div>
+        </>
+      )}
 
       <div className="section">
         <div className="section__title">{t('settingsEmulators.preferred.title')}</div>

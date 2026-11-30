@@ -1,0 +1,70 @@
+import groovy.json.JsonSlurper
+
+plugins {
+    id "com.android.application"
+}
+
+// One version for both PlayOuts: package.json's.
+def pkg = new JsonSlurper().parse(new File(rootDir, "../package.json"))
+def parts = pkg.version.tokenize(".").collect { it.replaceAll(/\D.*/, "").toInteger() }
+
+// Release signing: android/keystore.properties (not in the repository) names the keystore. Without it the release
+// build is signed with the debug key, so `assembleRelease` always produces an installable APK.
+def keystoreFile = new File(rootDir, "keystore.properties")
+def keystore = new Properties()
+if (keystoreFile.exists()) keystoreFile.withInputStream { keystore.load(it) }
+
+android {
+    namespace "com.playout.app"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.playout.app"
+        minSdk 24
+        targetSdk 35
+        versionCode parts[0] * 1000000 + parts[1] * 10000 + parts[2]
+        versionName pkg.version
+    }
+
+    signingConfigs {
+        release {
+            if (keystoreFile.exists()) {
+                storeFile rootProject.file(keystore["storeFile"])
+                storePassword keystore["storePassword"]
+                keyAlias keystore["keyAlias"]
+                keyPassword keystore["keyPassword"]
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig keystoreFile.exists() ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // The bundle's images and scripts are already compressed or served as they are.
+    androidResources {
+        noCompress += ["png", "webp", "jpg", "woff2"]
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    implementation "androidx.core:core:1.13.1"
+    implementation "androidx.webkit:webkit:1.12.1"
+}

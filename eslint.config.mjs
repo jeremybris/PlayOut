@@ -14,7 +14,11 @@ export default defineConfig(
       'coop-helper/**',
       'ps5pkg-helper/**',
       '.claude/**',
-      'metadata-relay/.wrangler/**'
+      'metadata-relay/.wrangler/**',
+      // PlayOut for Android: Gradle's output and the web bundle built into the Android project.
+      'android/app/build/**',
+      'android/app/src/main/assets/**',
+      'android/.gradle/**'
     ]
   },
   tseslint.configs.recommended,
@@ -42,6 +46,11 @@ export default defineConfig(
     // Plain Node scripts: TypeScript-only rules cannot be satisfied there.
     files: ['scripts/**/*.mjs', 'metadata-repo/scripts/**/*.mjs'],
     rules: { '@typescript-eslint/explicit-function-return-type': 'off' }
+  },
+  {
+    // PlayOut for Android: stand-ins for Node and Electron modules, where a method that does nothing is the point.
+    files: ['android/web/shims/**/*.ts', 'android/web/backend/**/*.ts'],
+    rules: { '@typescript-eslint/no-empty-function': 'off' }
   },
   eslintConfigPrettier
 )

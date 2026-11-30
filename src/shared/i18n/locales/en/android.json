@@ -1,0 +1,49 @@
+{
+  "library": {
+    "roms": {
+      "label": "ROM folder",
+      "description": "PlayOut finds your ROMs here, one subfolder per system named like ES-DE (snes, psx, n64, …). Choose the folder you already use (ES-DE's ROMs folder works as it is), or Generate to make an empty one with every system's folder inside the folder you pick.",
+      "placeholder": "Not set",
+      "picker": "Choose your ROM folder",
+      "clear": "Clear",
+      "set": "ROM folder set. Scanning…",
+      "generated": "Made {created} folders in {path}."
+    },
+    "storage": {
+      "label": "Access to your files",
+      "description": "PlayOut needs Android's “All files access” to read your ROM folder and hand ROMs to emulators.",
+      "granted": "Allowed",
+      "grant": "Allow"
+    }
+  },
+  "emulators": {
+    "lead": "Emulators are Android apps: PlayOut finds the ones you have installed and starts your ROMs in them. Each system uses its first installed emulator unless you pick another.",
+    "installed": "Installed",
+    "notInstalled": "Not installed",
+    "get": "Get it",
+    "found": "{count} of {total} supported emulators are installed.",
+    "rescan": "Look again"
+  },
+  "about": {
+    "lead": "PlayOut for Android is the same PlayOut, with Android in place of Windows: your installed Android games and your ROMs, started in the emulator apps you have.",
+    "updates": "New versions are published on PlayOut's GitHub releases page.",
+    "releases": "Open releases"
+  },
+  "addGames": {
+    "heading": "ROMs and Android apps",
+    "app": {
+      "label": "Android games",
+      "status": "Installed on this device",
+      "info": "Games Android knows as games are found by a scan. Add any other installed app by hand: an emulator front end, a cloud gaming app, a game Android did not mark.",
+      "add": "Add an app"
+    },
+    "rom": {
+      "info": "One subfolder per system, named like ES-DE (snes, psx, n64, …). The emulator apps you have installed are found automatically.",
+      "change": "Choose ROM folder"
+    }
+  },
+  "system": {
+    "title": "Android settings",
+    "note": "Shortcuts to Android's own settings pages."
+  }
+}

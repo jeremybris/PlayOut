@@ -11,6 +11,12 @@ gamepad or touch.
 In one line: ES-DE's ROM-folder model + Playnite's installed-game detection, wrapped in a "Winhanced"
 dashboard. PlayOut never signs in to a store; version 1 works from local install data only.
 
+## PlayOut for Android
+
+PlayOut also runs on Android phones, tablets, handhelds and Android TV: the same interface and library, with your
+installed Android games and your ROMs started in Android emulator apps. It is built from this repository's own
+source; see [android/README.md](android/README.md) for what it does, what is Windows-only, and how to build it.
+
 ## Screenshots
 
 | Home                                      | Game detail                                       |

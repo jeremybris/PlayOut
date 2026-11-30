@@ -1,0 +1,18 @@
+/* PlayOut for Android: what differs from the Windows window. */
+
+html,
+body {
+  /* No rubber-band scrolling or pull-to-refresh of the whole page, no long-press text selection or callouts. */
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+input,
+textarea {
+  -webkit-user-select: text;
+  user-select: text;
+}

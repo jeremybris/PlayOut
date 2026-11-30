@@ -1,3 +1,4 @@
+import { isAndroid } from '../../../lib/platform'
 import {
   PAD_BUTTON_LABELS,
   type HomeButtonStatus,
@@ -643,9 +644,14 @@ export function InputSection({ settings, patch }: SectionProps): ReactElement {
         </div>
       </div>
 
-      <HomeButtonGroup settings={settings} patch={patch} />
-      <IngameOverlayGroup settings={settings} patch={patch} />
-      <KeyboardButtonGroup settings={settings} patch={patch} />
+      {/* The home button, the in-game overlay and its keyboard key are Windows features. */}
+      {isAndroid ? null : (
+        <>
+          <HomeButtonGroup settings={settings} patch={patch} />
+          <IngameOverlayGroup settings={settings} patch={patch} />
+          <KeyboardButtonGroup settings={settings} patch={patch} />
+        </>
+      )}
 
       <div className="section">
         <div className="section__title">{t('settingsInput.controller.title')}</div>
