@@ -1148,13 +1148,13 @@ once a day). Started offline, it uses the copy from last time and checks as soon
 - **Delete the original disc image?** Once a recompilation of a disc game (ISO, CHD, CSO, RVZ, a .cue with its tracks,
   …) is ready, PlayOut asks _<Recompilation> is ready. Delete the original <file> (<size>)? It goes to the Recycle Bin;
   the game stays in your library and starts the recompilation._ with **Delete** and **Keep it**:
-  - When: as soon as you pick the program that starts the game (under **Program**, in UP's _Which program starts …?_)
-    or confirm PlayOut's pick with **Automatic**. When PlayOut found the program on its own, it waits until that same
-    program has started the game twice (a start that fails does not count, and the count starts over if the program
-    changes).
+  - When: after the recompilation has started the game three times with the same program, whether you picked that
+    program (under **Program**, in UP's _Which program starts …?_, or **Automatic**) or PlayOut found it on its own. A
+    start that fails does not count, picking the program it was already using keeps the count, and the count starts
+    over if the program changes.
   - Never for a recompilation that still reads the disc image at every start (one PlayOut starts with the image, or a
     folder holding it, on the command line, in an environment variable, or copied into its folder), nor while a game
-    file it needs is not picked yet (it asks once the game is ready, at its next start), nor for cartridge ROMs. Each
+    file it needs is not picked yet (it asks at a later start once the game is ready), nor for cartridge ROMs. Each
     recompilation asks about an image once: **Keep it** is remembered. **B** / **Esc** means _not now_: it asks again
     the next time PlayOut starts, unless the recompilation needs the image by then (its game files or program
     changed), and **Delete** always checks that again first.

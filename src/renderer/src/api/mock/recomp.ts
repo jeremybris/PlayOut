@@ -12,10 +12,10 @@
 // Doom64EX+'s folder holds several programs (two builds that could be the game, a tool, an uninstaller, a crash
 // reporter) so UP asks which one starts it and the Program picker has something to choose from; Browse… "picks" a
 // program outside the folder.
-// "Delete the original disc image?" (main/recomp/image-offer.ts) follows main's rules: asked when the player picks or
-// confirms a program, or after PlayOut's own pick started the game twice; never while a game file the recompilation
-// is started with is the ROM. The sample library has no disc image with a recompilation, so here any ROM card is
-// asked about (Sonic 2's decompilation reads Data.rsdk, not the ROM, so picking its program asks); Delete keeps the
+// "Delete the original disc image?" (main/recomp/image-offer.ts) follows main's rules: asked at the third start of the
+// same program, whether the player picked or confirmed it or PlayOut found it; never while a game file the
+// recompilation is started with is the ROM. The sample library has no disc image with a recompilation, so here any ROM
+// card is asked about (Sonic 2's decompilation reads Data.rsdk, not the ROM, so its third start asks); Delete keeps the
 // card (romRemoved) and Play then starts the recompilation.
 // Delete moves it aside first and starts the recompilation to check it runs without it (main's test run,
 // services/held-files.ts): Sonic 2's decompilation "crashes" 2 s after it starts (the Restore question shows), any
@@ -28,7 +28,7 @@
 // "suggested" 2 s later (still awaiting approval); Remove asks whether to uninstall it too when it is installed.
 import type { PlayOutApi } from '@shared/api'
 import {
-  AUTO_STARTS_BEFORE_ASK,
+  STARTS_BEFORE_IMAGE_ASK,
   RECOMP_SAVES_FOLDER,
   recompAchievementsSupported,
   type AddedRecompState,
@@ -971,12 +971,14 @@ export function createRecompMock(deps: RecompMockDeps): RecompMock {
       record.exe = path
       record.exeChosen = 'user'
     }
-    // The player identified the program: the disc image question is asked at once.
-    if (record.exe)
-      record.exeIdentified = { exe: record.exe.toLowerCase(), by: 'player', starts: 0 }
+    // The player identified the program: the disc image question waits for its third start (its starts so far count).
+    if (record.exe) {
+      const exe = record.exe.toLowerCase()
+      const starts = record.exeIdentified?.exe === exe ? record.exeIdentified.starts : 0
+      record.exeIdentified = { exe, by: 'player', starts }
+    }
     log(`recomp ${id} starts ${record.exe ?? 'nothing'}${path === null ? ' (automatic)' : ''}`)
     changed([id])
-    offerImages(id)
     return executablesView(id)
   }
 
@@ -1287,12 +1289,13 @@ export function createRecompMock(deps: RecompMockDeps): RecompMock {
     const exe = (record.exe ?? '').toLowerCase()
     const cur = record.exeIdentified
     if (record.exeChosen === 'user' || (cur?.by === 'player' && cur.exe === exe)) {
-      record.exeIdentified = { exe, by: 'player', starts: (cur?.exe === exe ? cur.starts : 0) + 1 }
-      return true
+      const starts = (cur?.exe === exe ? cur.starts : 0) + 1
+      record.exeIdentified = { exe, by: 'player', starts }
+      return starts >= STARTS_BEFORE_IMAGE_ASK
     }
     const starts = cur?.by === 'auto' && cur.exe === exe ? cur.starts + 1 : 1
     record.exeIdentified = { exe, by: 'auto', starts }
-    return starts >= AUTO_STARTS_BEFORE_ASK
+    return starts >= STARTS_BEFORE_IMAGE_ASK
   }
 
   const latestStable = (id: string, installedTag: string | null): RecompRelease | null => {

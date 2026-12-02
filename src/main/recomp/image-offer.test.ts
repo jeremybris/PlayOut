@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { GameFileState, InstalledRecomp } from '../../shared/recomp'
+import {
+  STARTS_BEFORE_IMAGE_ASK,
+  type GameFileState,
+  type InstalledRecomp
+} from '../../shared/recomp'
 import type { Game } from '../../shared/types'
 import {
   countStart,
@@ -129,31 +133,60 @@ describe('image offer: needs that read the image at every start', () => {
 })
 
 describe('image offer: when to ask', () => {
-  it('asks at the second successful start of PlayOut’s own pick, not at the first', () => {
+  it('asks at the third successful start of PlayOut’s own pick, not at the first or second', () => {
     const r = rec()
     expect(countStart(r, 'C:\\R\\b\\Game.exe', false)).toBe(false)
     expect(r.exeIdentified).toEqual({ exe: 'c:\\r\\b\\game.exe', by: 'auto', starts: 1 })
-    expect(countStart(r, 'C:\\R\\b\\Game.exe', false)).toBe(true)
+    expect(countStart(r, 'C:\\R\\b\\Game.exe', false)).toBe(false)
     expect(r.exeIdentified?.starts).toBe(2)
+    expect(countStart(r, 'C:\\R\\b\\Game.exe', false)).toBe(true)
+    expect(r.exeIdentified?.starts).toBe(3)
+    expect(STARTS_BEFORE_IMAGE_ASK).toBe(3)
   })
 
   it('starts counting again when the program changes', () => {
     const r = rec()
     countStart(r, 'C:\\R\\b\\Game.exe', false)
+    countStart(r, 'C:\\R\\b\\Game.exe', false)
     expect(countStart(r, 'C:\\R\\b\\Other.exe', false)).toBe(false)
     expect(r.exeIdentified).toMatchObject({ exe: 'c:\\r\\b\\other.exe', starts: 1 })
+    expect(countStart(r, 'C:\\R\\b\\Other.exe', false)).toBe(false)
     expect(countStart(r, 'C:\\R\\b\\Other.exe', false)).toBe(true)
   })
 
-  it('a program the player picked or confirmed asks (also at its next start, for older picks)', () => {
+  it('a program the player picked or confirmed asks at its third start, not at the pick or the first two', () => {
     const r = rec()
     notePlayerExe(r, 'C:\\R\\b\\Game.exe')
     expect(r.exeIdentified).toEqual({ exe: 'c:\\r\\b\\game.exe', by: 'player', starts: 0 })
-    // Confirmed by the player (Automatic): its starts ask (the question itself is asked once, by key).
+    // Confirmed by the player (Automatic): its starts count like any other (the question itself is asked once, by key).
+    expect(countStart(r, 'C:\\R\\b\\Game.exe', false)).toBe(false)
+    expect(countStart(r, 'C:\\R\\b\\Game.exe', false)).toBe(false)
     expect(countStart(r, 'C:\\R\\b\\Game.exe', false)).toBe(true)
+    expect(r.exeIdentified).toMatchObject({ by: 'player', starts: 3 })
+    // Chosen at start (Program, UP's prompt) without an earlier record.
     const old = rec()
-    expect(countStart(old, 'D:\\Games\\Burnout\\Burnout.exe', true)).toBe(true)
+    expect(countStart(old, 'D:\\Games\\Burnout\\Burnout.exe', true)).toBe(false)
     expect(old.exeIdentified).toMatchObject({ by: 'player', starts: 1 })
+    expect(countStart(old, 'D:\\Games\\Burnout\\Burnout.exe', true)).toBe(false)
+    expect(countStart(old, 'D:\\Games\\Burnout\\Burnout.exe', true)).toBe(true)
+  })
+
+  it('picking the program PlayOut was already counting keeps its starts', () => {
+    const r = rec()
+    countStart(r, 'C:\\R\\b\\Game.exe', false)
+    countStart(r, 'C:\\R\\b\\Game.exe', false)
+    notePlayerExe(r, 'c:/r/b/game.exe')
+    expect(r.exeIdentified).toEqual({ exe: 'c:\\r\\b\\game.exe', by: 'player', starts: 2 })
+    expect(countStart(r, 'C:\\R\\b\\Game.exe', false)).toBe(true)
+  })
+
+  it('picking a different program starts the count again', () => {
+    const r = rec()
+    countStart(r, 'C:\\R\\b\\Game.exe', false)
+    countStart(r, 'C:\\R\\b\\Game.exe', false)
+    notePlayerExe(r, 'C:\\R\\b\\Other.exe')
+    expect(r.exeIdentified).toEqual({ exe: 'c:\\r\\b\\other.exe', by: 'player', starts: 0 })
+    expect(countStart(r, 'C:\\R\\b\\Other.exe', true)).toBe(false)
   })
 
   it('a player-confirmed program that is replaced by another automatically counts from one', () => {

@@ -220,15 +220,16 @@ export interface InstalledRecomp {
   /**
    * The program that starts the game as it was identified, for the "Delete the original disc image?" question
    * (main/recomp/image-offer.ts): `exe` its full path (normalized), `by` 'player' when the player picked or confirmed
-   * it (asked at once), 'auto' when PlayOut identified it on its own (asked after AUTO_STARTS_BEFORE_ASK successful
-   * starts of that same program; `starts` counts them and starts again at 1 when the program changes). Absent: not
-   * identified yet (records from older PlayOut versions).
+   * it, 'auto' when PlayOut identified it on its own. Either way the question comes after STARTS_BEFORE_IMAGE_ASK
+   * successful starts of that same program; `starts` counts them and starts again at 1 when the program changes).
+   * Absent: not identified yet (records from older PlayOut versions).
    */
   exeIdentified?: { exe: string; by: 'player' | 'auto'; starts: number }
   /**
    * Successful starts still to come before the "Delete the original disc image?" question may be asked: set when the
    * game's original arrives in the library after the recompilation was installed without it (a download from a paired
-   * PC), so the question waits for two starts with the original's files. Absent or 0: the usual rule.
+   * PC), so the question waits for STARTS_BEFORE_IMAGE_ASK starts with the original's files. Absent or 0: the usual
+   * rule.
    */
   imageAskAfter?: number
   installedAt: string
@@ -438,8 +439,8 @@ export interface RecompHeldImage {
 /** The answer to a held image's question: put it back, move it to the Recycle Bin, or start the test again. */
 export type RecompHeldAnswer = 'restore' | 'delete' | 'retry'
 
-/** Recompilation starts of a program PlayOut identified on its own before it asks about the disc image. */
-export const AUTO_STARTS_BEFORE_ASK = 2
+/** Successful starts of the same program before PlayOut asks about the disc image (the user asked: after the third). */
+export const STARTS_BEFORE_IMAGE_ASK = 3
 
 /** One row of Settings › Recompilations. */
 export interface RecompRow {

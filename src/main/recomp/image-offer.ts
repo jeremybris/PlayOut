@@ -1,16 +1,16 @@
 // "Delete the original disc image?" (Recompilations, ARCHITECTURE.md §4.14): once a recompilation is ready and no
 // longer needs the player's disc image, PlayOut offers to move the image to the Recycle Bin. The library card stays
 // (Game.romRemoved) and starts the recompilation. When to ask:
-// - the player identified the program that starts the game (picked it under Program, in UP's "Which program starts…"
-//   prompt, or confirmed PlayOut's pick with Automatic): at once;
-// - PlayOut identified it on its own (one program fits, the developer names it, a setup program put it in place):
-//   after AUTO_STARTS_BEFORE_ASK successful starts of that same program (the count starts again when it changes).
+// after STARTS_BEFORE_IMAGE_ASK (3) successful starts of the same program, whether the player identified it (picked it
+// under Program, in UP's "Which program starts…" prompt, or confirmed PlayOut's pick with Automatic) or PlayOut did
+// (one program fits, the developer names it, a setup program put it in place); the count starts again when the program
+// changes.
 // Never for a recompilation that still reads the image at every start (a game file passed on the command line, in an
 // environment variable or copied into its folder from the image: gamefiles.ts prepareLaunch), and once per
 // recompilation and image (Keep it is remembered). The decisions are pure here; service.ts does the file work.
 import { dirname, extname } from 'path'
 import {
-  AUTO_STARTS_BEFORE_ASK,
+  STARTS_BEFORE_IMAGE_ASK,
   type GameFileState,
   type InstalledRecomp
 } from '../../shared/recomp'
@@ -100,30 +100,31 @@ export function imageStays(
   return null
 }
 
-/** The player picked or confirmed the program `exeFull` (mutates `rec`): ask at once. */
+/**
+ * The player picked or confirmed the program `exeFull` (mutates `rec`). Its successful starts so far still count when
+ * it is the program already being counted.
+ */
 export function notePlayerExe(rec: InstalledRecomp, exeFull: string): void {
-  rec.exeIdentified = { exe: normalizePath(exeFull), by: 'player', starts: 0 }
+  const exe = normalizePath(exeFull)
+  const starts = rec.exeIdentified?.exe === exe ? rec.exeIdentified.starts : 0
+  rec.exeIdentified = { exe, by: 'player', starts }
 }
 
 /**
  * A start of `exeFull` succeeded (mutates `rec`). `byPlayer`: the player chose that program (Program, UP's prompt).
- * Returns whether to ask now: always for a program the player identified (an older pick asks at its next start), and
- * for PlayOut's own pick once it has started AUTO_STARTS_BEFORE_ASK times in a row as that same program.
+ * Returns whether to ask now: once that same program has started STARTS_BEFORE_IMAGE_ASK times, whoever identified it.
  */
 export function countStart(rec: InstalledRecomp, exeFull: string, byPlayer: boolean): boolean {
   const exe = normalizePath(exeFull)
   const cur = rec.exeIdentified
   if (byPlayer || (cur?.by === 'player' && cur.exe === exe)) {
-    rec.exeIdentified = {
-      exe,
-      by: 'player',
-      starts: (cur?.exe === exe ? cur.starts : 0) + 1
-    }
-    return true
+    const starts = (cur?.exe === exe ? cur.starts : 0) + 1
+    rec.exeIdentified = { exe, by: 'player', starts }
+    return starts >= STARTS_BEFORE_IMAGE_ASK
   }
   const starts = cur?.by === 'auto' && cur.exe === exe ? cur.starts + 1 : 1
   rec.exeIdentified = { exe, by: 'auto', starts }
-  return starts >= AUTO_STARTS_BEFORE_ASK
+  return starts >= STARTS_BEFORE_IMAGE_ASK
 }
 
 // --- "Delete the unpacked game folder" ------------------------------------------------------------------------------

@@ -6,6 +6,7 @@ import { basename, dirname, join } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   RECOMP_SAVES_FOLDER,
+  STARTS_BEFORE_IMAGE_ASK,
   type GameRecomps,
   type InstalledRecomp,
   type RecompEntry,
@@ -426,6 +427,42 @@ async function installAndWait(h: Harness, id: string, tag?: string): Promise<voi
   const from = h.events.length
   await h.service.installRecomp(id, tag)
   await installFinished(h, id, from)
+}
+
+/**
+ * Start recompilation `id` from the harness's game, let it close and wait for the after-play work ('recomp:changed' is
+ * the last thing it does). `closed`: runs right after the exit (ends a play session that outlives the process).
+ */
+async function playAndClose(h: Harness, id: string, closed?: () => void): Promise<void> {
+  expect(await h.service.launchRecomp(h.game.id, id)).toEqual({ ok: true })
+  const changes = h.events.filter((e) => e.name === 'recomp:changed').length
+  const child = await started(h, h.spawned.length)
+  child.emit('exit', 0, null)
+  closed?.()
+  await until(() =>
+    expect(h.events.filter((e) => e.name === 'recomp:changed').length).toBeGreaterThan(changes)
+  )
+}
+
+/**
+ * Start `id` STARTS_BEFORE_IMAGE_ASK times (each closing): no "Delete the original disc image?" question before the
+ * last start, one at it. Returns the waiting questions.
+ */
+async function playUntilImageAsked(
+  h: Harness,
+  id: string,
+  closed?: () => void
+): Promise<RecompImageOffer[]> {
+  for (let i = 1; i < STARTS_BEFORE_IMAGE_ASK; i++) {
+    await playAndClose(h, id, closed)
+    expect(await h.service.getRecompImageOffers(), `not asked after start ${i}`).toEqual([])
+  }
+  await playAndClose(h, id, closed)
+  return until(async () => {
+    const offers = await h.service.getRecompImageOffers()
+    expect(offers).toHaveLength(1)
+    return offers
+  })
 }
 
 describe('recomp service: catalog and matching', () => {
@@ -2040,9 +2077,11 @@ describe('recomp service: delete the original disc image', () => {
                 const child = new FakeChild()
                 h.spawned.push({ file, args, options, child })
                 const fail = spawnFails()
-                setImmediate(() =>
-                  fail ? child.emit('error', new Error('cannot start')) : child.emit('spawn')
-                )
+                setImmediate(() => {
+                  if (fail) return void child.emit('error', new Error('cannot start'))
+                  child.emit('spawn')
+                  setImmediate(() => (child.started = true))
+                })
                 return child as unknown as ChildProcess
               }
             }
@@ -2072,21 +2111,36 @@ describe('recomp service: delete the original disc image', () => {
   }
 
   /** Start a recompilation (OTHER: one program, no game files), let it close and wait for the after-play work. */
-  async function playOnce(h: Harness, id = OTHER): Promise<void> {
-    expect(await h.service.launchRecomp(h.game.id, id)).toEqual({ ok: true })
-    const changes = h.events.filter((e) => e.name === 'recomp:changed').length
-    h.spawned.at(-1)!.child.emit('exit', 0)
-    // 'recomp:changed' is the last thing the after-play work does (and the only one it sends here: no saves to copy).
-    await until(() =>
-      expect(h.events.filter((e) => e.name === 'recomp:changed').length).toBeGreaterThan(changes)
-    )
+  const playOnce = (h: Harness, id = OTHER): Promise<void> => playAndClose(h, id)
+
+  /** The player picks the program, then starts it until the disc image question comes (at the third start). */
+  async function pickAndPlayUntilAsked(h: Harness, id = OTHER): Promise<RecompImageOffer[]> {
+    await h.service.setRecompExecutable(id, 'Zelda64Recompiled.exe')
+    expect(await h.service.getRecompImageOffers()).toEqual([])
+    return playUntilImageAsked(h, id)
   }
 
-  it('asks at once when the player picks the program', async () => {
+  const counted = async (h: Harness, id = OTHER): Promise<InstalledRecomp['exeIdentified']> =>
+    (await h.service.getRecompSettings()).rows.find((r) => r.entry.id === id)!.installed
+      .exeIdentified
+
+  it('asks at the third start of the program the player picked, not at the pick or the first two starts', async () => {
     const h = await imageHarness()
     await installAndWait(h, OTHER)
     expect(h.offers()).toEqual([])
     await h.service.setRecompExecutable(OTHER, 'Zelda64Recompiled.exe')
+    // Picking it does not ask.
+    expect(h.offers().flat()).toEqual([])
+    expect(await h.service.getRecompImageOffers()).toEqual([])
+    expect(await counted(h)).toMatchObject({ by: 'player', starts: 0 })
+    await playOnce(h)
+    expect(h.offers().flat()).toEqual([])
+    await playOnce(h)
+    expect(h.offers().flat()).toEqual([])
+    expect(await counted(h)).toMatchObject({ by: 'player', starts: 2 })
+    await playOnce(h)
+    await until(() => expect(h.offers().at(-1)).toHaveLength(1))
+    expect(await counted(h)).toMatchObject({ by: 'player', starts: 3 })
     expect(h.offers().at(-1)).toEqual([
       expect.objectContaining({
         recompId: OTHER,
@@ -2109,8 +2163,7 @@ describe('recomp service: delete the original disc image', () => {
     const h = await imageHarness()
     await installAndWait(h, OTHER)
     // Asked while the image is there.
-    await h.service.setRecompExecutable(OTHER, 'Zelda64Recompiled.exe')
-    expect(await h.service.getRecompImageOffers()).toHaveLength(1)
+    expect(await pickAndPlayUntilAsked(h)).toHaveLength(1)
     // The player moved the image into the recompilation's folder by hand: the question goes, at every start.
     await fs.rm(h.iso)
     expect(await h.service.getRecompImageOffers()).toEqual([])
@@ -2122,53 +2175,72 @@ describe('recomp service: delete the original disc image', () => {
     await installAndWait(h, OTHER)
     await fs.rm(h.iso)
     await h.service.setRecompExecutable(OTHER, 'Zelda64Recompiled.exe')
+    for (let i = 0; i < STARTS_BEFORE_IMAGE_ASK; i++) await playOnce(h)
+    expect(await counted(h)).toMatchObject({ starts: STARTS_BEFORE_IMAGE_ASK })
     expect(h.offers().flat()).toEqual([])
     expect(await h.service.getRecompImageOffers()).toEqual([])
   })
 
-  it("asks after the second start of PlayOut's own pick, not at identification or after the first", async () => {
+  it("asks at the third start of PlayOut's own pick, not at identification or after the first two", async () => {
     const h = await imageHarness()
     await installAndWait(h, OTHER)
     expect(h.offers()).toEqual([])
     await playOnce(h)
     expect(h.offers()).toEqual([])
-    expect((await h.service.getRecompSettings()).rows[0]!.installed.exeIdentified).toMatchObject({
-      by: 'auto',
-      starts: 1
-    })
+    expect(await counted(h)).toMatchObject({ by: 'auto', starts: 1 })
+    await playOnce(h)
+    expect(h.offers()).toEqual([])
+    expect(await counted(h)).toMatchObject({ by: 'auto', starts: 2 })
+    await playOnce(h)
+    await until(() => expect(h.offers().at(-1)).toHaveLength(1))
+    expect(await counted(h)).toMatchObject({ by: 'auto', starts: 3 })
+    expect(h.offers().at(-1)![0]).toMatchObject({ recompId: OTHER, fileName: 'mm.iso' })
+  })
+
+  it('keeps the count when the player picks the program PlayOut was already counting', async () => {
+    const h = await imageHarness()
+    await installAndWait(h, OTHER)
+    await playOnce(h)
+    await playOnce(h)
+    expect(await counted(h)).toMatchObject({ by: 'auto', starts: 2 })
+    // The player confirms the same program: no question at the pick, and its two starts still count.
+    await h.service.setRecompExecutable(OTHER, 'Zelda64Recompiled.exe')
+    expect(h.offers().flat()).toEqual([])
+    expect(await counted(h)).toMatchObject({ by: 'player', starts: 2 })
     await playOnce(h)
     await until(() => expect(h.offers().at(-1)).toHaveLength(1))
     expect(h.offers().at(-1)![0]).toMatchObject({ recompId: OTHER, fileName: 'mm.iso' })
   })
 
   it('does not count a start that failed', async () => {
-    let fail = true
+    let fail = false
     const h = await imageHarness({ spawnFails: () => fail })
     await installAndWait(h, OTHER)
+    await playOnce(h)
+    expect(await counted(h)).toMatchObject({ starts: 1 })
+    fail = true
     expect(await h.service.launchRecomp(h.game.id, OTHER)).toMatchObject({
       ok: false,
       reason: 'failed'
     })
+    expect(await counted(h)).toMatchObject({ starts: 1 })
     fail = false
     await playOnce(h)
     expect(h.offers()).toEqual([])
-    expect((await h.service.getRecompSettings()).rows[0]!.installed.exeIdentified).toMatchObject({
-      starts: 1
-    })
+    expect(await counted(h)).toMatchObject({ starts: 2 })
     await playOnce(h)
     await until(() => expect(h.offers().at(-1)).toHaveLength(1))
+    expect(await counted(h)).toMatchObject({ starts: 3 })
   })
 
   it('remembers Keep it, and asks again only from the Recompilation page', async () => {
     const h = await imageHarness()
     await installAndWait(h, OTHER)
-    await h.service.setRecompExecutable(OTHER, 'Zelda64Recompiled.exe')
-    const [offer] = await h.service.getRecompImageOffers()
+    const [offer] = await pickAndPlayUntilAsked(h)
     expect(await h.service.answerRecompImageOffer(offer!.key, 'keep')).toMatchObject({ ok: true })
     expect(await h.service.getRecompImageOffers()).toEqual([])
     expect(h.offers().at(-1)).toEqual([])
-    await playOnce(h)
-    await playOnce(h)
+    for (let i = 0; i < STARTS_BEFORE_IMAGE_ASK; i++) await playOnce(h)
     expect(await h.service.getRecompImageOffers()).toEqual([])
     expect(h.trashed).toEqual([])
     expect((await h.service.getGameRecomps(h.game.id))?.originalImage).toEqual({
@@ -2190,8 +2262,7 @@ describe('recomp service: delete the original disc image', () => {
   it('moves the image to the Recycle Bin on Delete; the card stays matched', async () => {
     const h = await imageHarness()
     await installAndWait(h, OTHER)
-    await h.service.setRecompExecutable(OTHER, 'Zelda64Recompiled.exe')
-    const [offer] = await h.service.getRecompImageOffers()
+    const [offer] = await pickAndPlayUntilAsked(h)
     expect(await h.service.answerRecompImageOffer(offer!.key, 'delete')).toEqual({
       ok: true,
       message: 'Moved mm.iso to the Recycle Bin'
@@ -2210,8 +2281,7 @@ describe('recomp service: delete the original disc image', () => {
   it('keeps the question when the image cannot go now', async () => {
     const h = await imageHarness({ trashOk: false })
     await installAndWait(h, OTHER)
-    await h.service.setRecompExecutable(OTHER, 'Zelda64Recompiled.exe')
-    const [offer] = await h.service.getRecompImageOffers()
+    const [offer] = await pickAndPlayUntilAsked(h)
     expect(await h.service.answerRecompImageOffer(offer!.key, 'delete')).toEqual({
       ok: false,
       message: 'Nothing was deleted: busy.'
@@ -2239,7 +2309,7 @@ describe('recomp service: delete the original disc image', () => {
     return z64
   }
 
-  it('does not ask while a game file it needs is not picked, and asks at the next start once it is', async () => {
+  it('does not ask while a game file it needs is not picked, and asks at the third start once it is', async () => {
     const h = await imageHarness()
     await installAndWait(h, ZELDA)
     await h.service.setRecompExecutable(ZELDA, 'Zelda64Recompiled.exe')
@@ -2249,9 +2319,10 @@ describe('recomp service: delete the original disc image', () => {
       /still needs its game files/
     )
     await pickZ64(h)
-    // The player chose the program: the next start asks.
-    await playOnce(h, ZELDA)
-    await until(() => expect(h.offers().at(-1)).toHaveLength(1))
+    expect(h.offers()).toEqual([])
+    // Once the game file is picked, the program's third start asks.
+    const [offer] = await playUntilImageAsked(h, ZELDA)
+    expect(offer).toMatchObject({ recompId: ZELDA, fileName: 'mm.iso' })
     expect(h.offers().at(-1)![0]).toMatchObject({ recompId: ZELDA, fileName: 'mm.iso' })
   })
 
@@ -2259,8 +2330,7 @@ describe('recomp service: delete the original disc image', () => {
     const h = await imageHarness()
     await installAndWait(h, ZELDA)
     await pickZ64(h)
-    await h.service.setRecompExecutable(ZELDA, 'Zelda64Recompiled.exe')
-    const [offer] = await h.service.getRecompImageOffers()
+    const [offer] = await pickAndPlayUntilAsked(h, ZELDA)
     expect(offer).toMatchObject({ recompId: ZELDA })
     // Now the image itself is its game file (passed with --rom at every start).
     await h.service.setRecompGameFile(h.game.id, ZELDA, 'game', h.iso)
@@ -2275,8 +2345,7 @@ describe('recomp service: delete the original disc image', () => {
   it('never deletes for a question answered after the recompilation was uninstalled', async () => {
     const h = await imageHarness()
     await installAndWait(h, OTHER)
-    await h.service.setRecompExecutable(OTHER, 'Zelda64Recompiled.exe')
-    const [offer] = await h.service.getRecompImageOffers()
+    const [offer] = await pickAndPlayUntilAsked(h)
     await h.service.uninstallRecomp(OTHER)
     expect(await h.service.answerRecompImageOffer(offer!.key, 'delete')).toMatchObject({
       ok: false,
@@ -2290,14 +2359,13 @@ describe('recomp service: delete the original disc image', () => {
     await installAndWait(h, ZELDA, 'v1.0.0')
     await pickZ64(h)
     await playOnce(h, ZELDA)
-    const counted = (): unknown =>
-      h.service.getRecompSettings().then((s) => s.rows[0]!.installed.exeIdentified)
-    expect(await counted()).toMatchObject({ by: 'auto', starts: 1 })
+    await playOnce(h, ZELDA)
+    expect(await counted(h, ZELDA)).toMatchObject({ by: 'auto', starts: 2 })
     await h.service.updateRecomp(ZELDA)
     await until(async () =>
       expect((await h.service.getRecompSettings()).rows[0]?.installed.tag).toBe('v2.0.0')
     )
-    expect(await counted()).toMatchObject({ by: 'auto', starts: 1 })
+    expect(await counted(h, ZELDA)).toMatchObject({ by: 'auto', starts: 2 })
     expect(h.offers()).toEqual([])
     await playOnce(h, ZELDA)
     await until(() => expect(h.offers().at(-1)).toHaveLength(1))
@@ -2314,6 +2382,7 @@ describe('recomp service: delete the original disc image', () => {
     })
     await installAndWait(h, OTHER)
     await h.service.setRecompExecutable(OTHER, 'Zelda64Recompiled.exe')
+    for (let i = 0; i < STARTS_BEFORE_IMAGE_ASK; i++) await playAndClose(h, OTHER)
     expect(h.events.some((e) => e.name === 'recomp:image-offers')).toBe(false)
   })
 })
@@ -2337,7 +2406,10 @@ describe('recomp service: delete the unpacked game folder', () => {
     image: string
     /** What went to the (fake) Recycle Bin, in order: 'image' or the folder's path. */
     trashed: string[]
-    /** Unpack and run the setup (it exits), then the player picks the installed program at `program`. */
+    /**
+     * Unpack and run the setup (it exits), then the player picks the installed program at `program` and starts it until
+     * the disc image question comes (its third start).
+     */
     installGame(program: string): Promise<void>
     choose(program: string): Promise<void>
   }
@@ -2428,6 +2500,7 @@ describe('recomp service: delete the unpacked game folder', () => {
         expect(await h.service.launchRecomp(h.game.id, SETUP)).toEqual({ ok: true })
         h.spawned.at(-1)!.child.emit('exit', 0)
         await choose(program)
+        await playUntilImageAsked(h, SETUP)
       }
     }
   }
@@ -2496,6 +2569,9 @@ describe('recomp service: delete the unpacked game folder', () => {
     const h = await folderHarness()
     expect(await h.service.launchRecomp(h.game.id, SETUP)).toEqual({ ok: true })
     await h.choose(elsewhere())
+    // Picking the program does not ask; asked from the Recompilation page while the setup still runs: no folder.
+    expect(await offers(h)).toEqual([])
+    expect((await h.service.askRecompImageDelete(h.game.id, SETUP)).folder).toBeNull()
     expect((await offers(h))[0]?.folder).toBeNull()
     h.spawned.at(-1)!.child.emit('exit', 0)
     // Asked again from the Recompilation page once it closed.
@@ -2586,6 +2662,7 @@ describe('recomp service: delete the unpacked game folder', () => {
     expect(await h.service.answerRecompImageOffer(offer!.key, 'keep')).toMatchObject({ ok: true })
     await h.service.setRecompExecutable(SETUP, null)
     await h.choose(elsewhere())
+    for (let i = 0; i < STARTS_BEFORE_IMAGE_ASK; i++) await playAndClose(h, SETUP)
     expect(await offers(h)).toEqual([])
     expect(h.trashed).toEqual([])
     expect(await page(h)).toMatchObject({ kept: true, folder: { kept: true } })
@@ -2614,9 +2691,10 @@ describe('recomp service: delete the unpacked game folder', () => {
     const [first] = await offers(h)
     expect(first?.folder).toBeNull()
     await h.service.answerRecompImageOffer(first!.key, 'keep')
-    // Then the player installs the game elsewhere: the folder is asked about in a question of its own.
+    // Then the player installs the game elsewhere: the folder is asked about in a question of its own, at that
+    // program's third start.
     await h.choose(elsewhere())
-    const [offer] = await offers(h)
+    const [offer] = await playUntilImageAsked(h, SETUP)
     expect(offer).toMatchObject({ fileName: null, folder: { path: gameDir(), kept: false } })
     expect(offer!.key).toBe(`${SETUP}|folder|${gameDir().toLowerCase()}`)
     expect(await h.service.answerRecompImageOffer(offer!.key, 'keep')).toMatchObject({ ok: true })
@@ -2815,15 +2893,27 @@ describe('recomp service: the test run after Delete', () => {
       () => false
     )
 
-  /** Install OTHER, pick its program (asked at once) and answer Delete. */
+  /**
+   * Install OTHER, pick its program and start it until the disc image question comes (its third start), each start
+   * closing with its play session.
+   */
+  async function askIt(h: Awaited<ReturnType<typeof heldHarness>>): Promise<RecompImageOffer> {
+    await installAndWait(h, OTHER)
+    await h.service.setRecompExecutable(OTHER, 'Zelda64Recompiled.exe')
+    const [offer] = await playUntilImageAsked(h, OTHER, () => h.endSession())
+    expect(offer).toMatchObject({ fileName: 'mm.cue' })
+    return offer!
+  }
+
+  /** The program count of the test run's start: the starts before the question came, then the test run. */
+  const TEST_RUN = STARTS_BEFORE_IMAGE_ASK + 1
+
+  /** Ask (askIt) and answer Delete. */
   async function deleteIt(
     h: Awaited<ReturnType<typeof heldHarness>>
   ): Promise<{ ok: boolean; message: string }> {
-    await installAndWait(h, OTHER)
-    await h.service.setRecompExecutable(OTHER, 'Zelda64Recompiled.exe')
-    const [offer] = await h.service.getRecompImageOffers()
-    expect(offer).toMatchObject({ fileName: 'mm.cue' })
-    return h.service.answerRecompImageOffer(offer!.key, 'delete')
+    const offer = await askIt(h)
+    return h.service.answerRecompImageOffer(offer.key, 'delete')
   }
 
   it('moves the image aside, starts the recompilation, and trashes it once it ran fine and closed', async () => {
@@ -2838,14 +2928,14 @@ describe('recomp service: the test run after Delete', () => {
     expect(item).toMatchObject({ recompId: OTHER, fileName: 'mm.cue', state: 'testing' })
     expect(item!.files).toEqual(['mm.cue', 'mm.bin'])
     expect(h.game.romRemoved).toMatchObject({ recompId: OTHER })
-    await started(h, 1)
+    await started(h, TEST_RUN)
     expect(h.trashed).toEqual([])
     // Still running after the grace period proves nothing (it may sit on a "disc image not found" box): kept aside.
     await new Promise((r) => setTimeout(r, 200))
     expect(h.trashed).toEqual([])
     expect((await h.service.getRecompHeldImages())[0]).toMatchObject({ state: 'testing' })
     // Closed normally after it ran past the grace period: the files go to the Recycle Bin, and a note says so.
-    h.spawned[0]!.child.emit('exit', 0, null)
+    h.spawned[TEST_RUN - 1]!.child.emit('exit', 0, null)
     await until(() => expect(h.notes()).toHaveLength(1))
     expect(h.notes()[0]).toEqual({
       ok: true,
@@ -2863,8 +2953,8 @@ describe('recomp service: the test run after Delete', () => {
     // after it, and the reason then reads "closed after … with an error" instead.
     const h = await heldHarness({ testMs: 60_000 })
     await deleteIt(h)
-    await started(h, 1)
-    h.spawned[0]!.child.emit('exit', 3221225477, null)
+    await started(h, TEST_RUN)
+    h.spawned[TEST_RUN - 1]!.child.emit('exit', 3221225477, null)
     await until(() => expect(h.held()[0]?.state).toBe('crashed'))
     const [item] = await h.service.getRecompHeldImages()
     expect(item).toMatchObject({ state: 'crashed', fileName: 'mm.cue' })
@@ -2895,13 +2985,11 @@ describe('recomp service: the test run after Delete', () => {
 
   it('a start that fails is a crash too; Delete anyway trashes the held files', async () => {
     const h = await heldHarness()
-    await installAndWait(h, OTHER)
-    await h.service.setRecompExecutable(OTHER, 'Zelda64Recompiled.exe')
+    const offer = await askIt(h)
     // The program is gone: the start fails.
     const rec = (await h.service.getRecompSettings()).rows[0]!.installed
     await fs.rm(join(rec.dir, 'Zelda64Recompiled.exe'))
-    const [offer] = await h.service.getRecompImageOffers()
-    await h.service.answerRecompImageOffer(offer!.key, 'delete')
+    await h.service.answerRecompImageOffer(offer.key, 'delete')
     await until(() => expect(h.held()[0]?.state).toBe('crashed'))
     expect(h.held()[0]!.reason).toMatch(/^MM Port did not start: /)
     expect(await h.service.answerRecompHeldImage(h.held()[0]!.holdId, 'delete')).toEqual({
@@ -2916,8 +3004,8 @@ describe('recomp service: the test run after Delete', () => {
   it('a launcher that hands over to the game (its process exits, the session goes on) passes', async () => {
     const h = await heldHarness({ session: 'sticky' })
     await deleteIt(h)
-    await started(h, 1)
-    h.spawned[0]!.child.emit('exit', 0, null)
+    await started(h, TEST_RUN)
+    h.spawned[TEST_RUN - 1]!.child.emit('exit', 0, null)
     // The game it handed over to keeps running: nothing judged yet.
     await new Promise((r) => setTimeout(r, 200))
     expect(h.trashed).toEqual([])
@@ -2936,11 +3024,11 @@ describe('recomp service: the test run after Delete', () => {
   it('still running past the grace period, then closing with an error code, is a crash (asked, not trashed)', async () => {
     const h = await heldHarness()
     await deleteIt(h)
-    await started(h, 1)
+    await started(h, TEST_RUN)
     // A "disc image not found" box keeps it open past the grace period.
     await new Promise((r) => setTimeout(r, 200))
     expect(h.trashed).toEqual([])
-    h.spawned[0]!.child.emit('exit', 1, null)
+    h.spawned[TEST_RUN - 1]!.child.emit('exit', 1, null)
     await until(() => expect(h.held()[0]?.state).toBe('crashed'))
     expect(h.held()[0]!.reason).toMatch(
       /^MM Port closed after \d+ s with an error \(exit code 1\)$/
@@ -2954,8 +3042,8 @@ describe('recomp service: the test run after Delete', () => {
     const h = await heldHarness({ failAfterHold: true })
     await expect(deleteIt(h)).rejects.toThrow('the manifest is locked')
     // The test still starts, and its verdict is asked about as usual.
-    await started(h, 1)
-    h.spawned[0]!.child.emit('exit', 3221225477, null)
+    await started(h, TEST_RUN)
+    h.spawned[TEST_RUN - 1]!.child.emit('exit', 3221225477, null)
     await until(() => expect(h.held()[0]?.state).toBe('crashed'))
     expect(await h.service.answerRecompHeldImage(h.held()[0]!.holdId, 'restore')).toMatchObject({
       ok: true
@@ -2966,27 +3054,25 @@ describe('recomp service: the test run after Delete', () => {
 
   it('a start refused for another reason judges nothing: kept aside until Restore, Test again or Delete anyway', async () => {
     const h = await heldHarness()
-    await installAndWait(h, OTHER)
-    await h.service.setRecompExecutable(OTHER, 'Zelda64Recompiled.exe')
+    const offer = await askIt(h)
     // Already being played: the check cannot start it.
     expect(await h.service.launchRecomp(h.game.id, OTHER)).toEqual({ ok: true })
-    const [offer] = await h.service.getRecompImageOffers()
-    await h.service.answerRecompImageOffer(offer!.key, 'delete')
+    await h.service.answerRecompImageOffer(offer.key, 'delete')
     await until(() => expect(h.held()[0]?.state).toBe('not-tested'))
     expect(h.held()[0]!.reason).toBe('MM Port is already running.')
     expect(h.trashed).toEqual([])
     // Closed (its after-play work done): Test again starts it and it passes.
     const changes = h.events.filter((e) => e.name === 'recomp:changed').length
-    h.spawned[0]!.child.emit('exit', 0, null)
+    h.spawned[TEST_RUN - 1]!.child.emit('exit', 0, null)
     await until(() =>
       expect(h.events.filter((e) => e.name === 'recomp:changed').length).toBeGreaterThan(changes)
     )
     expect(await h.service.answerRecompHeldImage(h.held()[0]!.holdId, 'retry')).toMatchObject({
       ok: true
     })
-    await started(h, 2)
+    await started(h, TEST_RUN + 1)
     await new Promise((r) => setTimeout(r, 120))
-    h.spawned[1]!.child.emit('exit', 0, null)
+    h.spawned[TEST_RUN]!.child.emit('exit', 0, null)
     await until(() => expect(h.notes()).toHaveLength(1))
     expect(h.trashed).toHaveLength(2)
   })
@@ -2994,7 +3080,7 @@ describe('recomp service: the test run after Delete', () => {
   it('a check PlayOut did not finish is asked about at the next start, and Restore still works', async () => {
     const first = await heldHarness({ testMs: 60_000 })
     await deleteIt(first)
-    await started(first, 1)
+    await started(first, TEST_RUN)
     expect((await first.service.getRecompHeldImages())[0]).toMatchObject({ state: 'testing' })
     // PlayOut closes during the check: nothing is trashed, nothing is put back.
     first.service.dispose()
@@ -3017,8 +3103,8 @@ describe('recomp service: the test run after Delete', () => {
   it('Restore never overwrites a file that is at the original path now', async () => {
     const h = await heldHarness()
     await deleteIt(h)
-    await started(h, 1)
-    h.spawned[0]!.child.emit('exit', 1, null)
+    await started(h, TEST_RUN)
+    h.spawned[TEST_RUN - 1]!.child.emit('exit', 1, null)
     await until(() => expect(h.held()[0]?.state).toBe('crashed'))
     await fs.writeFile(h.cue, 'a new file')
     const result = await h.service.answerRecompHeldImage(h.held()[0]!.holdId, 'restore')
@@ -3262,20 +3348,58 @@ describe("a recompilation's own library card", () => {
     expect(own.absorbed).toEqual([])
   })
 
-  it('waits for two starts with the arrived original before the disc image question', async () => {
+  it('waits for three starts with the arrived original before the disc image question', async () => {
     const own = ownCardsLibrary()
-    const h = await harness({ over: { library: own.library, recompGames: own.recompGames } })
+    const h = await harness({
+      over: {
+        library: own.library,
+        recompGames: own.recompGames,
+        // A disc image the question can offer (without one there is never a question).
+        originalImage: {
+          plan: async () => ({ paths: ['C:\\Games\\mm.iso'], totalBytes: 9 }),
+          trash: async () => ({ ok: true, message: '' })
+        }
+      }
+    })
     await installAndWait(h, ZELDA)
     await until(() => expect(own.games.has('rom:n64:own')).toBe(true))
     const manifest = async (): Promise<InstalledRecomp | undefined> =>
       (await createRecompState(h.root).read()).installed[ZELDA]
-    // The original arrives (downloaded from a paired PC): the question waits for two starts with it.
-    own.games.set('rom:n64:mm', makeGame({ id: 'rom:n64:mm', romPath: h.rom }))
+    // Zelda starts with a game file of its own (not the disc image), so the image is one it no longer needs.
+    const z64 = join(h.root, 'own.z64')
+    await fs.writeFile(z64, 'rom')
+    await h.service.setRecompGameFile('rom:n64:own', ZELDA, 'game', z64)
+    // Played from its own card before the original arrives: the program has already started three times.
+    for (let i = 0; i < STARTS_BEFORE_IMAGE_ASK; i++) {
+      expect(await h.service.launchRecomp('rom:n64:own', ZELDA)).toEqual({ ok: true })
+      const changes = h.events.filter((e) => e.name === 'recomp:changed').length
+      ;(await started(h, h.spawned.length)).emit('exit', 0, null)
+      await until(() =>
+        expect(h.events.filter((e) => e.name === 'recomp:changed').length).toBeGreaterThan(changes)
+      )
+    }
+    expect((await manifest())?.exeIdentified?.starts).toBe(STARTS_BEFORE_IMAGE_ASK)
+    // The original arrives (downloaded from a paired PC, a disc image): the question waits for three starts with it.
+    const iso = join(h.root, 'mm.iso')
+    await fs.writeFile(iso, 'disc data')
+    own.games.set('rom:n64:mm', makeGame({ id: 'rom:n64:mm', romPath: iso }))
     await h.service.installRecomp(OTHER)
     await until(() => expect(own.absorbed).toHaveLength(1))
-    await until(async () => expect((await manifest())?.imageAskAfter).toBe(2))
-    expect(await h.service.launchRecomp('rom:n64:mm', ZELDA)).toEqual({ ok: true })
-    await until(async () => expect((await manifest())?.imageAskAfter).toBe(1))
+    await until(async () => expect((await manifest())?.imageAskAfter).toBe(STARTS_BEFORE_IMAGE_ASK))
+    expect(STARTS_BEFORE_IMAGE_ASK).toBe(3)
+    // Each start with it counts one down; the third clears it, and the question is held back until then.
+    for (const left of [2, 1, undefined]) {
+      expect(await h.service.launchRecomp('rom:n64:mm', ZELDA)).toEqual({ ok: true })
+      const changes = h.events.filter((e) => e.name === 'recomp:changed').length
+      await until(async () => expect((await manifest())?.imageAskAfter).toBe(left))
+      ;(await started(h, h.spawned.length)).emit('exit', 0, null)
+      await until(() =>
+        expect(h.events.filter((e) => e.name === 'recomp:changed').length).toBeGreaterThan(changes)
+      )
+      if (left !== undefined) expect(await h.service.getRecompImageOffers()).toEqual([])
+    }
+    // The third start with the original asks.
+    await until(async () => expect(await h.service.getRecompImageOffers()).toHaveLength(1))
   })
 })
 

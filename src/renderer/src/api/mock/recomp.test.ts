@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PlayOutApi } from '@shared/api'
-import type { RecompProgress } from '@shared/recomp'
+import { STARTS_BEFORE_IMAGE_ASK, type RecompProgress } from '@shared/recomp'
 import { createMockApi } from './index'
 import {
   DOOM64EX,
@@ -29,6 +29,32 @@ function createStorageStub(): Storage {
       store.set(key, String(value))
     }
   }
+}
+
+/** Start `recompId` from game `gameId`, then let the mock's play session end on its own (after 6 s). */
+async function playRecomp(api: PlayOutApi, gameId: string, recompId: string): Promise<void> {
+  expect(await api.launchRecomp(gameId, recompId)).toEqual({ ok: true })
+  await vi.advanceTimersByTimeAsync(6_100)
+  expect(await api.getRunningGame()).toBeNull()
+}
+
+/**
+ * Start `recompId` STARTS_BEFORE_IMAGE_ASK times: no "Delete the original disc image?" question before the last start,
+ * one at it. Returns the waiting questions.
+ */
+async function playUntilImageAsked(
+  api: PlayOutApi,
+  gameId: string,
+  recompId: string
+): Promise<Awaited<ReturnType<PlayOutApi['getRecompImageOffers']>>> {
+  for (let i = 1; i < STARTS_BEFORE_IMAGE_ASK; i++) {
+    await playRecomp(api, gameId, recompId)
+    expect(await api.getRecompImageOffers(), `not asked after start ${i}`).toEqual([])
+  }
+  await playRecomp(api, gameId, recompId)
+  const offers = await api.getRecompImageOffers()
+  expect(offers).toHaveLength(1)
+  return offers
 }
 
 async function gameIdOf(api: PlayOutApi, title: string): Promise<string> {
@@ -267,7 +293,7 @@ describe('mock recompilations', () => {
     expect(cleared[0]!.ready).toBe(false)
   })
 
-  it('asks to delete the original once the program is identified, and the kept card starts the recompilation', async () => {
+  it('asks to delete the original at the third start of the identified program, and the kept card starts the recompilation', async () => {
     vi.useFakeTimers()
     const api = createMockApi({ search: '' })
     const offers = vi.fn()
@@ -287,9 +313,11 @@ describe('mock recompilations', () => {
       recompId: SONIC2_DECOMP,
       kept: false
     })
-    // Automatic: the player confirmed PlayOut's pick, so it asks at once.
+    // Automatic: the player confirmed PlayOut's pick. That does not ask; its third start does.
     await api.setRecompExecutable(SONIC2_DECOMP, null)
-    const [offer] = await api.getRecompImageOffers()
+    expect(await api.getRecompImageOffers()).toEqual([])
+    expect(offers).not.toHaveBeenCalled()
+    const [offer] = await playUntilImageAsked(api, id, SONIC2_DECOMP)
     expect(offer).toMatchObject({ recompId: SONIC2_DECOMP, gameId: id })
     expect(offers).toHaveBeenLastCalledWith({ offers: [offer] })
 
@@ -326,7 +354,7 @@ describe('mock recompilations', () => {
     await vi.advanceTimersByTimeAsync(400)
     await picked
     await api.setRecompExecutable(SONIC2_DECOMP, null)
-    const [offer] = await api.getRecompImageOffers()
+    const [offer] = await playUntilImageAsked(api, id, SONIC2_DECOMP)
     const held = vi.fn()
     api.on('recomp:held-images', held)
     const answer = api.answerRecompImageOffer(offer!.key, 'delete')
@@ -595,7 +623,7 @@ describe('mock recompilations: the unpacked game folder', () => {
       `${XERENGE_UNPACKED.replace(/\\game$/, '')}\\bin\\burnout.exe`
     )
     expect((await api.getGameRecomps(id))!.originalImage?.folder).toBeNull()
-    const [offer] = await api.getRecompImageOffers()
+    const [offer] = await playUntilImageAsked(api, id, XERENGE)
     expect(offer).toMatchObject({ fileName: 'Burnout Revenge (USA).iso', folder: null })
   })
 })

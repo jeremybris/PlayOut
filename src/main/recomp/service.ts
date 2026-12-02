@@ -39,7 +39,7 @@ import {
   type RecompSaves,
   type RecompTitle,
   type RecompUnpackedFolder,
-  AUTO_STARTS_BEFORE_ASK
+  STARTS_BEFORE_IMAGE_ASK
 } from '../../shared/recomp'
 import type { Game, GameRecompInfo } from '../../shared/types'
 import { recompAddedId, recompOnlyKey } from '../../shared/recomp-play'
@@ -1111,7 +1111,8 @@ export function createRecompService(deps: RecompServiceDeps): RecompService {
       addedKeys
     )
     // A title with an added card whose original game came into the library since the last match (downloaded from a
-    // paired PC): its installed recompilation waits for two starts before the disc image question too.
+    // paired PC): its installed recompilation waits for STARTS_BEFORE_IMAGE_ASK starts before the disc image question
+    // too.
     const withOriginal = new Set(gameOfTitle.keys())
     if (originalTitles)
       for (const game of addedCards) {
@@ -1121,15 +1122,15 @@ export function createRecompService(deps: RecompServiceDeps): RecompService {
           arrived.push(id)
       }
     originalTitles = withOriginal
-    // A recompilation-only game's original arrived (downloaded from a paired PC): the disc image question waits for two
-    // starts with it, whatever the recompilation's earlier starts were.
+    // A recompilation-only game's original arrived (downloaded from a paired PC): the disc image question waits for
+    // STARTS_BEFORE_IMAGE_ASK starts with it, whatever the recompilation's earlier starts were.
     if (arrived.length)
       await (
         await state()
       ).update((mm) => {
         for (const id of arrived) {
           const r = mm.installed[id]
-          if (r) r.imageAskAfter = AUTO_STARTS_BEFORE_ASK
+          if (r) r.imageAskAfter = STARTS_BEFORE_IMAGE_ASK
         }
       })
   }
@@ -2029,11 +2030,11 @@ export function createRecompService(deps: RecompServiceDeps): RecompService {
         : `recomp: ${id} starts ${exe} (chosen by the user)`
     )
     changed([id])
-    // Its disc image may go now ("Delete the original disc image?"), and a question already waiting is checked again
-    // (the program it asked for may be a setup program now); a failure here never fails the choice.
-    await offerImages(id)
-      .then(() => recheckImageOffers(id))
-      .catch((err) => log.warn(`recomp: ${id}: could not check its disc image (${message(err)})`))
+    // The disc image question waits for the program's third start; one already waiting is checked again (the program
+    // it asked for may be a setup program now); a failure here never fails the choice.
+    await recheckImageOffers(id).catch((err) =>
+      log.warn(`recomp: ${id}: could not check its disc image (${message(err)})`)
+    )
     return executablesOf(id)
   }
 
@@ -2371,14 +2372,15 @@ export function createRecompService(deps: RecompServiceDeps): RecompService {
     playing.set(id, gameId)
     launcher.track(game, child)
     onSpawn?.(child)
-    // A successful start: PlayOut's own pick asks about the disc image after its second start, the player's at once.
+    // A successful start: the disc image question comes after the third start of the same program.
     let askImage = false
     await st
       .update((mm) => {
         const r = mm.installed[id]
         if (!r) return
         askImage = countStart(r, file, chosen)
-        // The game's original arrived only lately (downloaded from a paired PC): asked after two starts with it.
+        // The game's original arrived only lately (downloaded from a paired PC): asked after STARTS_BEFORE_IMAGE_ASK
+        // starts with it.
         if (r.imageAskAfter) {
           r.imageAskAfter -= 1
           if (r.imageAskAfter > 0) askImage = false
