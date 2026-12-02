@@ -1,5 +1,23 @@
 [
   {
+    "date": "2026-11-28",
+    "title": "VR-WakerHD (Wind Waker HD VR)",
+    "author": "VR-WakerHD",
+    "status": "v0.7.0",
+    "group": "debut",
+    "outside": true,
+    "accent": "#baf56a",
+    "tags": ["PCVR", "Quest standalone", "motion controls", "built on ZeldaWWHDRecomp"],
+    "summary": "Open-source VR port of The Legend of Zelda: The Wind Waker HD, built on the ZeldaWWHDRecomp PC port: first person at Link's eyes with 6DoF head tracking, arm IK, a sword you draw and swing yourself, and the bow, items and Wind Waker in your hands. OpenXR PC VR (SteamVR, Quest Link, Virtual Desktop) on Windows and Linux, and standalone on Quest 3 / 3S. Bring your own copy of the Wii U game: setup builds the game from your own files; no game code, data or keys are included.",
+    "highlights": [
+      "Physical sword, bow and item wheel; HUD on Link's wrists",
+      "Windows, Linux, SteamOS and Quest 3 builds on each release",
+      "Needs your own Wii U copy of The Wind Waker HD"
+    ],
+    "source": "https://github.com/VR-WakerHD/VR-WakerHD",
+    "video": "https://youtu.be/a98maOC3x24"
+  },
+  {
     "date": "2026-11-16",
     "title": "Elden Ring VR (ERVR)",
     "author": "IlyaMez",
@@ -36,19 +54,19 @@
     "video": null
   },
   {
-    "date": "2026-10-19",
+    "date": "2026-11-18",
     "title": "Twilight Princess VR (TPVR)",
     "author": "JoeyAW",
-    "status": "2.4.0",
+    "status": "2.5.0",
     "group": "debut",
     "outside": true,
     "accent": "#baf56a",
     "tags": ["PCVR", "motion controls", "native stereo"],
-    "summary": "VR mod for Dusklight, the PC port of The Legend of Zelda: Twilight Princess, aiming to stay true to the original game while playing it in VR.",
+    "summary": "VR mod for Dusklight, the PC port of The Legend of Zelda: Twilight Princess, aiming to stay true to the original game while playing it in VR. 2.5.0 makes almost every item physical: bow nocking and two-handed aiming, climbing, swimming, picking up and throwing objects, bottles, slingshot, Gale Boomerang and Dominion Rod.",
     "highlights": [
       "Full stereoscopic 3D with controller tracking",
-      "Needs the Dusklight PC port",
-      "Not affiliated with the Dusklight team"
+      "Physical items, climbing and swimming (2.5.0)",
+      "Needs the Dusklight PC port; not affiliated with the Dusklight team"
     ],
     "source": "https://github.com/JoeyAW/TPVR",
     "video": null

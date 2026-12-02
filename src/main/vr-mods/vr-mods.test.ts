@@ -1,5 +1,5 @@
 import { createHash } from 'crypto'
-import { existsSync } from 'fs'
+import { existsSync, readFileSync } from 'fs'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { dirname, join } from 'path'
@@ -33,6 +33,37 @@ describe('pickVrAsset', () => {
       { pattern: null }
     )
     expect(picked?.asset.name).toBe('Mod-v1-Windows.zip')
+  })
+
+  it('picks the Windows zip of VR-WakerHD and TPVR (their real release files)', () => {
+    const waker = [
+      'required_packages.txt',
+      'VR-WakerHD-Linux-0.7.0-x86_64.AppImage',
+      'VR-WakerHD-Quest3-0.7.0.apk',
+      'VR-WakerHD-SteamOS-aarch64-0.7.0.AppImage',
+      'VR-WakerHD-Windows-0.7.0-x86_64.zip'
+    ].map(asset)
+    expect(pickVrAsset(waker, { pattern: null, tag: 'v0.7.0' })?.asset.name).toBe(
+      'VR-WakerHD-Windows-0.7.0-x86_64.zip'
+    )
+    const tpvr = [
+      'tpvr-linux-arm64.AppImage',
+      'tpvr-linux-x86_64.AppImage',
+      'tpvr-quest-arm64.apk',
+      'tpvr-windows-x64.zip'
+    ].map(asset)
+    expect(pickVrAsset(tpvr, { pattern: null, tag: '2.5.0' })?.asset.name).toBe(
+      'tpvr-windows-x64.zip'
+    )
+  })
+
+  it('lists VR-WakerHD and TPVR in the bundled catalog, on GitHub', () => {
+    const { mods } = parseCatalog(
+      readFileSync(join(__dirname, '../../../resources/vr/vr-mods.json'), 'utf8')
+    )
+    const repos = mods.map((m) => (m.github ? `${m.github.owner}/${m.github.repo}` : null))
+    expect(repos).toContain('VR-WakerHD/VR-WakerHD')
+    expect(repos).toContain('JoeyAW/TPVR')
   })
 
   it('keeps plain files VR mods ship (a .uevrz profile, a .dll, a .pak)', () => {
