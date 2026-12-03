@@ -1,5 +1,23 @@
 [
   {
+    "date": "2026-11-23",
+    "title": "Jak and Daxter Quest VR",
+    "author": "moistman42069",
+    "status": "v0.1.9 (test release)",
+    "group": "debut",
+    "outside": true,
+    "accent": "#baf56a",
+    "tags": ["PCVR", "Quest standalone", "motion controls", "built on OpenGOAL"],
+    "summary": "Unofficial VR port of the Jak and Daxter trilogy (The Precursor Legacy, Jak II and Jak 3), running the games natively through OpenGOAL by way of its Android fork Precursor: first person through Jak's eyes (third person for vehicles), arms and hands following the controllers, guns aimed by hand, steering by grabbing the wheel, haptics, and an in-game VR menu. Standalone on Meta Quest 2, 3 and 3S, and on PC VR through OpenXR (SteamVR, Quest Link, Virtual Desktop). Bring your own disc images (.iso); the launcher builds each game from them.",
+    "highlights": [
+      "All three games, each VR feature with its own switch",
+      "Windows build and Quest APK on each release",
+      "Needs your own PS2 disc images; Windows Defender may wrongly flag gamegk.exe (the README says how to restore it)"
+    ],
+    "source": "https://github.com/moistman42069/JakAndDaxter-Quest-VR",
+    "video": null
+  },
+  {
     "date": "2026-11-28",
     "title": "VR-WakerHD (Wind Waker HD VR)",
     "author": "VR-WakerHD",
