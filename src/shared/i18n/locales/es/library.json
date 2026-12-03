@@ -58,12 +58,6 @@
     "label": "Juegos",
     "rail": "Saltar a la sección"
   },
-  "coverSize": {
-    "label": "Tamaño de las portadas",
-    "value": "Tamaño de las portadas {n}%",
-    "smaller": "Portadas más pequeñas",
-    "larger": "Portadas más grandes"
-  },
   "filters": {
     "pill": "Filtros",
     "pillCount": "Filtros ({n})",

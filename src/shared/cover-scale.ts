@@ -1,7 +1,7 @@
 /**
- * Library cover size (settings.ui.libraryCoverScale): the cover-size slider on the left of every Library tab picks one
- * of these steps, a multiple of the covers' original size (240x360u). 1 is today's size and the default; the steps
- * below it shrink by 10 points, the ones above grow by 15, so each press feels about the same.
+ * Library cover size (settings.ui.libraryCoverScale): the cover-size slider in Settings > Library picks one of these
+ * steps (the same for every Library tab), a multiple of the covers' original size (240x360u). 1 is today's size and
+ * the default; the steps below it shrink by 10 points, the ones above grow by 15, so each press feels about the same.
  */
 export const COVER_SCALE_STEPS = [0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.3, 1.45, 1.6] as const
 

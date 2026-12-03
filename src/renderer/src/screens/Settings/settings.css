@@ -791,3 +791,243 @@
   color: var(--color-text);
   font-weight: 600;
 }
+
+/* ---- Library > Cover size: − / a track with a diamond / + / the size (CoverSizeSlider.tsx) ---------------------
+   The left end is the smallest size; the longer tick is today's size (the default). */
+
+.cover-size {
+  --cover-size-h: calc(44 * var(--u));
+  display: flex;
+  align-items: center;
+  gap: 1.2rem;
+}
+
+.cover-size__button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--cover-size-h);
+  height: var(--cover-size-h);
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  outline: var(--ring-w) solid transparent;
+  outline-offset: 0;
+  transition:
+    background var(--dur-instant) var(--ease-linear),
+    color var(--dur-instant) var(--ease-linear),
+    outline-color var(--dur-instant) var(--ease-linear);
+}
+
+.cover-size__button:hover,
+.cover-size__button[data-focused='true'] {
+  background: var(--color-glass-hover);
+  color: var(--color-text);
+}
+
+.cover-size__button[data-focused='true'] {
+  outline-color: var(--ring);
+}
+
+.cover-size__button[aria-disabled='true'] {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.cover-size__button > svg {
+  width: 60%;
+  height: 60%;
+  stroke-width: 2;
+}
+
+/* the track: the whole pill between the buttons takes taps and drags; the thin rail inside it is the scale */
+.cover-size__track {
+  position: relative;
+  flex: none;
+  width: calc(360 * var(--u));
+  height: var(--cover-size-h);
+  min-height: 28px;
+  padding: 0 calc(20 * var(--u));
+  box-sizing: border-box;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.04);
+  cursor: pointer;
+  touch-action: none;
+  outline: var(--ring-w) solid transparent;
+  outline-offset: 0;
+  transition: outline-color var(--dur-instant) var(--ease-linear);
+}
+
+.cover-size__track[data-focused='true'] {
+  outline-color: var(--ring);
+}
+
+.cover-size__rail {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.cover-size__rail::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: calc(3 * var(--u));
+  min-height: 2px;
+  transform: translateY(-50%);
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.cover-size__tick {
+  position: absolute;
+  top: 50%;
+  width: calc(2 * var(--u));
+  min-width: 1px;
+  height: calc(10 * var(--u));
+  transform: translate(-50%, -50%);
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.cover-size__tick--default {
+  height: calc(18 * var(--u));
+  background: rgba(255, 255, 255, 0.5);
+}
+
+/* the diamond: a rotated square on the current step */
+.cover-size__thumb {
+  position: absolute;
+  top: 50%;
+  width: calc(20 * var(--u));
+  height: calc(20 * var(--u));
+  min-width: 12px;
+  min-height: 12px;
+  transform: translate(-50%, -50%) rotate(45deg);
+  border-radius: calc(3 * var(--u));
+  background: var(--color-text);
+  box-shadow: 0 0 calc(8 * var(--u)) rgba(0, 0, 0, 0.5);
+  transition:
+    left var(--dur-fast) var(--ease-enter),
+    background var(--dur-instant) var(--ease-linear);
+  pointer-events: none;
+}
+
+.cover-size__track[data-focused='true'] .cover-size__thumb,
+.cover-size__track--drag .cover-size__thumb {
+  background: var(--color-accent);
+}
+
+.cover-size__track--drag .cover-size__thumb {
+  transition: background var(--dur-instant) var(--ease-linear);
+}
+
+.cover-size__value {
+  min-width: 6.4rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+
+/* ---- the cover preview while the size is adjusted (CoverSizeRow.tsx) ------------------------------------------
+   A panel floating over the rows below the Cover size row (or above it, when the pane has more room there), so the
+   page never moves. The covers are the Library's cards at exactly its size: the same variables as library.css
+   .library__viewport (card size, store badge scaled between 80% and 130%); the strip clips what does not fit, the
+   right edge fading out. */
+
+.cover-size-row {
+  position: relative;
+}
+
+.cover-size-preview {
+  --library-badge-scale: clamp(0.8, var(--library-cover-scale, 1), 1.3);
+  --card-w: calc(240 * var(--u) * var(--library-cover-scale, 1));
+  --card-h: calc(360 * var(--u) * var(--library-cover-scale, 1));
+  --badge-size: calc(36 * var(--u) * var(--library-badge-scale));
+  --badge-inset: calc(12 * var(--u) * var(--library-badge-scale));
+  --cover-preview-pad: calc(24 * var(--u));
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 5;
+  box-sizing: border-box;
+  padding: var(--cover-preview-pad);
+  border: 1px solid var(--color-control-stroke);
+  border-radius: var(--radius-popup);
+  background: var(--color-toast-bg);
+  box-shadow: var(--shadow-popup);
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transition:
+    opacity var(--dur-fast) var(--ease-linear),
+    transform var(--dur-fast) var(--ease-exit-soft);
+}
+
+.cover-size-preview--below {
+  top: calc(100% + 0.4rem);
+  transform: translateY(-1.2rem);
+}
+
+.cover-size-preview--above {
+  bottom: calc(100% + 0.4rem);
+  transform: translateY(1.2rem);
+}
+
+.cover-size-preview--open {
+  opacity: 1;
+  transform: none;
+  /* while shown it covers neighbouring rows: it takes the pointer, so a hover or click cannot reach a hidden row */
+  pointer-events: auto;
+  transition:
+    opacity var(--dur-normal) var(--ease-enter),
+    transform var(--dur-normal) var(--ease-enter);
+}
+
+.cover-size-preview__covers {
+  display: flex;
+  gap: var(--library-grid-gap);
+  overflow: hidden;
+  mask-image: linear-gradient(90deg, #000 calc(100% - 8rem), transparent);
+}
+
+/* covers taller than the room: their cut-off bottom fades into the panel instead of ending on a hard edge */
+.cover-size-preview--clipped::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 8rem;
+  background: linear-gradient(180deg, transparent, var(--color-toast-bg) 85%);
+}
+
+/* a card's look without its pointer or focus behaviour; it grows and shrinks with the steps */
+.cover-size-preview__card {
+  cursor: default;
+  will-change: auto;
+  transition:
+    width var(--dur-fast) var(--ease-enter),
+    height var(--dur-fast) var(--ease-enter);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cover-size__thumb,
+  .cover-size-preview,
+  .cover-size-preview--open,
+  .cover-size-preview__card {
+    transition: none;
+  }
+
+  .cover-size-preview--below,
+  .cover-size-preview--above {
+    transform: none;
+  }
+}

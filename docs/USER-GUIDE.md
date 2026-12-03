@@ -1860,7 +1860,8 @@ the Library (the gear and wrench left of _All_), which shows the same menu in pl
   and right) and **Count the keyboard and mouse as a player**.
 - **Library**: sources with their status (client found, last scan, count, errors) and an on/off switch
   each; the ROM folder; _Import from ES-DE_ and the ES-DE home folder; _Show hidden_ and _Show games that are
-  not installed_ (on by default: owned and previously installed games stay visible, greyed out). Store accounts
+  not installed_ (on by default: owned and previously installed games stay visible, greyed out); **Cover size** for
+  every Library tab, with a preview of your covers while you adjust it. Store accounts
   are signed in and out in the Library's **Library Import** (section 3.4).
 - **Convert**: changes a game's file format (CHD, CSO, RVZ, XISO, PS3 ISO and more) one platform and direction at a
   time, with each file's progress. At the top, under **New games**, two switches for games new to this PC:
@@ -2146,11 +2147,12 @@ The controller rumbles briefly on activation when _Vibration_ is on and the cont
 - A check in the middle of the cover marks a game you completed (**Y → Mark as Completed**).
 - The rail at the right edge jumps to a letter (title sorts) or to a section of the current sort; the D-pad
   jumps the same way.
-- The slider at the left edge sets the size of the covers, the same in every tab: **−** at the top makes them
-  smaller, **+** at the bottom bigger (from 60% to 160% of the original size; the longer tick in the middle is the
-  original size, the default). Drag the diamond or tap the track (it snaps to the sizes), turn the mouse wheel over it,
-  or press − / +. With a controller press left from the first column to reach it, then up / down change the size and
-  right goes back to the games. Smaller covers fit more per row, bigger ones fewer.
+- The size of the covers, the same in every tab, is set in Settings → Library → **Cover size**: **−** on the left
+  makes them smaller, **+** on the right bigger (from 60% to 160% of the original size; the longer tick in the middle is
+  the original size, the default). Drag the diamond or tap the track (it snaps to the sizes), turn the mouse wheel over
+  it, or press − / +; with a controller, left / right on the track change the size. While you adjust it, a preview shows
+  covers from your library at exactly the size the Library will draw them. Smaller covers fit more per row, bigger ones
+  fewer.
 - **Playable first** (the round button with the download arrow, between the search field and the Sort pill): while it
   glows, the games installed on this PC come first and the games you would still have to install (or download from a
   paired host) after them. Each part keeps the tab's sort and its direction, and the filters and search decide which

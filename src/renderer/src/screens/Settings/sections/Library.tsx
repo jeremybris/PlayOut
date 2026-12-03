@@ -15,6 +15,7 @@ import { useUiStore } from '../../../state/ui'
 import { fk, log, type SectionProps } from '../common'
 import { host } from '../../../lib/host'
 import { PathRow } from '../PathRow'
+import { CoverSizeRow } from '../CoverSizeRow'
 import { CoopSection } from '../CoopSection'
 import { LibraryTabsSettings } from './Tabs'
 
@@ -376,6 +377,16 @@ export function LibrarySection({ settings, patch }: SectionProps): ReactElement 
             />
           </div>
         </div>
+      </div>
+
+      <div className="section">
+        <div className="section__title">{t('settingsLibrary.coverSize.title')}</div>
+        {/* Every Library tab draws its covers at this size (LibraryGrid.tsx). */}
+        <CoverSizeRow
+          focusKey={fk(SECTION, 'coverSize')}
+          value={settings.ui.libraryCoverScale}
+          onChange={(scale) => patch({ ui: { libraryCoverScale: scale } })}
+        />
       </div>
 
       <div className="section">

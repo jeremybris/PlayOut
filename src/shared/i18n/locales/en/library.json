@@ -58,12 +58,6 @@
     "label": "Games",
     "rail": "Jump to section"
   },
-  "coverSize": {
-    "label": "Cover size",
-    "value": "Cover size {n}%",
-    "smaller": "Smaller covers",
-    "larger": "Larger covers"
-  },
   "filters": {
     "pill": "Filters",
     "pillCount": "Filters ({n})",

@@ -20,10 +20,6 @@ export const FOLDERS_KEY = 'library:folders'
 export const SORT_KEY = 'library:sort'
 export const CATEGORY_KEY = 'library:category'
 export const GRID_KEY = 'library:grid'
-/** The cover-size slider left of the grid (CoverSizeSlider.tsx): its track, and its − / + buttons. */
-export const COVER_SIZE_KEY = 'library:cover-size'
-export const COVER_SMALLER_KEY = 'library:cover-size:smaller'
-export const COVER_LARGER_KEY = 'library:cover-size:larger'
 export const IMPORT_KEY = 'library:import'
 /** The X right of the Filters pill (deletes the tab shown). */
 export const DELETE_TAB_KEY = 'library:delete-tab'

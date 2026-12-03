@@ -158,13 +158,10 @@ export function LibraryScreen({ leaving, onLeft }: LibraryScreenProps): ReactEle
   const showUninstalled = useSettingsStore((s) => s.settings?.library.showUninstalled ?? true)
   const showHidden = useSettingsStore((s) => s.settings?.library.showHidden ?? false)
   const showDuplicates = useSettingsStore((s) => s.settings?.library.showDuplicates ?? false)
-  // One cover size for every tab (the slider left of the grid); followed by both windows like other ui settings.
+  // One cover size for every tab (Settings > Library > Cover size); followed by both windows like other ui settings.
   const coverScale = useSettingsStore((s) => s.settings?.ui.libraryCoverScale ?? 1)
   // Settings > Library "Icons for tabs": the tabs show their filters' icons instead of their names.
   const tabIcons = useSettingsStore((s) => s.settings?.ui.libraryTabIcons ?? true)
-  const onCoverScale = useCallback((scale: number) => {
-    void useSettingsStore.getState().update({ ui: { libraryCoverScale: scale } })
-  }, [])
   const visibility = useMemo(
     () => ({ library: { showUninstalled, showHidden } }),
     [showUninstalled, showHidden]
@@ -912,7 +909,6 @@ export function LibraryScreen({ leaving, onLeft }: LibraryScreenProps): ReactEle
                 initialScroll={initialScroll}
                 onScrollChange={onScrollChange}
                 coverScale={coverScale}
-                onCoverScale={onCoverScale}
               />
             </>
           )}

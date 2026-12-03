@@ -68,6 +68,16 @@
       "played": "Más jugados"
     }
   },
+  "coverSize": {
+    "title": "Portadas",
+    "label": "Tamaño de las portadas",
+    "description": "El tamaño de las portadas en todas las pestañas de la Biblioteca: las portadas más pequeñas caben más juegos por fila, las más grandes menos. Mientras lo ajustas, una vista previa muestra tus portadas al tamaño elegido.",
+    "smaller": "Portadas más pequeñas",
+    "larger": "Portadas más grandes",
+    "value": "Tamaño de las portadas {n}%",
+    "percent": "{n} %",
+    "preview": "Vista previa de las portadas al {n} %"
+  },
   "visibility": {
     "title": "Visibilidad",
     "showHidden": {

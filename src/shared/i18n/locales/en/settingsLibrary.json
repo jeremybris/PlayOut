@@ -68,6 +68,16 @@
       "played": "Most Played"
     }
   },
+  "coverSize": {
+    "title": "Covers",
+    "label": "Cover size",
+    "description": "How big the covers are in every Library tab: smaller covers fit more games per row, bigger ones fewer. A preview shows your covers at the chosen size while you adjust it.",
+    "smaller": "Smaller covers",
+    "larger": "Larger covers",
+    "value": "Cover size {n}%",
+    "percent": "{n}%",
+    "preview": "Cover preview at {n}%"
+  },
   "visibility": {
     "title": "Visibility",
     "showHidden": {

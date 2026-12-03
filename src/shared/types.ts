@@ -1521,7 +1521,7 @@ export interface Settings {
     /** Per Library tab id: how far its grid was scrolled, so each tab opens scrolled where it was left. */
     libraryScroll: Record<string, LibraryScrollPosition>
     /**
-     * Size of the Library's covers, every tab alike (the slider on the grid's left): a step of COVER_SCALE_STEPS
+     * Size of the Library's covers, every tab alike (Settings > Library > Cover size): a step of COVER_SCALE_STEPS
      * (shared/cover-scale.ts) times the original 240x360u. Default 1 (the original size).
      */
     libraryCoverScale: number

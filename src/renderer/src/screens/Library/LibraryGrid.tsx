@@ -42,8 +42,6 @@ import {
 } from '../../lib/windowing'
 import { registerCardFocuser } from '../../lib/popupOpeners'
 import { copiesFor } from '../../state/favorite'
-import { CoverSizeSlider } from './CoverSizeSlider'
-import { coverSizeKeyAt } from './coverSizeTarget'
 import { GRID_KEY, INITIAL_ROWS, LIBRARY_ROW, MAX_COLUMNS, ROW_OVERSCAN } from './keys'
 
 export interface LibraryGridProps {
@@ -72,10 +70,8 @@ export interface LibraryGridProps {
   initialScroll?: LibraryScrollPosition | null
   /** The grid was scrolled (by the user, a wheel, or a focus move): where to now; null = the top. */
   onScrollChange?: (position: LibraryScrollPosition | null) => void
-  /** Cover size, every tab alike (settings.ui.libraryCoverScale): 1 = the original 240x360u. */
+  /** Cover size, every tab alike (settings.ui.libraryCoverScale, set in Settings > Library): 1 = the original 240x360u. */
   coverScale?: number
-  /** The cover-size slider picked a size; without it the slider is not shown. */
-  onCoverScale?: (scale: number) => void
 }
 
 interface Metrics {
@@ -111,8 +107,7 @@ export const LibraryGrid = memo(function LibraryGrid({
   active,
   initialScroll = null,
   onScrollChange,
-  coverScale = 1,
-  onCoverScale
+  coverScale = 1
 }: LibraryGridProps): ReactElement {
   const t = useT()
   const { ref, focusKey } = useFocusable<object, HTMLDivElement>({
@@ -122,7 +117,6 @@ export const LibraryGrid = memo(function LibraryGrid({
   })
   const viewportRef = useRef<HTMLDivElement>(null)
   const probeRef = useRef<HTMLDivElement>(null)
-  const sliderRef = useRef<HTMLDivElement>(null)
 
   const indexById = useMemo(() => new Map(games.map((g, i) => [g.id, i])), [games])
   const count = games.length
@@ -406,22 +400,6 @@ export const LibraryGrid = memo(function LibraryGrid({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [metrics])
 
-  // D-pad left from the first column: to the cover-size slider's part level with the card (not Norigin's nearest
-  // corner, which picks − for most rows).
-  const leftToSlider = useCallback(
-    (direction: string, game: Game): boolean => {
-      if (direction !== 'left' || !onCoverScale) return true
-      if ((indexById.get(game.id) ?? 1) % columns !== 0) return true
-      const card = viewportRef.current?.querySelector('.library__card[data-focused="true"]')
-      const rect = card?.getBoundingClientRect()
-      const key = rect ? coverSizeKeyAt(sliderRef.current, rect.top + rect.height / 2) : null
-      if (!key) return true
-      void setFocus(key)
-      return false
-    },
-    [onCoverScale, indexById, columns]
-  )
-
   const renderCard = useCallback(
     (game: Game): ReactNode => (
       <GameCard
@@ -432,11 +410,10 @@ export const LibraryGrid = memo(function LibraryGrid({
         onSelect={onOpen}
         onFocus={handleCardFocus}
         copies={copies.get(game.id)}
-        onArrowPress={leftToSlider}
         className="library__card"
       />
     ),
-    [platformsById, onOpen, handleCardFocus, copies, leftToSlider]
+    [platformsById, onOpen, handleCardFocus, copies]
   )
 
   const children: ReactNode[] = []
@@ -450,58 +427,37 @@ export const LibraryGrid = memo(function LibraryGrid({
     for (let i = first; i < last; i++) children.push(renderCard(games[i]!))
   }
 
-  // D-pad right from the cover-size slider: back to the remembered card (the row the slider was entered from).
-  const focusGridFromSlider = useCallback((): boolean => {
-    const game = games[pinnedIndex]
-    if (!game) return true
-    const key = cardFocusKey(LIBRARY_ROW, game.id)
-    if (doesFocusableExist(key)) void setFocus(key)
-    else jumpTo(pinnedIndex)
-    return false
-  }, [games, pinnedIndex, jumpTo])
-
   return (
-    <>
-      <FocusContext.Provider value={focusKey}>
+    <FocusContext.Provider value={focusKey}>
+      <div
+        ref={viewportRef}
+        className={cx(
+          'library__viewport',
+          direction === 1 && 'library__viewport--from-right',
+          direction === -1 && 'library__viewport--from-left'
+        )}
+        style={{ '--library-cover-scale': coverScale } as CSSProperties}
+      >
+        <div ref={probeRef} className="library__probe" aria-hidden="true" />
         <div
-          ref={viewportRef}
-          className={cx(
-            'library__viewport',
-            direction === 1 && 'library__viewport--from-right',
-            direction === -1 && 'library__viewport--from-left'
-          )}
-          style={{ '--library-cover-scale': coverScale } as CSSProperties}
+          ref={ref}
+          className="library__grid"
+          role="list"
+          aria-label={t('library.grid.label')}
+          style={{ '--cols': columns } as CSSProperties}
         >
-          <div ref={probeRef} className="library__probe" aria-hidden="true" />
-          <div
-            ref={ref}
-            className="library__grid"
-            role="list"
-            aria-label={t('library.grid.label')}
-            style={{ '--cols': columns } as CSSProperties}
-          >
-            {children}
-          </div>
+          {children}
         </div>
-        <SectionRail
-          sections={sections}
-          sort={sort}
-          reversed={sortReversed}
-          current={sectionIndexAt(sections, Math.min(topIndex, Math.max(0, count - 1)))}
-          onJump={jumpTo}
-          onWheel={(deltaY) => viewportRef.current?.scrollBy({ top: deltaY })}
-        />
-      </FocusContext.Provider>
-      {/* Beside the grid's container, not in it: D-pad up / down there are the slider's, never a section jump. */}
-      {onCoverScale ? (
-        <CoverSizeSlider
-          value={coverScale}
-          onChange={onCoverScale}
-          onRight={focusGridFromSlider}
-          containerRef={sliderRef}
-        />
-      ) : null}
-    </>
+      </div>
+      <SectionRail
+        sections={sections}
+        sort={sort}
+        reversed={sortReversed}
+        current={sectionIndexAt(sections, Math.min(topIndex, Math.max(0, count - 1)))}
+        onJump={jumpTo}
+        onWheel={(deltaY) => viewportRef.current?.scrollBy({ top: deltaY })}
+      />
+    </FocusContext.Provider>
   )
 })
 
