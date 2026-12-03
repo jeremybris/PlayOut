@@ -1,5 +1,23 @@
 [
   {
+    "date": "2026-10-14",
+    "title": "The House of the Dead 2 VR (Dreamcast)",
+    "author": "mikermak",
+    "status": "v0.4-test1 (test release)",
+    "group": "debut",
+    "outside": true,
+    "accent": "#e0443a",
+    "tags": ["PCVR", "Quest standalone", "light gun", "built on Flycast"],
+    "summary": "The Dreamcast House of the Dead 2 played in VR through a fork of the Flycast emulator: the game runs as it is, its 3D scenes are rebuilt around you in stereo with a wider view, and each controller is a light gun with recoil, haptics and slide-rack reloading. Bring your own copy of the game (.chd, .gdi, .cue or .cdi). It differs from the mods for the original Windows PC release.",
+    "highlights": [
+      "Windows build (start flycast.exe with SteamVR, Quest Link or Virtual Desktop) and Quest APK on each release",
+      "Two players with a gun in each hand; the agent's hands are made from your own copy of the game",
+      "Needs your own Dreamcast copy of the game; tested on the PAL and US releases, PCVR still marked untested by the author"
+    ],
+    "source": "https://github.com/mikermak/hotd2-vr",
+    "video": null
+  },
+  {
     "date": "2026-11-23",
     "title": "Jak and Daxter Quest VR",
     "author": "moistman42069",

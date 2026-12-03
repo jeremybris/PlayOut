@@ -35,7 +35,7 @@ describe('pickVrAsset', () => {
     expect(picked?.asset.name).toBe('Mod-v1-Windows.zip')
   })
 
-  it('picks the Windows zip of VR-WakerHD, TPVR and Jak and Daxter Quest VR (their real release files)', () => {
+  it('picks the Windows zip of VR-WakerHD, TPVR, Jak and Daxter Quest VR and HOTD2 VR (their real release files)', () => {
     const waker = [
       'required_packages.txt',
       'VR-WakerHD-Linux-0.7.0-x86_64.AppImage',
@@ -61,9 +61,13 @@ describe('pickVrAsset', () => {
     expect(pickVrAsset(jak, { pattern: null, tag: 'v0.1.9' })?.asset.name).toBe(
       'JakQuestVR-0.1.9-windows.zip'
     )
+    const hotd2 = ['hotd2-vr-pcvr.zip', 'hotd2-vr-quest.apk'].map(asset)
+    expect(pickVrAsset(hotd2, { pattern: null, tag: 'v0.4-test1' })?.asset.name).toBe(
+      'hotd2-vr-pcvr.zip'
+    )
   })
 
-  it('lists VR-WakerHD, TPVR and Jak and Daxter Quest VR in the bundled catalog, on GitHub', () => {
+  it('lists VR-WakerHD, TPVR, Jak and Daxter Quest VR and HOTD2 VR in the bundled catalog, on GitHub', () => {
     const { mods } = parseCatalog(
       readFileSync(join(__dirname, '../../../resources/vr/vr-mods.json'), 'utf8')
     )
@@ -71,6 +75,7 @@ describe('pickVrAsset', () => {
     expect(repos).toContain('VR-WakerHD/VR-WakerHD')
     expect(repos).toContain('JoeyAW/TPVR')
     expect(repos).toContain('moistman42069/JakAndDaxter-Quest-VR')
+    expect(repos).toContain('mikermak/hotd2-vr')
   })
 
   it('keeps plain files VR mods ship (a .uevrz profile, a .dll, a .pak)', () => {
