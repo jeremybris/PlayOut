@@ -8,7 +8,6 @@ import {
   topLayerFocusKey
 } from '../input/actions'
 import { doesFocusableExist, getCurrentFocusKey, setFocus, useFocusable } from '../input/focus'
-import { useUiStore } from '../state/ui'
 
 /**
  * Focus isolation for modals and sheets.
@@ -19,7 +18,7 @@ import { useUiStore } from '../state/ui'
  * preferred) focusable; when it is released (the `closing` option turning true, or unmount) it pops the
  * layer and restores the previous focus. When that element vanished with the modal (the card that opened
  * it was hidden or removed), focus lands in the layer that is now on top instead, so directional input
- * keeps working; the root case is the Home and Library views' own focus effects.
+ * keeps working; the root case is the Library view's own focus effects.
  */
 export interface FocusLayerOptions {
   /** Focus key of the container; children's keys are conventionally prefixed with it. */
@@ -76,8 +75,6 @@ export function useFocusLayer<E extends HTMLElement = HTMLElement>(
 
   /** The element focused before this layer took focus (set on mount). */
   const previous = useRef<string | null>(null)
-  /** The screen under this layer when it opened: no restore once another screen shows (it places focus itself). */
-  const screen = useRef(useUiStore.getState().screen)
   /** True once this mount's layer was popped (by closing or unmount); the release then runs once. */
   const released = useRef(true)
   const latest = useRef({ restoreFocus })
@@ -101,9 +98,6 @@ export function useFocusLayer<E extends HTMLElement = HTMLElement>(
     // card) is gone, and a modal that replaces this one has mounted and taken over the restore.
     const timer = setTimeout(() => {
       pendingRestore = null
-      // The layer closed by switching screens (a game page's chip opened the Library): the target was on the screen
-      // that is gone, and the new one focuses its own card.
-      if (useUiStore.getState().screen !== screen.current) return
       // A layer pushed after this one is on top (a modal replaced this one and already holds focus):
       // restoring here would pull focus out from under it.
       if (layerOrder(topLayer()) > order) return
@@ -130,7 +124,6 @@ export function useFocusLayer<E extends HTMLElement = HTMLElement>(
       previous.current = current && doesFocusableExist(current) ? current : null
     }
     released.current = false
-    screen.current = useUiStore.getState().screen
     pushLayer(layerId, focusKey)
     if (focusOnMount) void setFocus(focusKey)
     return release

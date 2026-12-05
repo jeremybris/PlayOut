@@ -16,11 +16,7 @@
     "title": "Panel",
     "clock": {
       "label": "Reloj de 24 horas",
-      "description": "Muestra el reloj de la barra del sistema como 19:30 en lugar de 7:30 PM."
-    },
-    "recent": {
-      "label": "Juegos de la portada",
-      "description": "Cuántos juegos muestra la fila de la portada (Jugados recientemente, Añadidos recientemente, Favoritos o Más jugados: Ajustes › Biblioteca)."
+      "description": "Muestra los relojes del panel rápido y de la superposición del juego como 19:30 en lugar de 7:30 PM."
     },
     "animations": {
       "label": "Animaciones",

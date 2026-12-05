@@ -112,9 +112,6 @@ export interface Toast {
 
 export type InputMethod = 'gamepad' | 'keyboard' | 'mouse' | 'touch'
 
-/** The full-screen view under the modal stack: the Home dashboard or the Library grid below it. */
-export type Screen = 'home' | 'library'
-
 /**
  * The Library view: the shown tab and its filters and sort (copied from the tab, and saved back to it: state/
  * libraryTabs.ts), plus the search, which is the view's only.
@@ -195,12 +192,11 @@ export const DEFAULT_LIBRARY_FILTERS: LibraryFilters = {
 }
 
 export interface UiState {
-  /** Which full-screen view is shown; the Library keeps its DOM through its exit animation (App). */
-  screen: Screen
-  setScreen(screen: Screen): void
-  /** Focus key of the Home element that was focused when the Library opened; Home restores it on return. */
-  homeFocusKey: string | null
-  setHomeFocusKey(key: string | null): void
+  /**
+   * The Library (PlayOut's only full-screen view) can show: its saved tabs are restored and the last session's tab is
+   * active (state/libraryTabs.ts restoreLibraryTabs). Until then App shows a loading screen, so no other tab flashes.
+   */
+  libraryReady: boolean
   library: LibraryFilters
   setLibraryFilters(patch: Partial<LibraryFilters>): void
   /**
@@ -249,7 +245,7 @@ export interface UiState {
   /** Show a toast; returns its id. Default duration 4 s (6 s for errors). */
   toast(text: string, kind?: ToastKind, durationMs?: number): number
   dismissToast(id: number): void
-  /** The game whose hero/meta the Home screen shows (last focused card). */
+  /** The game of the last focused card (the Library's hero backdrop follows it). */
   focusedGameId: string | null
   setFocusedGame(id: string | null): void
   inputMethod: InputMethod
@@ -294,14 +290,7 @@ function sameModal(a: Modal, b: Modal): boolean {
 }
 
 export const useUiStore = create<UiState>()((set, get) => ({
-  screen: 'home',
-  setScreen(screen) {
-    if (get().screen !== screen) set({ screen })
-  },
-  homeFocusKey: null,
-  setHomeFocusKey(key) {
-    if (get().homeFocusKey !== key) set({ homeFocusKey: key })
-  },
+  libraryReady: false,
   library: DEFAULT_LIBRARY_FILTERS,
   setLibraryFilters(patch) {
     set((s) => ({ library: { ...s.library, ...patch } }))
@@ -332,8 +321,7 @@ export const useUiStore = create<UiState>()((set, get) => ({
     if (gameId === null) {
       set({
         library: { ...DEFAULT_LIBRARY_FILTERS, ...view, tab: tabId },
-        modals: [],
-        screen: 'library'
+        modals: []
       })
       return
     }
@@ -345,21 +333,14 @@ export const useUiStore = create<UiState>()((set, get) => ({
         Object.entries(s.libraryScroll).filter(([id]) => id !== tabId)
       ),
       libraryFocusRequest: { gameId, n: nextId++ },
-      // Home, on return, lands on this game's card (focusedGameId) rather than on a card from an earlier visit.
-      homeFocusKey: s.screen === 'home' ? null : s.homeFocusKey,
-      modals: [],
-      screen: 'library'
+      modals: []
     }))
   },
 
   modals: [],
   openModal(modal) {
     const state = get()
-    if (
-      modal.type === 'settings' &&
-      state.screen === 'library' &&
-      state.library.tab === LIBRARY_SETTINGS_TAB
-    ) {
+    if (modal.type === 'settings' && state.library.tab === LIBRARY_SETTINGS_TAB) {
       set({ settingsTabRequest: { section: modal.section, n: nextId++ } })
       return 0
     }
@@ -440,9 +421,4 @@ export function topModal(): OpenModal | undefined {
 /** React hook: true when at least one modal is open. */
 export function useModalOpen(): boolean {
   return useUiStore((s) => s.modals.length > 0)
-}
-
-/** React hook: the full-screen view currently shown. */
-export function useScreen(): Screen {
-  return useUiStore((s) => s.screen)
 }

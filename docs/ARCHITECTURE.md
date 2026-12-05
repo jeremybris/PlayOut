@@ -7,8 +7,8 @@ It is driven by mouse/keyboard, gamepad and touch.
 
 Version 1 scope: installed games plus, per store account the user signs in to, the owned-but-not-installed games
 shown greyed out with an Install action (§4.8), artwork and metadata from SteamGridDB, IGDB, ScreenScraper,
-TheGamesDB, Steam and HowLongToBeat, play-session tracking, and a system bar (battery, network, Bluetooth, volume,
-power, clock) with a quick "performance" panel (power mode, brightness, volume, CPU/RAM).
+TheGamesDB, Steam and HowLongToBeat, play-session tracking, and a quick panel opened from the Library's Power button
+(battery, network, Bluetooth, volume, clock, power mode, brightness, CPU/RAM, sleep / restart / shut down).
 
 The research that backs the exact integration details lives in `docs/research/` (SUMMARY.md first).
 
@@ -105,10 +105,9 @@ src/renderer/src/
   state/               zustand stores: library, ui, settings, system                         [ui-shell]
   input/               gamepad.ts, keyboard.ts, focus.ts (spatial nav init), touch.ts        [ui-shell]
   styles/              tokens.css, base.css                                                  [ui-shell]
-  components/          SystemBar, HeroBackdrop, GameCard, GameRow, Pill, Chip, Button, IconButton, StatBlock,
+  components/          GameCard, GameRow, Pill, Chip, Button, IconButton, StatBlock,
                        PlatformBadge, Modal, Toast, OnScreenKeyboard                         [ui-shell]
-  screens/Home/        Home, RecentRow, EmptyState (hero + Recent row; the Library view sits below)  [ui-shell]
-  screens/Library/     full-screen library grid: tab band, header filters, windowed grid,
+  screens/Library/     PlayOut's only full-screen view: tab band, header filters + X + Power, windowed grid,
                        SettingsTab.tsx (the 'Settings' tab: the Settings menu, §6.1)          [ui-shell]
   state/installs.ts    zustand map gameId -> InstallProgress fed by 'install:progress'        [ui-shell]
   screens/GameDetail/  detail modal                                                          [ui-detail]
@@ -160,14 +159,6 @@ See `src/shared/types.ts`. Key points:
   Visibility rule (`lib/library.ts` `visibleGames`): `installed || (showUninstalled && (owned || previously installed))`;
   because `mergeOwned` deletes a game that lost `owned`, was never installed and has no sessions, "previously
   installed" is every remaining uninstalled record, so the renderer test stays `(installed || showUninstalled) && (!hidden || showHidden)`.
-  Home's Recent row is its own list over the visible games (`lib/recent.ts` `recentlyPlayed`): every game playable
-  here (never a stale recompilation stand-in, `staleStandIns`), plus, only on a PC paired with at least one host
-  (`isStreamingClient`: `StreamingStatus.client.hosts`; a PC with no host keeps its installed games only), the games
-  not installed here that were played (`lastPlayed` set: on this PC, or on a paired PC through
-  the play time sync, the host's offer and the last played relay) and pass `obtainableHere` (a host's game that streams or downloads, a
-  game a store account `owned`, a record a host also has); never-played games that are not installed never pad it,
-  and a played record that is neither installed, owned nor on a host is left out. One game is one card (the
-  Library's groups), dated by the latest play of those copies, shown as a copy installed here when there is one.
 - `AccountStatus`, `OwnedGame`, `ImportOwnedResult`, `InstallResult`, `InstallState` and `InstallProgress` (all in
   `types.ts`, "Store accounts and installs") are the account/install contract described in §4.8 and §5.
   `StoreSourceId` (`Exclude<SourceId, 'manual' | 'rom'>`) now lives in `types.ts` and is re-exported by `platforms.ts`.
@@ -1168,7 +1159,7 @@ serves one game's list (`getAchievements`, cached 10 min, errors not cached).
   (0.4/s); unchanged answers are written quietly. Later scans, imports and panel opens size only what is new. `install-size:progress` ({ done, total, remaining, paused, current }, both passes summed; `current` names the game
   being measured) drives the
   header's "sizes N left" and `components/ScanBars.tsx`, a bar along the bottom edge (stacked with the review scores bar) that sets `--scan-bar-h` on
-  <html> while it shows, so the Library band, the button hints and Home's chevron move up by its height.
+  <html> while it shows, so the Library band and the button hints move up by its height.
 - **Cache and background fill.** Every store answer (`steam:<appId>`, `gog:<id>`, `search:<title key>`, `req:<appId>`)
   goes through `size-cache.ts` (`userData/install-sizes.json`, 30 days, "none" kept, failures not), so a re-import or
   a second copy asks no store. `fillStoreSizes` walks every not-installed (or unmeasurable) game without a fresh
@@ -1537,23 +1528,25 @@ AccountStatus`, `importOwned(sources?: StoreSourceId[]): ImportOwnedResult`, `in
 
 ### 6.1 Screens and flows
 
-- **Home**: hero backdrop (focused game's hero, blurred cover as fallback) with left/bottom gradients; top-left the
-  focused game's logo (or title text) and meta line `Played 19.6 hours · RPG · 2026 · Steam`; top-right the system bar
-  pill: search | volume, Bluetooth, Wi-Fi | battery %, power, clock (as in the reference screenshot). Directly above
-  the Recent row sit two glass quick-action pills, **Settings** and **Exit** (the exit pill opens the power menu), per
-  `docs/research/winhanced-design.md` §2.7. Below: the **Recent Games** row (last played on this PC or a paired one, installed here or not when this PC can
-  get the game: `lib/recent.ts`; `settings.ui.recentCount`).
-  A down chevron hints at the Library view below. The hero/meta update to the focused card.
-- **Library** view (`screens/Library`, `docs/screenshots/library.png`): down from the Recent row, RB, a vertical
-  wheel or an upward swipe replaces Home with the full-screen library (Home's content slides up and fades, the hero
-  backdrop stays and tints the view's translucent bands; `--dur-screen`). A top band holds LB · tabs · RB: **Settings**
+- **Library** view (`screens/Library`, `docs/screenshots/library.png`): PlayOut's only full-screen view (there is no
+  Home screen). App renders it once `restoreLibraryTabs` made the last session's tab (`settings.ui.libraryTab`, else
+  the first tab) active and set `ui.libraryReady`; until then a plain loading screen (`StartupScreen`) shows, so no
+  other tab flashes first (a library that failed to load with no saved tabs shows the view once both loads ended;
+  `hooks/useLibraryShown.ts` shows it anyway after 10 s should a load never end, and `restoreLibraryTabs` sets
+  `libraryReady` in a `finally`). The header ends with the X and the **Power** button (Quick panel); the Settings
+  tab, whose body replaces the header, keeps the Power button alone in a header row at the top right (down from the tabs still enters the menu:
+  TabStrip `onDown`; up from the menu's top-right controls reaches Power).
+  Below a 5:4 aspect ratio the search field and the pills shrink (to 12vw each) so the X and Power stay on screen.
+  A top band holds LB · tabs · RB: **Settings**
   (tab id `settings`, always first), then the user's tabs (`settings.ui.libraryTabs`, `LibraryTabDef`: an id, the
   Filters choices, a sort and its direction, and the search), each named by its filters (`lib/libraryTabs.ts`
   `tabName`: the choices of a filter joined by " + ", the filters by " · ", "All Games" for none), then a **+** that
   adds a tab (All Games on Playable First); the strip scrolls horizontally when they do not fit. LB/RB (Q/E) switch
   tabs (the fallback when the shown tab was removed is the first of the user's tabs); the accent underline slides and
   the grid slides in from the side of travel (`--dur-tab`). An **X** right of the Filters pill deletes the tab shown
-  (never the last one; its right, else left, neighbour is shown).
+  (never the last one; its right, else left, neighbour is shown). Right of the X, styled like it and in the same focus
+  row, the **Power** button (`POWER_KEY`) opens the quick panel (`{ type: 'quickpanel' }`: power menu, volume,
+  brightness, downloads).
   Saved tabs (`state/libraryTabs.ts`): `activateTab` copies a tab's filters, sort and search into the view
   (`ui.library`) and saves `ui.libraryTab`; every change in the header goes through `updateActiveTab`, which
   updates the view at once and saves the tab as the view stands after a 400 ms pause (one settings write per burst of
@@ -1629,25 +1622,18 @@ AccountStatus`, `importOwned(sources?: StoreSourceId[]): ImportOwnedResult`, `in
   that one choice (plus Hidden for a hidden game while hidden games are not shown) is shown, its sort kept and its search
   cleared, or a new tab with it is added at the end (no tab of the user's is overwritten); then `ui.showInLibrary`
   loads it into the view, every modal closes,
-  the screen switches to the Library and `libraryFocusRequest` makes Library.tsx focus the game's card once
-  interactive (after its own focus recovery, which would take the first card). `useFocusLayer` does not restore
-  focus when the screen changed while the layer was open, so the closing game page does not pull focus back to a
-  hidden Home card. Filters, the active tab and the per-tab focused card live in the ui store for the
+  and `libraryFocusRequest` makes Library.tsx focus the game's card once
+  interactive (after its own focus recovery, which would take the first card). Filters, the active tab and the per-tab focused card live in the ui store for the
   session (`lib/libraryView.ts` holds the pure selectors; tab labels prefer `Platform.shortName`). The grid is a
   6-column (5 at 1280x800) CSS grid of GameCards inside a vertical scroll viewport, windowed by rows
   (`LibraryGrid.tsx` reuses `lib/windowing.ts`; spacers span the omitted rows as grid tracks and the pinned row
   follows the focused game's id): A opens the detail panel, X favourites, Y focuses and activates the search field.
   The band tints follow the settled hero (`useHeroGame`) through a blurred `HeroBackdrop`. The bottom band holds
-  **Library Import** (opens Add Games) and the button hints. B / Escape, up from the tabs, a deliberate wheel up at
-  an already resting top of the active tab's scroller (the grid viewport, or the Settings menu's section pane on
-  the Settings tab; `lib/wheelExit.ts`: never the momentum that scrolled it there or opened the view, never under a modal
-  or the on-screen keyboard) or a downward swipe there return Home with the previously focused card restored
-  (`ui.homeFocusKey`). The Settings tab remembers its section the way the grid tabs remember their card: the
-  section entry's key in `ui.libraryFocus[settings]`, the panel's preferred child when it mounts again. Home and the Library are Norigin focus boundaries, so directional moves
-  never cross between them while both are mounted; the Library re-takes focus whenever it becomes interactive with
-  focus outside it (a card hidden from the detail panel, a re-open during the exit animation).
-- **Empty state**: when the library is empty the Recent row holds a single dashed **Add Games** tile (focused by default)
-  which opens the Add Games modal. The tile also appears at the end of the Recent row when the library is not empty.
+  **Library Import** (opens Add Games) and the button hints. B / Escape at the view's top level does nothing (there
+  is no screen behind it); the right stick scrolls what is shown (`input/stickScroll.ts`). The Settings tab remembers its section the way the grid tabs remember their card: the
+  section entry's key in `ui.libraryFocus[settings]`, the panel's preferred child when it mounts again. The Library is a Norigin focus boundary; it re-takes focus whenever
+  it becomes interactive with focus outside it (at start, a card hidden from the detail panel).
+- **Empty state**: an empty library shows the Library's empty grid; **Library Import** opens the Add Games modal.
 - **Add Games** modal: cards for each store (detected / not installed, "Scan" button, result count), the ROM folder (the Emulation folder's roms folder; "Change Emulation folder"
   -> folder picker -> `emulationDir` -> scan -> summary of systems found and unknown folders), "Add a game (.exe)" and
   "Scan a folder for games". Each store card ends with the store account (`SourceCard`'s account line, stores with a
@@ -1664,8 +1650,7 @@ AccountStatus`, `importOwned(sources?: StoreSourceId[]): ImportOwnedResult`, `in
   bar: Play split-button (menu: alternative emulators, open install folder, open store page, refresh metadata, hide),
   TOTAL PLAY TIME, ACHIEVEMENTS x/y (expands to a list when available), MAIN STORY / MAIN + EXTRAS / COMPLETIONIST,
   then gear (per-game settings: emulator, custom art, title), gauge (quick panel) and star (favorite) icon buttons.
-  B/Esc/close returns to the card that opened it. While any modal is open the Home hero art is dimmed
-  (`HeroBackdrop dimmed`, design 3.1 "page behind"); the rows stay bright.
+  B/Esc/close returns to the card that opened it.
   **Uninstalled games** open the same panel (same layout, stats, menu). The Play split button becomes an **Install**
   button of the same size (download icon, same `PLAY_FOCUS_KEY` so focus never jumps) when the game is not installed
   and its source has an install URI (`installGame`); otherwise a "Not installed" chip replaces it. Pressing Install
@@ -1711,7 +1696,7 @@ AccountStatus`, `importOwned(sources?: StoreSourceId[]): ImportOwnedResult`, `in
 - Keyboard: arrows move, Enter activates, Escape/Backspace back, F = favorite, Tab cycles sections, `/` search, F11 fullscreen.
 - Gamepad (standard mapping, polled each animation frame): D-pad / left stick move (repeat after `repeatDelayMs`, then
   every `repeatRateMs`), A activate, B back, X per-screen secondary (detail: play menu), Y search, LB/RB previous/next
-  row (home) or section (settings), Start/Menu settings, Back/View quick panel, right stick scrolls descriptions/lists.
+  tab (library) or section (settings), Start/Menu settings, Back/View quick panel, right stick scrolls descriptions/lists.
   Rumble (vibrationActuator) on activate when enabled. Button glyph hints at the bottom of each screen.
 - The last focused card of each row is remembered when moving vertically.
 
@@ -1753,7 +1738,7 @@ at 42 %, mock flag `installing`, `docs/screenshots/detail-installing.png`); `scr
   `dependencies` only (the packages the main/preload bundles externalise: zod, protobufjs, fast-xml-parser, @node-steam/vdf,
   electron-log, @electron-toolkit/*). Renderer-only packages (react, zustand, lucide-react, simple-icons, norigin) are
   bundled by Vite and stay in `devDependencies`; `out/web` and every config file are excluded in `electron-builder.yml`.
-- `npm run screenshot [-- home detail ...] [--no-build]` — builds, launches with `--mock --screen=<name> --screenshot=docs/screenshots/<screen>.png` for each screen
+- `npm run screenshot [-- library detail ...] [--no-build]` — builds, launches with `--mock --screen=<name> --screenshot=docs/screenshots/<screen>.png` for each screen
   and fails unless every PNG was (re)written during the run (a capture that cannot get the single-instance lock exits 0 without output).
   The screen names are listed in `scripts/screenshot.mjs`; `settings-metadata` opens Settings on the Metadata section
   (the "Use art from installed store clients" toggle).

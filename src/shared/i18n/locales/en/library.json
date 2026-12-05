@@ -7,12 +7,12 @@
     "options": "Options",
     "search": "Search",
     "settings": "Settings",
-    "home": "Home",
-    "close": "Close",
     "select": "Select"
   },
   "settingsLabel": "Settings",
   "import": "Library Import",
+  "power": "Power",
+  "loading": "Loading library",
   "sort": "Sort",
   "title": {
     "hidden": "Hidden",

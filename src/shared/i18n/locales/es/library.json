@@ -7,12 +7,12 @@
     "options": "Opciones",
     "search": "Buscar",
     "settings": "Ajustes",
-    "home": "Inicio",
-    "close": "Cerrar",
     "select": "Seleccionar"
   },
   "settingsLabel": "Ajustes",
   "import": "Importar a la biblioteca",
+  "power": "Energía",
+  "loading": "Cargando biblioteca",
   "sort": "Ordenar",
   "title": {
     "hidden": "Ocultos",

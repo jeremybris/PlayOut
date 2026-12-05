@@ -123,7 +123,7 @@ export interface CustomFilter {
   gameKeys?: Record<string, string>
 }
 
-/** What Home's row of games shows (settings.ui.homeRow). */
+/** What the removed Home screen's row of games showed (settings.ui.homeRow: retired, kept so saved values load). */
 export const HOME_ROW_MODES = ['recent', 'added', 'favorites', 'played'] as const
 export type HomeRowMode = (typeof HOME_ROW_MODES)[number]
 
@@ -1501,10 +1501,14 @@ export interface Settings {
   ui: {
     startFullscreen: boolean
     clock24h: boolean
+    /**
+     * Retired with the Home screen: how many cards its row showed. Nothing reads it; kept so settings.json files
+     * and the settings patches of older paired PCs (a strict schema) still load.
+     */
     recentCount: number
     /**
-     * What Home's row of games shows (Settings > Library > Front page): 'recent' (Recently Played, the default),
-     * 'added' (Recently Added), 'favorites' (Favorites) or 'played' (Most Played). Its card count is recentCount.
+     * Retired with the Home screen: what its row of games showed ('recent', 'added', 'favorites' or 'played').
+     * Nothing reads it; kept for the same back-compat as recentCount.
      */
     homeRow: HomeRowMode
     animations: boolean

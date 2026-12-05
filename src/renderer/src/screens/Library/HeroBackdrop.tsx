@@ -11,28 +11,20 @@ import {
   settleHeroLayer
 } from './heroLayers'
 
-const log = createLog('home:hero')
+const log = createLog('library:hero')
 
 export interface HeroBackdropProps {
   game: Game | undefined
-  /** Darken the art while a panel sits on top of it (design 3.1 "page behind"). */
-  dimmed?: boolean
-  /** Draw the left and bottom gradients over the art (default true; the Library's blurred copy has none). */
-  gradients?: boolean
 }
 
 /**
- * Full-bleed hero art of the featured game with the left and bottom gradients (design 2.1). A new image is
+ * Full-bleed hero art of the focused game behind the Library (blurred by .library__backdrop). A new image is
  * stacked on top of the current one and faded in once it has loaded (crossfade --dur-hero); the layers
  * underneath, including the art on screen, are kept until the new one has fully faded in and are dropped
  * when that fade ends, so the art never flashes to the background between games, even when focus moves
  * again before the new art has loaded (rules in heroLayers.ts).
  */
-export function HeroBackdrop({
-  game,
-  dimmed = false,
-  gradients = true
-}: HeroBackdropProps): ReactElement {
+export function HeroBackdrop({ game }: HeroBackdropProps): ReactElement {
   const url = game ? heroUrl(game) : undefined
   const blur = game ? heroIsCoverFallback(game) : false
   const [state, setState] = useState(EMPTY_HERO_LAYERS)
@@ -46,7 +38,7 @@ export function HeroBackdrop({
   const settle = (key: number): void => setState((s) => settleHeroLayer(s, key))
 
   return (
-    <div className={cx('backdrop', dimmed && 'backdrop--dimmed')} aria-hidden="true">
+    <div className="backdrop" aria-hidden="true">
       {state.layers.map((layer) => (
         <div
           key={layer.key}
@@ -72,12 +64,6 @@ export function HeroBackdrop({
           />
         </div>
       ))}
-      {gradients ? (
-        <>
-          <div className="backdrop__gradient-left" />
-          <div className="backdrop__gradient-bottom" />
-        </>
-      ) : null}
     </div>
   )
 }

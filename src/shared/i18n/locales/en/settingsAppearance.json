@@ -16,11 +16,7 @@
     "title": "Dashboard",
     "clock": {
       "label": "24-hour clock",
-      "description": "Show the system bar clock as 19:30 instead of 7:30 PM."
-    },
-    "recent": {
-      "label": "Front page games",
-      "description": "How many games the front page's row shows (Recently Played, Recently Added, Favorites or Most Played: Settings › Library)."
+      "description": "Show the clocks of the Quick panel and the in-game overlay as 19:30 instead of 7:30 PM."
     },
     "animations": {
       "label": "Animations",

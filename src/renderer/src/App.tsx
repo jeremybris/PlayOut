@@ -1,32 +1,28 @@
+import { playableHere } from '@shared/recomp-play'
 import type { Game } from '@shared/types'
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
 import { api } from './api/client'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { CoverMenuHost } from './components/CoverMenu'
 import { ScanBars } from './components/ScanBars'
+import { Spinner } from './components/Spinner'
 import { LaunchErrorDialog } from './components/LaunchErrorDialog'
 import { PcSaveConflictDialog } from './components/PcSaveConflictDialog'
 import { ToastHost } from './components/Toast'
-import {
-  MODAL_EXIT_FALLBACK_MS,
-  ModalClosingContext,
-  currentModalExitFallbackMs
-} from './hooks/modalClosing'
+import { ModalClosingContext, currentModalExitFallbackMs } from './hooks/modalClosing'
 import { useActionHandlers } from './hooks/useActionHandlers'
-import { t } from './i18n'
+import { useLibraryShown } from './hooks/useLibraryShown'
+import { t, useT } from './i18n'
 import { initInput, setGamepadNeedsFocus } from './input'
 import { setInputFrozen } from './input/actions'
 import { pauseGamepadWhileOverlayOpen } from './input/overlayPause'
 import { formatPlaytime } from './lib/format'
-import { displayTitle, gamesByPlatform, visibleGames } from './lib/library'
+import { displayTitle, gamesByPlatform, recentGames, visibleGames } from './lib/library'
 import { LIBRARY_ALL_TAB, LIBRARY_SETTINGS_TAB, libraryTabs, sortLibrary } from './lib/libraryView'
 import { createLog } from './lib/log'
-import { homeRowGames, isStreamingClient } from './lib/recent'
 import { isolatedStep } from './lib/startup'
-import { hostGamesShown, withRemoteGames } from './lib/streaming'
 import { AddGamesModal } from './screens/AddGames'
 import { GameDetailModal } from './screens/GameDetail'
-import { HomeScreen } from './screens/Home'
 import { LibraryScreen } from './screens/Library'
 import { QuickPanel } from './screens/QuickPanel'
 import { RecompBrowser, RecompHeldDialog, RecompImageDialog, RecompPage } from './screens/Recomp'
@@ -91,7 +87,6 @@ function firstOwnedUninstalled(games: Game[]): Game | undefined {
  * owned, not installed game and 'detail-installing' the same with a tracked install (the mock seeds one).
  */
 type StartScreen =
-  | 'home'
   | 'library'
   | 'library-large'
   | 'library-settings'
@@ -107,7 +102,7 @@ type StartScreen =
   | 'quickpanel'
   | 'empty'
 
-function startScreen(): StartScreen {
+function startScreen(): StartScreen | null {
   try {
     const value = new URLSearchParams(window.location.search).get('screen')
     if (
@@ -131,13 +126,14 @@ function startScreen(): StartScreen {
   } catch (err) {
     log.warn('could not read the screen query parameter', err)
   }
-  return 'home'
+  // No preset: the Library as the user left it (its saved tab).
+  return null
 }
 
 /**
- * Application shell: loads settings, library and system status, starts the input engine, renders Home,
- * the Library view (kept mounted through its exit animation), the modal stack, toasts, and wires
- * main-process events to toasts and dialogs.
+ * Application shell: loads settings, library and system status, starts the input engine, renders the Library
+ * (PlayOut's only full-screen view: it opens on the tab the user was on last, behind a loading screen until its tabs
+ * are restored), the modal stack, toasts, and wires main-process events to toasts and dialogs.
  */
 export default function App(): ReactElement {
   const loadSettings = useSettingsStore((s) => s.load)
@@ -146,7 +142,6 @@ export default function App(): ReactElement {
   const refreshInstalls = useInstallsStore((s) => s.refresh)
   const openModal = useUiStore((s) => s.openModal)
   const toast = useUiStore((s) => s.toast)
-  const screen = useUiStore((s) => s.screen)
 
   // "Delete the original disc image?" (main/recomp/image-offer.ts): one question at a time, over whatever is open.
   const imageOffers = useRecompImageStore((s) => s.offers)
@@ -265,7 +260,7 @@ export default function App(): ReactElement {
 
   // Global buttons on the root layer: View / '/' F1 search, Start / F10 settings, Y / Menu key the focused
   // cover's options. The Library view takes View itself (it focuses its own search field). The Quick Panel is
-  // reached from the system pill.
+  // reached from the Library's Power button (right of the X).
   useActionHandlers({
     y: () => openFocusedCoverMenu(),
     start: () => {
@@ -278,12 +273,11 @@ export default function App(): ReactElement {
 
   useRestoreLibraryTabs()
   useStartScreen()
-  const library = useExitTransition(screen === 'library')
+  const libraryShown = useLibraryShown()
 
   return (
     <>
-      <HomeScreen />
-      {library.mounted ? <LibraryScreen leaving={library.leaving} onLeft={library.onLeft} /> : null}
+      {libraryShown ? <LibraryScreen /> : <StartupScreen />}
       <ModalHost />
       <CoverMenuHost />
       <ScanBars />
@@ -292,25 +286,14 @@ export default function App(): ReactElement {
   )
 }
 
-/**
- * Keeps a view mounted while it plays its exit animation: `mounted` stays true after `open` turned false
- * until the view calls `onLeft` (its animationend) or the fallback timer fires.
- */
-function useExitTransition(open: boolean): {
-  mounted: boolean
-  leaving: boolean
-  onLeft: () => void
-} {
-  const [mounted, setMounted] = useState(open)
-  if (open && !mounted) setMounted(true)
-  const leaving = mounted && !open
-  const onLeft = useCallback(() => setMounted(false), [])
-  useEffect(() => {
-    if (!leaving) return undefined
-    const timer = setTimeout(onLeft, MODAL_EXIT_FALLBACK_MS)
-    return () => clearTimeout(timer)
-  }, [leaving, onLeft])
-  return { mounted, leaving, onLeft }
+/** What shows while the settings and the library load: the page colour and a spinner, never another tab. */
+function StartupScreen(): ReactElement {
+  const t = useT()
+  return (
+    <div className="startup-screen">
+      <Spinner size="lg" label={t('library.loading')} />
+    </div>
+  )
 }
 
 /**
@@ -345,7 +328,8 @@ function useStartScreen(): void {
     if (applied.current || !loaded || !settingsLoaded) return
     applied.current = true
     const screen = startScreen()
-    const { openModal, setScreen, rememberLibraryFocus } = useUiStore.getState()
+    if (!screen) return
+    const { openModal, rememberLibraryFocus } = useUiStore.getState()
     switch (screen) {
       case 'library': {
         // Opened on the first greyed (owned, not installed) card when there is one, so the capture shows the
@@ -354,7 +338,6 @@ function useStartScreen(): void {
         const greyed = firstOwnedUninstalled(games)
         activateTab(LIBRARY_ALL_TAB)
         if (greyed) rememberLibraryFocus(useUiStore.getState().library.tab, greyed.id)
-        setScreen('library')
         break
       }
       case 'library-large': {
@@ -374,12 +357,10 @@ function useStartScreen(): void {
         )
         const middle = shown[Math.floor(shown.length / 2)]
         if (middle) rememberLibraryFocus(view.tab, middle.id)
-        setScreen('library')
         break
       }
       case 'library-settings':
         activateTab(LIBRARY_SETTINGS_TAB)
-        setScreen('library')
         break
       case 'detail-coop': {
         // The first installed game with a Co-Op handler (the Co-Op badge and the Play | Co-Op button).
@@ -390,24 +371,12 @@ function useStartScreen(): void {
         break
       }
       case 'detail': {
+        // The most recently played game this PC can play (else the most recently added one).
         const { games } = useLibraryStore.getState()
         const settings = useSettingsStore.getState().settings
-        // The first card of Home's row (lib/recent.ts homeRowGames, as Settings › Library › Front page chooses): the most recently played game this PC can play or get.
-        const { remote, status } = useStreamingStore.getState()
-        const showHostGames = settings?.streaming.showHostGames ?? true
-        const first = homeRowGames(
-          withRemoteGames(
-            visibleGames(games, settings),
-            hostGamesShown(games, remote, showHostGames)
-          ),
-          {
-            mode: settings?.ui.homeRow ?? 'recent',
-            client: isStreamingClient(status),
-            alsoOnHost: remote?.alsoOnHost,
-            showHostGames,
-            showDuplicates: settings?.library.showDuplicates ?? false,
-            count: 1
-          }
+        const first = recentGames(
+          visibleGames(games, settings).filter((g) => playableHere(g)),
+          1
         )[0]
         if (first) openModal({ type: 'detail', gameId: first.id })
         else log.warn('?screen=detail: the library is empty')
@@ -441,7 +410,6 @@ function useStartScreen(): void {
         openModal({ type: 'quickpanel' })
         break
       case 'empty':
-      case 'home':
         break
     }
   }, [loaded, settingsLoaded])

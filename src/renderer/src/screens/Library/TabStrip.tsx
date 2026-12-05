@@ -11,7 +11,7 @@ import {
 } from 'react'
 import { useFocusableControl } from '../../hooks/useFocusableControl'
 import { useLayerId } from '../../hooks/useActionHandlers'
-import { FocusContext, useFocusable, type Direction } from '../../input/focus'
+import { FocusContext, useFocusable } from '../../input/focus'
 import { useT } from '../../i18n'
 import { cx } from '../../lib/cx'
 import { revealLeft } from '../../lib/hScroll'
@@ -29,8 +29,6 @@ export interface TabStripProps {
   tabs: LibraryTab[]
   active: string
   onSelect: (tabId: string) => void
-  /** Up pressed on a tab (nothing lies above the band): return true when handled. */
-  onUp: () => boolean
   /** The "+" after the last tab: adds a tab. */
   onAdd: () => void
   /** The Library is the shown screen: the right stick's left / right scrolls the tabs when they do not fit. */
@@ -40,6 +38,11 @@ export interface TabStripProps {
    * instead of its name, which stays its tooltip and accessible name.
    */
   icons?: boolean
+  /**
+   * Down from a tab: return false to take it (the Settings tab sends it into its menu, past the Power button above
+   * the menu's right end); absent or true, the spatial navigation moves on its own.
+   */
+  onDown?: () => boolean
 }
 
 const UNDERLINE_ON = 'library__tab-underline--on'
@@ -57,10 +60,10 @@ export const TabStrip = memo(function TabStrip({
   tabs,
   active,
   onSelect,
-  onUp,
   onAdd,
   shown = true,
-  icons = false
+  icons = false,
+  onDown
 }: TabStripProps): ReactElement {
   const t = useT()
   const { ref, focusKey } = useFocusable<object, HTMLDivElement>({
@@ -162,10 +165,10 @@ export const TabStrip = memo(function TabStrip({
                   active={tab.id === active}
                   icons={icons}
                   onSelect={onSelect}
-                  onUp={onUp}
+                  onDown={onDown}
                 />
               ))}
-              <AddTab onAdd={onAdd} onUp={onUp} />
+              <AddTab onAdd={onAdd} />
               <span ref={lineRef} className="library__tab-underline" aria-hidden="true" />
             </div>
           </div>
@@ -184,14 +187,14 @@ interface TabProps {
   active: boolean
   icons: boolean
   onSelect: (tabId: string) => void
-  onUp: () => boolean
+  onDown?: () => boolean
 }
 
-const Tab = memo(function Tab({ tab, active, icons, onSelect, onUp }: TabProps): ReactElement {
+const Tab = memo(function Tab({ tab, active, icons, onSelect, onDown }: TabProps): ReactElement {
   const onPress = useCallback(() => onSelect(tab.id), [onSelect, tab.id])
   const onArrowPress = useCallback(
-    (direction: Direction): boolean => (direction === 'up' ? !onUp() : true),
-    [onUp]
+    (direction: string) => (direction === 'down' && onDown ? onDown() : true),
+    [onDown]
   )
   const { ref, props: controlProps } = useFocusableControl<HTMLButtonElement>({
     focusKey: tabFocusKey(tab.id),
@@ -297,22 +300,11 @@ const TabIcons = memo(function TabIcons({
 })
 
 /** The "+" at the end of the tabs: a new tab (All Games, Title A–Z, playable games first) after the last one, shown at once. */
-const AddTab = memo(function AddTab({
-  onAdd,
-  onUp
-}: {
-  onAdd: () => void
-  onUp: () => boolean
-}): ReactElement {
+const AddTab = memo(function AddTab({ onAdd }: { onAdd: () => void }): ReactElement {
   const t = useT()
-  const onArrowPress = useCallback(
-    (direction: Direction): boolean => (direction === 'up' ? !onUp() : true),
-    [onUp]
-  )
   const { ref, props: controlProps } = useFocusableControl<HTMLButtonElement>({
     focusKey: ADD_TAB_KEY,
     onPress: onAdd,
-    onArrowPress,
     scroll: { inline: 'nearest', block: 'nearest' }
   })
   return (

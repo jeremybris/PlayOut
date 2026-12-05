@@ -118,12 +118,6 @@
   "hltb": {
     "hours": "{range} horas"
   },
-  "recent": {
-    "added": "Añadidos recientemente",
-    "favorites": "Favoritos",
-    "played": "Más jugados",
-    "recent": "Juegos recientes"
-  },
   "metadataForm": {
     "enterTitle": "Escribe un título",
     "pickControls": "Elige al menos un control",

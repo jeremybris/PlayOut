@@ -1,11 +1,10 @@
 import type { EmulationMoveRequest } from '@shared/emulation-move'
-import type { HomeRowMode, ScanProgress, SourceId, SourceStatus } from '@shared/types'
-import { Copy, Download, Eye, FolderTree, House, Package, RefreshCw, Save } from 'lucide-react'
+import type { ScanProgress, SourceId, SourceStatus } from '@shared/types'
+import { Copy, Download, Eye, FolderTree, Package, RefreshCw, Save } from 'lucide-react'
 import { useCallback, useEffect, useState, type ReactElement } from 'react'
 import { api } from '../../../api/client'
 import { Button } from '../../../components/Button'
 import { PlatformBadge } from '../../../components/PlatformBadge'
-import { SelectField } from '../../../components/SelectField'
 import { Spinner } from '../../../components/Spinner'
 import { Toggle } from '../../../components/Toggle'
 import { useT, type Translate } from '../../../i18n'
@@ -25,19 +24,6 @@ const SECTION = 'library'
 function samePath(a: string | null | undefined, b: string | null | undefined): boolean {
   const norm = (p: string): string => p.replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase()
   return !!a && !!b && norm(a) === norm(b)
-}
-
-/**
- * Settings > Library > Front page: what Home's row of games shows (settings.ui.homeRow), labelled in the current
- * language (built per render, never kept).
- */
-function homeRowOptions(t: Translate): { value: HomeRowMode; label: string }[] {
-  return [
-    { value: 'recent', label: t('settingsLibrary.frontPage.options.recent') },
-    { value: 'added', label: t('settingsLibrary.frontPage.options.added') },
-    { value: 'favorites', label: t('settingsLibrary.frontPage.options.favorites') },
-    { value: 'played', label: t('settingsLibrary.frontPage.options.played') }
-  ]
 }
 
 type Progress = Record<string, ScanProgress | undefined>
@@ -353,30 +339,6 @@ export function LibrarySection({ settings, patch }: SectionProps): ReactElement 
             onChange={(v) => patch({ library: { copyPcSaves: v } })}
           />
         )}
-      </div>
-
-      <div className="section">
-        <div className="section__title">{t('settingsLibrary.frontPage.title')}</div>
-        <div className="settings-row">
-          <span className="control__icon">
-            <House />
-          </span>
-          <div className="settings-row__text">
-            <span className="settings-row__label">{t('settingsLibrary.frontPage.label')}</span>
-            <span className="settings-row__desc">{t('settingsLibrary.frontPage.description')}</span>
-          </div>
-          <div className="settings-row__actions">
-            {/* A dropdown (the pill opens a list of the three), not a row that cycles. */}
-            <SelectField
-              focusKey={fk(SECTION, 'homeRow')}
-              variant="pill"
-              label={t('settingsLibrary.frontPage.label')}
-              value={settings.ui.homeRow}
-              options={homeRowOptions(t)}
-              onChange={(v) => patch({ ui: { homeRow: v } })}
-            />
-          </div>
-        </div>
       </div>
 
       <div className="section">

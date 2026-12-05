@@ -13,7 +13,7 @@ import { collapseCopies, copyKey, releaseYear, type CopyGroup, type CopyOptions 
 import { formatBytes } from './format'
 
 /**
- * Pure helpers for the games of paired hosts (Streaming, ARCHITECTURE.md §4.13) in the Library, Home, Search and
+ * Pure helpers for the games of paired hosts (Streaming, ARCHITECTURE.md §4.13) in the Library, Search and
  * the game page. The host-only games come already deduplicated from main (RemoteLibrary): a game this PC has too
  * is never among them, so they only need appending to the local pools, never grouping with local copies.
  */

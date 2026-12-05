@@ -256,7 +256,7 @@ function folderCopy(copies: readonly Game[]): Game | undefined {
 }
 
 /**
- * The options menu Y (or a right click) opens over a cover in the Library or on Home: Remove from Queue (a game
+ * The options menu Y (or a right click) opens over a cover in the Library: Remove from Queue (a game
  * waiting in the install queue; Pause / Resume Download for any queued one), Show in Folder, Mark as Completed, Create a
  * filter (the user's own filter, with this game in it) and Custom filters (once there are any: Add to / Remove from each
  * filter, the list staying open), Preferred Copy, which lists the stores the game was found in and picks the one the library

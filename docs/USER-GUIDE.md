@@ -9,14 +9,14 @@ not work.
 Contents
 
 1. [Installing and first start](#1-installing-and-first-start)
-2. [A tour of the home screen](#2-a-tour-of-the-home-screen)
+2. [A tour of the Library](#2-a-tour-of-the-library)
 3. [Adding games](#3-adding-games)
 4. [Playing](#4-playing)
 5. [Emulators](#5-emulators)
 6. [Artwork and metadata](#6-artwork-and-metadata)
 7. [Settings reference](#7-settings-reference)
 8. [Controls](#8-controls)
-9. [System bar and quick panel](#9-system-bar-and-quick-panel)
+9. [Power button and quick panel](#9-power-button-and-quick-panel)
 10. [Troubleshooting](#10-troubleshooting)
 11. [Files and folders](#11-files-and-folders)
 
@@ -72,8 +72,8 @@ GOG...) gets its favourite back only by its own id; only a manual game (its exe 
 another folder) is also matched by its title or file name.
 
 **First start.** PlayOut opens full screen. Press `F11` to switch to a window at any time, or start it with
-`--windowed`. The library is empty, so the Recent row shows one dashed **Add Games** tile, already focused.
-Press `Enter` (keyboard), **A** (gamepad) or tap it and continue with section 3.
+`--windowed`. It opens on the Library; the library is empty, so press **Library Import** at the bottom left
+(`Enter` on the keyboard, **A** on a gamepad, or tap it) and continue with section 3.
 
 **Language.** The first start picks PlayOut's language from Steam's (Steam › Settings › Interface), else from
 Windows', when PlayOut has it, else English; after that it only changes in Settings → System → _Language_. Spanish
@@ -84,32 +84,26 @@ text stays English. To add or correct a language, see [TRANSLATING.md](TRANSLATI
 Windows session. With the portable exe the entry points at the exe itself, so keep it in a fixed folder: if you
 move or delete it, the toggle shows as off the next time you open Settings.
 
-## 2. A tour of the home screen
+## 2. A tour of the Library
 
-- **Hero backdrop.** The focused game's hero art fills the screen (a blurred cover when the game has no hero
-  art) with dark gradients on the left and at the bottom. Top-left: the game's logo (or its title) and a meta
-  line such as `Played 19.6 hours · RPG · 2026 · Steam`.
-- **System pill** (top right): search, volume, Bluetooth, Wi-Fi, battery, power and the clock. Section 9.
-- **Settings** and **Exit** pills sit above the first row. _Exit_ opens the power menu (Exit PlayOut,
-  Minimise, Sleep, Restart, Shut down).
-- **Recent Games** row: the games you played last (how many is set in Settings → Appearance), followed by
-  the **Add Games** tile. On a PC that is not paired with a host, these are the games installed on it. On a PC
-  paired with a host (see Streaming), a game counts when it was played on this PC or on a PC it is paired with,
-  installed here or not: a game you own but have not installed and a paired host's game appear
-  greyed, as in the Library, and **A** opens their page (Install, Stream or Download). A game this PC can
-  neither install nor stream is left out (one only another paired PC has, or one you uninstalled and no
-  longer own), and so is a game that is not installed here and was never played. Hidden games, Settings →
-  Library → _Show games that are not installed_ and Settings → Streaming → _Show games from paired computers_ apply to
-  the row as they do to the Library.
-- **One row per platform**: Steam, Epic Games, GOG, EA App, Battle.net, Ubisoft Connect, Xbox, PC (your
-  manual games) and one row per emulated system that has games, each with a badge, the name and the count.
-  Rows scroll vertically with the focused row kept at the same height; a chevron at the bottom hints that
-  more rows follow. The last focused card of every row is remembered.
-- **Cards** show the cover, the store badge and a focus ring when you navigate with a gamepad or keyboard.
+PlayOut has no separate home screen: it opens straight on the Library, on the tab you were on when you last closed it
+(the first tab when that one was deleted since; the Settings tab when you left it there).
+
+- **Tabs** along the top (**LB** / **RB** switch them): each tab is a set of filters and a sort (section 8, _In the
+  library_). The **+** after the last tab adds one.
+- **Header**: the search field, the playable-first button, the **Sort** and **Filters** pills, the **X** that deletes
+  the tab shown, and right of it the **Power** button, which opens the quick panel with the power menu (Exit
+  PlayOut, Minimise, Sleep, Restart, Shut down), volume and brightness. The Settings tab keeps the Power button at
+  the top right. Section 9.
+- **Grid**: the tab's games as covers, with the focused game's art blurred behind the bands. Cards show the cover,
+  the store badge and a focus ring when you navigate with a gamepad or keyboard.
+- **Bottom band**: **Library Import** (adding games, store accounts) and the button hints.
+- **Settings** is the first tab (or **Menu** / **Start** from anywhere); **Search** is **View** or the search field.
+- **B** has nothing to go back to here: it closes menus and panels, and does nothing on the Library itself.
 
 ## 3. Adding games
 
-Open **Add Games** from the tile in the Recent row or from Settings → Library.
+Open **Add Games** with **Library Import** at the bottom left of the Library, or from Settings → Library.
 
 ### 3.1 Store games
 
@@ -245,8 +239,7 @@ Manual games are never removed by a scan; remove them yourself from the Play ▾
 
 ### 3.4 Store accounts: games you own but have not installed
 
-Open the Library (press down from the Recent row, **RB**, or scroll down) and press **Library Import** at the
-bottom left. Each store's card ends with its account: _Not signed in_ and a **Sign in** button, or _Signed in as
+Press **Library Import** at the bottom left of the Library. Each store's card ends with its account: _Not signed in_ and a **Sign in** button, or _Signed in as
 <name>_ and a **Sign out** button.
 
 - **Signing in** opens the store's own sign-in page in a separate window. Type your details there: PlayOut
@@ -267,7 +260,7 @@ bottom left. Each store's card ends with its account: _Not signed in_ and a **Si
   | Ubisoft Connect        | No sign-in: Ubisoft offers none PlayOut can use, so only the games the Ubisoft Connect client has installed are listed                                                              |
 
 - **Greyed-out cards.** Imported games you have not installed appear greyed out, with a small download marker,
-  in _All_ and in a tab filtered by their store (and, on a PC paired with a host, in the Recent row once played on any of your PCs). The header counts them: _31 installed · 6
+  in _All_ and in a tab filtered by their store. The header counts them: _31 installed · 6
   not installed_. Settings → Library → _Show games that are not installed_ hides them.
 - **Install.** Open a greyed card: the detail panel is the usual one, with an **Install** button where Play
   normally sits. It hands the game to the store client (Steam, Epic Games, GOG Galaxy, EA app, Battle.net,
@@ -323,10 +316,9 @@ comes, so the downloads never compete for your connection or disk.
   until its store or the other PC reports progress, which can take up to a minute for a ROM download that resumes
   after a restart. Its Play menu (and cover menu) offers **Cancel tracking** / **Cancel download** meanwhile, never a
   second Install or Download.
-- **Seeing the queue.** While anything downloads or waits, the system pill on Home shows a download icon with the
-  percent of the game downloading now; select it to open the quick panel with the focus on its **Downloads** list
-  (on the first game's name, so a press right away stops nothing; the power button opens the panel on its tiles). The
-  list shows the game downloading now with its progress bar, then the waiting games in order. During a game, the
+- **Seeing the queue.** While anything downloads or waits, the **Power** button right of the Library's **X** opens
+  the quick panel with its **Downloads** list at the top (the game downloading now shows its progress on its cover
+  too). The list shows the game downloading now with its progress bar, then the waiting games in order. During a game, the
   home button's overlay has the same list on its **Downloads** tab.
 - **Changing the order.** In the list, the arrows move a waiting game up or down and **✕** takes it out of the
   queue. On the game downloading now the button stops it, after a confirmation: a store install stops being followed
@@ -347,8 +339,6 @@ comes, so the downloads never compete for your connection or disk.
     downloads page (Steam's _Downloads_, the other stores' library) so you can pause it there too, and keeps it as the
     game downloading now, so nothing else starts behind it meanwhile. Its row says _Paused · Pause it in <Store>
     too_. Resume only takes the mark away; resume the download in the store as well if you paused it there.
-  - While the game downloading now is paused (or every game is), the system pill shows a pause sign instead of the
-    percent.
 - **An install keeps its turn until it is done.** Once a store has started an install, that game stays the one
   downloading now until the next scan finds it installed, you cancel it in the store, or you take it out of the queue
   (the list's button). The games behind it keep waiting meanwhile, so the downloads never overlap. If the store stops
@@ -481,7 +471,7 @@ _Released <date> · developer · publisher_ and the action bar:
   a bar at the bottom of the screen shows the download. Steam games are matched by their Steam app, others by
   name on their own platform. LaunchBox's count includes online players for some games, so counts above 8 are
   not shown.
-- **Genre** (ROM games): the genre chip, the Library's genre filter, search and the Home line use LaunchBox's
+- **Genre** (ROM games): the genre chip, the Library's genre filter and search use LaunchBox's
   genres for ROM games ("Role-Playing", "Platform"), from the same monthly download. A ROM game LaunchBox has no
   genres for keeps the genres from the metadata sources as before, and so does every ROM game until LaunchBox could
   be reached once (a failed download is tried again six hours later). Steam, GOG, Epic and the other stores always use those.
@@ -836,10 +826,9 @@ host and **Moonlight** on the client (both open source, GPL-3, separate from Pla
    reach the client. For a Steam, Epic or Xbox game played on the other PC with the same store, only the play count
    and last played change: the store's own play time for your account already counts it. A host's game the client
    does not have keeps its play time on the host, but the client shows when it was last played (by the host, by a
-   stream, or by another client that has the game): it is then in the client's **Recent Games** row and sorted by
-   **Played - Recently** like the rest. The client learns it on its checks (every few minutes) and about 10 seconds
+   stream, or by another client that has the game): it is then sorted by **Played - Recently** like the rest. The client learns it on its checks (every few minutes) and about 10 seconds
    after a stream closes. A store game the host has not installed still tells the other PCs when it was last played: play it on one
-   client, and another client that owns it (installed or not) lists it in **Recent Games** after their next checks;
+   client, and another client that owns it (installed or not) sorts it under **Played - Recently** after their next checks;
    only the date crosses, by the store's own id, so the same game from a different store is not dated. A game only
    another client has (not the host, and not in this PC's own library) is never shown. A host running an older
    PlayOut shows no last played on its games until it is updated. Turn the switch off on
@@ -868,7 +857,7 @@ host and **Moonlight** on the client (both open source, GPL-3, separate from Pla
 
 **Playing**
 
-- The host's games appear in the client's Library, Home and search with a small cast icon, unless Settings →
+- The host's games appear in the client's Library and search with a small cast icon, unless Settings →
   Streaming → **Show games from paired computers** is off. A game both PCs have shows only once (this PC's copy), with
   **Stream from <host>** in its Play menu (the ▾ next to Play).
 - A host-only PC game has **Stream** where Install would be. A host-only ROM has **Download**: the ROM (with its
@@ -1605,7 +1594,7 @@ The counts fill in the background, as Steam's do (section 6.1):
 ## 6. Artwork and metadata
 
 PlayOut fetches art and metadata in the background after every scan (Settings → Metadata → _Auto-scrape_)
-and shows progress in the system pill. Each game gets: cover (2:3), hero (wide background), logo, icon,
+and shows progress in the Library header. Each game gets: cover (2:3), hero (wide background), logo, icon,
 screenshots, description, release date, developers, publishers, genres, rating, players, and - where
 available - HowLongToBeat times, achievements and the live player count.
 
@@ -1975,7 +1964,7 @@ the Library (the gear and wrench left of _All_), which shows the same menu in pl
     value → suggested value. **Approve** merges it (every PlayOut gets it with its next check; it shows here at
     once), **Reject** closes it, **GitHub** opens it in your browser. **Refresh** reloads the list. A suggestion
     that conflicts with a newer change, or touches other files, must be handled on GitHub.
-- **Appearance**: start in full screen; 24-hour clock; number of games in the Recent row (4-40); animations;
+- **Appearance**: start in full screen; 24-hour clock (the quick panel's and the overlay's); animations;
   minimise while playing.
 - **Controls**: stick deadzone (0-0.9); vibration; swap A/B; repeat delay and repeat rate when holding a
   direction; **In-game overlay** (on by default: the overlay is drawn inside exclusive full-screen games so they do
@@ -2074,14 +2063,14 @@ the main buttons do there.
 | D-pad / left stick    | Move focus; hold to repeat (timing in Settings → Controls)                                                                                              |
 | D-pad up / down       | In the library grid: jump to the previous / next section of the sort (letter, day, playtime band); on the first or last section it moves focus as usual |
 | A                     | Activate                                                                                                                                                |
-| B                     | Back                                                                                                                                                    |
+| B                     | Back (closes menus and panels; nothing on the Library itself)                                                                                           |
 | X                     | Favourite the focused game                                                                                                                              |
 | Y                     | Options of the focused cover (Show in Folder, Mark as Completed, Preferred Copy); detail panel: Play menu                                               |
-| LB / RB               | Previous / next row on Home, previous / next section in Settings, previous / next game in the detail panel                                              |
+| LB / RB               | Previous / next Library tab, previous / next section in Settings, previous / next game in the detail panel                                              |
 | LT / RT               | Library: open the Sort / Filters menu                                                                                                                   |
 | Menu (Start)          | Settings                                                                                                                                                |
 | View (Back)           | Search                                                                                                                                                  |
-| Right stick up / down | Home / Library                                                                                                                                          |
+| Right stick up / down | Scroll what is shown (the grid, a settings page)                                                                                                        |
 | Right stick L / R     | Library: scroll the tabs when they do not all fit                                                                                                       |
 
 The controller rumbles briefly on activation when _Vibration_ is on and the controller supports it.
@@ -2309,14 +2298,15 @@ The controller rumbles briefly on activation when _Vibration_ is on and the cont
 | Right-click a cover | Its options menu (as Y)                                                                                          |
 | Text fields         | The search overlay has an on-screen keyboard; other text fields open the Windows touch keyboard on touch devices |
 
-## 9. System bar and quick panel
+## 9. Power button and quick panel
 
-The pill in the top-right corner shows (left to right) the search button, the downloads button (only while a game
-downloads or waits in the install queue, with the percent of the one downloading now), volume, Bluetooth, Wi-Fi, the
-battery percentage and charging state, the power button and the clock. Status refreshes every 15 seconds
+The **Power** button sits in the Library's header, directly right of the **X** (D-pad right from the X reaches it).
+On the Settings tab, which has no search field, pills or X, it sits at the top right above the Settings menu (press
+up from the menu's top controls; down from the tabs still goes into the menu). On a narrow or portrait screen the search field and the pills get
+narrower so the X and the Power button stay on screen. It opens the quick panel. The panel's clock and status (battery, Wi-Fi, Bluetooth, volume) refresh every 15 seconds
 (battery changes show immediately).
 
-The **quick panel** opens from the power button, the downloads button or the gauge button in a game's detail panel:
+The **quick panel** opens from the Power button or the gauge button in a game's detail panel:
 
 - **Downloads** (while the install queue is not empty, section 3.5): the game downloading now and the ones waiting.
 - **Power**: Exit PlayOut, Minimise, Sleep, Restart, Shut down. Exit PlayOut and Minimise act at once; Sleep, Restart
@@ -2414,7 +2404,7 @@ knows but is not showing. Then per store:
 
 - `F11` toggles full screen at any time; Settings → Appearance → _Start in full screen_ controls the start
   state; the `--windowed` command-line switch ignores it once.
-- To quit: the **Exit** pill → _Exit PlayOut_, the power button in the system pill, or `Alt+F4`. _Minimise_
+- To quit: the **Power** button right of the Library's **X** → _Exit PlayOut_, Settings → System → _Exit PlayOut_, or `Alt+F4`. _Minimise_
   in the same menu drops to the desktop without quitting.
 - PlayOut minimises when a game starts and comes back when the game ends. If it does not come back, the game
   (or a launcher helper inside the game's folder) is probably still running: check the taskbar or Task

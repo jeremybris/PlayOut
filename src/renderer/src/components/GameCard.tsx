@@ -37,7 +37,7 @@ export interface GameCardProps {
   onSelect?: (game: Game) => void
   /** Called after the card received focus (the ui store's focusedGameId is updated first). */
   onFocus?: (game: Game) => void
-  /** Return false to consume a direction before the focus engine moves (Home: down from the Recent row opens the Library). */
+  /** Return false to consume a direction before the focus engine moves. */
   onArrowPress?: (direction: Direction, game: Game) => boolean
   /** Override the default focus key (cardFocusKey(rowId, game.id)). */
   focusKey?: string

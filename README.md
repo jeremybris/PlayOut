@@ -13,15 +13,15 @@ dashboard. PlayOut never signs in to a store; version 1 works from local install
 
 ## Screenshots
 
-| Home                                      | Game detail                                       |
-| ----------------------------------------- | ------------------------------------------------- |
-| ![Home screen](docs/screenshots/home.png) | ![Game detail](docs/screenshots/game-detail.webp) |
+| Library                                  | Game detail                                       |
+| ---------------------------------------- | ------------------------------------------------- |
+| ![Library](docs/screenshots/library.png) | ![Game detail](docs/screenshots/game-detail.webp) |
 
 | Library: Filters › Reviews                                      | Library: Filters › Platform                                       |
 | --------------------------------------------------------------- | ----------------------------------------------------------------- |
 | ![Reviews filter](docs/screenshots/library-reviews-filter.webp) | ![Platform filter](docs/screenshots/library-platform-filter.webp) |
 
-The game detail and library pictures are from PlayOut running on a real library; the home screen is produced by
+The game detail and filter pictures are from PlayOut running on a real library; the Library is produced by
 `npm run screenshot` (see [Development](#development)).
 
 ## Features
@@ -52,11 +52,11 @@ The game detail and library pictures are from PlayOut running on a real library;
   from Steam's own cache; import of an existing ES-DE library (`gamelist.xml` + `downloaded_media`).
 - **Play tracking.** Sessions, total play time, last played and play count, with Steam's own play time
   imported; Steam achievements and "N playing now".
-- **Console UI.** Hero backdrop, Recent row, one row per platform, detail panel with a Play split button,
+- **Console UI.** A tabbed Library that reopens on the tab you left, detail panel with a Play split button,
   search overlay with an on-screen keyboard, settings, quick panel. The UI scales with the screen (1 rem =
   1/108 of the height) so it looks the same on a 1280x800 handheld and a 4K TV.
-- **System bar and quick panel.** Battery, Wi-Fi, Bluetooth, volume and clock; power mode, brightness,
-  volume, CPU/RAM; sleep, restart, shut down; shortcuts into Windows settings.
+- **Quick panel.** The Power button at the top right of the Library opens it: battery, Wi-Fi, Bluetooth,
+  volume and clock; power mode, brightness, CPU/RAM; sleep, restart, shut down; shortcuts into Windows settings.
 - **Every input method.** Mouse, keyboard, any standard-mapping gamepad (Xbox / XInput controllers work out
   of the box, with rumble) and touch, all through one focus engine.
 - **Stays out of the way.** The window minimizes while a game runs and comes back when the game ends.
@@ -108,18 +108,17 @@ in-game overlay) are left out there.
 | `PlayOut-<version>-android.apk`           | Android 7 or later (phones, tablets, handhelds, Android TV): install the file. |
 
 - **Linux** ([docs/LINUX.md](docs/LINUX.md)): Steam, Epic and GOG through Heroic Games Launcher, ROM folders with
-  ES-DE's Linux emulator rules, native games, artwork and metadata, play tracking, the system bar.
+  ES-DE's Linux emulator rules, native games, artwork and metadata, play tracking, the quick panel.
 - **Android** ([android/README.md](android/README.md)): installed Android games, ROM folders started in Android
-  emulators, artwork, play tracking, the system bar; it can be set as the home screen.
+  emulators, artwork, play tracking, the quick panel; it can be set as the home screen.
 
 These builds are published as their own pre-release, apart from the Windows releases.
 
 ## Quick start
 
 1. Start PlayOut. It opens full screen; `F11` toggles between full screen and a window.
-2. With an empty library the Recent row shows a dashed **Add Games** tile and it is already focused. Press
-   `Enter` / **A** (or click / tap it). The same tile sits at the end of the Recent row later on, and
-   **Settings → Library** reaches the same dialog.
+2. PlayOut opens on the Library. Press **Library Import** at the bottom left (`Enter` / **A**, or click / tap it)
+   to open **Add Games**; **Settings → Library** reaches the same dialog.
 3. In **Add Games**:
    - **Stores**: every detected client has a **Scan** button; the card shows "not installed" when the client
      is missing. Scan the ones you use.
@@ -293,7 +292,7 @@ bottom of every screen.
 | B                  | Back                                                       |
 | X                  | Screen-specific secondary action (detail panel: Play menu) |
 | Y                  | Search                                                     |
-| LB / RB            | Previous / next row (Home) or section (Settings)           |
+| LB / RB            | Previous / next Library tab or section (Settings)          |
 | Menu (Start)       | Settings                                                   |
 | View (Back)        | Quick panel (power, performance)                           |
 | Right stick        | Scroll descriptions and lists                              |
@@ -343,7 +342,7 @@ uses its `read` command (any CHD, 1.3.0+) to find a CHD game's serial for its te
 (`src/main/convert/convert-service.xbox.test.ts`) use a fake helper process, plus one run of the real exe on a
 synthetic image it packs itself (skipped when the exe is missing).
 
-`npm run screenshot -- home detail` limits the capture to the named screens (`home`, `detail`, `addgames`,
+`npm run screenshot -- library detail` limits the capture to the named screens (`library`, `detail`, `addgames`,
 `settings`, `search`, `empty`, `quickpanel`); add `--no-build` to reuse the last build. Command-line flags of
 the app itself: `--windowed` (ignore the full-screen setting), `--mock` (use the in-memory mock API with
 sample games and an isolated userData folder in %TEMP%playout-mock), `--screen=<name>` (initial screen in mock mode), `--screenshot=<file.png>` (capture at

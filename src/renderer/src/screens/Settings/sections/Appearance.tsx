@@ -1,13 +1,12 @@
-import { Clock, History, Maximize2, Minimize2, Sparkles } from 'lucide-react'
+import { Clock, Maximize2, Minimize2, Sparkles } from 'lucide-react'
 import type { ReactElement } from 'react'
-import { Slider } from '../../../components/Slider'
 import { Toggle } from '../../../components/Toggle'
 import { useT } from '../../../i18n'
 import { fk, type SectionProps } from '../common'
 
 const SECTION = 'appearance'
 
-/** Window, clock, motion and home-row options. */
+/** Window, clock and motion options. */
 export function AppearanceSection({ settings, patch }: SectionProps): ReactElement {
   const { ui } = settings
   const t = useT()
@@ -49,18 +48,6 @@ export function AppearanceSection({ settings, patch }: SectionProps): ReactEleme
           description={t('settingsAppearance.dashboard.clock.description')}
           checked={ui.clock24h}
           onChange={(v) => patch({ ui: { clock24h: v } })}
-        />
-        <Slider
-          focusKey={fk(SECTION, 'recent')}
-          icon={<History />}
-          label={t('settingsAppearance.dashboard.recent.label')}
-          description={t('settingsAppearance.dashboard.recent.description')}
-          value={ui.recentCount}
-          min={4}
-          max={40}
-          step={1}
-          formatValue={(v) => String(v)}
-          onChange={(v) => patch({ ui: { recentCount: v } })}
         />
         <Toggle
           focusKey={fk(SECTION, 'animations')}

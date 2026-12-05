@@ -23,7 +23,7 @@
     },
     "playtime": {
       "label": "Sincronizar el tiempo de juego con el host / los clientes",
-      "description": "Suma el tiempo de juego de los juegos que tienen ambos equipos: las sesiones de juego de cada equipo se copian al otro, así que el tiempo de juego, la última partida, Jugados - Más y Jugados - Recientes cuentan ambos. Cada sesión cuenta una vez. Un juego que transmites desde el host se cronometra solo en el host; un juego del host que este PC no tiene muestra cuándo se jugó allí por última vez, así que también aparece en Juegos recientes. Con esto desactivado, este PC no envía sus sesiones ni toma las de otro, y no informa ni muestra cuándo se jugaron por última vez los juegos de un host."
+      "description": "Suma el tiempo de juego de los juegos que tienen ambos equipos: las sesiones de juego de cada equipo se copian al otro, así que el tiempo de juego, la última partida, Jugados - Más y Jugados - Recientes cuentan ambos. Cada sesión cuenta una vez. Un juego que transmites desde el host se cronometra solo en el host; un juego del host que este PC no tiene muestra cuándo se jugó allí por última vez, así que también se ordena en Jugados - Recientes. Con esto desactivado, este PC no envía sus sesiones ni toma las de otro, y no informa ni muestra cuándo se jugaron por última vez los juegos de un host."
     }
   },
   "tools": "Sunshine (en el host) y Moonlight (en este PC) se encargan del streaming. Son programas de código abierto independientes con licencia GPL-3, que se descargan de sus propios lanzamientos la primera vez que se necesitan.",

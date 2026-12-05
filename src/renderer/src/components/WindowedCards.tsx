@@ -25,7 +25,7 @@ export interface WindowedCardsProps<T> {
   render: (item: T, index: number) => ReactNode
   /**
    * Keys of items that stay mounted whatever is visible: the row's focused / last focused card, which
-   * Norigin's saveLastFocusedChild, Home's focus restore and the LB/RB row steps rely on.
+   * Norigin's saveLastFocusedChild and the LB/RB row steps rely on.
    */
   pinnedKeys?: readonly (string | null | undefined)[]
 }

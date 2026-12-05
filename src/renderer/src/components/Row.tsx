@@ -20,7 +20,7 @@ export interface RowProps {
   onFocusEnter?: () => void
   /**
    * When focus enters the row, scroll the page so the row header sits at the scroll container's
-   * scroll-padding-top (the 150u anchor on Home). Default false: cards only scroll themselves into view.
+   * scroll-padding-top. Default false: cards only scroll themselves into view.
    */
   anchor?: boolean
   /** No card track height: for rows of buttons/chips. */

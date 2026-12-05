@@ -68,21 +68,6 @@
   --badge-manual: #355c8a; /* manual .exe / PC games: lucide glyph on a steel-blue disc (reads as a disc on dark art) */
 
   /* ---- gradients ------------------------------------------------------- */
-  --gradient-hero-left: linear-gradient(
-    90deg,
-    rgba(0, 0, 0, 0.8) 0%,
-    rgba(0, 0, 0, 0.62) 22%,
-    rgba(0, 0, 0, 0.35) 45%,
-    rgba(0, 0, 0, 0.08) 65%,
-    rgba(0, 0, 0, 0) 80%
-  );
-  --gradient-hero-bottom: linear-gradient(
-    0deg,
-    rgba(0, 0, 0, 0.85) 0%,
-    rgba(0, 0, 0, 0.55) 12%,
-    rgba(0, 0, 0, 0.15) 30%,
-    rgba(0, 0, 0, 0) 45%
-  );
   /* detail panel scrim (visual review round 1): the left ~40% darkens for the logo and text, the right
      stays fully bright; the bottom third fades into the action bar */
   --gradient-modal-left: linear-gradient(
@@ -134,14 +119,8 @@
   --lh-body: 1.5;
   --ls-label: 0.08em;
 
-  /* ---- layout: home --------------------------------------------------------- */
+  /* ---- layout: page insets, rows and cards ------------------------------------------ */
   --page-inset-x: calc(88 * var(--u) + var(--safe-x));
-  --hero-logo-left: calc(74 * var(--u) + var(--safe-x));
-  --hero-logo-top: calc(66 * var(--u) + var(--safe-y));
-  --hero-logo-max-w: calc(420 * var(--u));
-  --hero-logo-max-h: calc(200 * var(--u));
-  --hero-meta-top: calc(300 * var(--u) + var(--safe-y));
-  --quick-actions-top: calc(424 * var(--u) + var(--safe-y));
   --quick-action-h: calc(56 * var(--u));
   --quick-action-pad-x: calc(24 * var(--u));
   --quick-action-gap: calc(16 * var(--u));
@@ -151,9 +130,6 @@
     144 * var(--u)
   ); /* between row blocks: the next header starts below the 1080 fold */
   --row-scroll-anchor: calc(150 * var(--u)); /* header top when a row is focused */
-  --home-first-row-top: calc(
-    496 * var(--u)
-  ); /* Recent Games header line box on the un-scrolled home */
   --card-w: calc(240 * var(--u));
   --card-h: calc(360 * var(--u));
   --card-gap: calc(30 * var(--u));
@@ -322,7 +298,7 @@
   --sheet-w: calc(560 * var(--u));
   --dialog-w: calc(640 * var(--u));
 
-  /* ---- layout: library view (the full-screen grid below the Recent row) ---- */
+  /* ---- layout: library view (the full-screen grid) ---- */
   --library-band-h: calc(72.5 * var(--u)); /* translucent tab band */
   --library-bar-h: calc(58 * var(--u)); /* translucent bottom band */
   /* one background progress bar at the bottom edge (components/ScanBars.tsx); --scan-bar-h is this times the bars shown */

@@ -21,7 +21,7 @@ const LIBRARY_ROW = 'library'
 const LIBRARY_KEY = 'library'
 
 /**
- * Per-game actions of the Library, Home and the cover menu. A game owned several times is one card (lib/copies.ts):
+ * Per-game actions of the Library and the cover menu. A game owned several times is one card (lib/copies.ts):
  * completed is written to every copy (the card reads "any copy", and a later change of the shown copy must not make
  * it disappear). A favourite is the one copy the user picked: it leaves its group and always has its own card.
  */
@@ -197,7 +197,7 @@ export function showInFolder(game: Game): void {
   })
 }
 
-/** X on Home / in the Library: toggle the focused card's game; false (declined) when no card is focused. */
+/** X in the Library: toggle the focused card's game; false (declined) when no card is focused. */
 export function toggleFocusedFavorite(): boolean {
   const card = parseCardFocusKey(getCurrentFocusKey())
   if (!card) return false
@@ -208,7 +208,7 @@ export function toggleFocusedFavorite(): boolean {
   return true
 }
 
-/** Y on Home / in the Library: open the options menu over the focused cover; false when no card is focused. */
+/** Y in the Library: open the options menu over the focused cover; false when no card is focused. */
 export function openFocusedCoverMenu(): boolean {
   const focusKey = getCurrentFocusKey()
   const card = parseCardFocusKey(focusKey)
@@ -224,7 +224,7 @@ export function openFocusedCoverMenu(): boolean {
 /**
  * Focus the first of `keys` that can take it: a mounted control, or a Library card the grid can bring into view
  * (it scrolls to an unmounted one, and resolves a copy it does not show to the copy that stands for the game).
- * Nothing found: the Library view itself (its remembered card); on Home, Home's own focus effect recovers. A
+ * Nothing found: the Library view itself (its remembered card). A
  * key that exists nowhere is never focused, so the D-pad cannot go dead.
  */
 export function focusFirst(keys: readonly (string | null | undefined)[]): void {
@@ -237,7 +237,7 @@ export function focusFirst(keys: readonly (string | null | undefined)[]): void {
     const card = parseCardFocusKey(key)
     if (card?.rowId === LIBRARY_ROW && focusCardInRow(LIBRARY_ROW, card.gameId)) return
   }
-  if (useUiStore.getState().screen === 'library' && doesFocusableExist(LIBRARY_KEY)) {
+  if (doesFocusableExist(LIBRARY_KEY)) {
     void setFocus(LIBRARY_KEY)
   }
 }

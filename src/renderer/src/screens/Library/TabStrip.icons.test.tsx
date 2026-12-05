@@ -115,7 +115,6 @@ function mount(icons: boolean, active = 'pc'): void {
         tabs={TABS}
         active={active}
         onSelect={() => undefined}
-        onUp={() => true}
         onAdd={() => undefined}
         icons={icons}
       />

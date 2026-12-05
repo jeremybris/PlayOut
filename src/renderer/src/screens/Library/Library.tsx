@@ -1,16 +1,7 @@
 import type { Game, LibraryScrollPosition } from '@shared/types'
 import { withSortIcons } from '../../components/SortIcon'
-import { Download, FolderOpen, Gamepad2, X } from 'lucide-react'
-import {
-  memo,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type AnimationEvent,
-  type ReactElement
-} from 'react'
+import { Download, FolderOpen, Gamepad2, Power, X } from 'lucide-react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { ButtonHints, type Hint } from '../../components/ButtonHints'
 import { SelectField } from '../../components/SelectField'
 import { TextField } from '../../components/TextField'
@@ -19,7 +10,6 @@ import { useActivePlayersRefresh } from '../../hooks/useActivePlayersRefresh'
 import { useHltbTimesRefresh } from '../../hooks/useHltbTimesRefresh'
 import { useFocusableControl } from '../../hooks/useFocusableControl'
 import { useLanguage, useT, type Translate } from '../../i18n'
-import { ROOT_LAYER, topLayer } from '../../input/actions'
 import {
   FocusContext,
   doesFocusableExist,
@@ -53,7 +43,6 @@ import {
 import { librarySections } from '../../lib/librarySections'
 import { hostGamesShown, withRemoteGames } from '../../lib/streaming'
 import { focusCardInRow, openPopup } from '../../lib/popupOpeners'
-import { WheelExit } from '../../lib/wheelExit'
 import { customFilterNames } from '../../lib/customFilters'
 import { useCustomFilters } from '../../state/customFilters'
 import { toggleFocusedFavorite } from '../../state/favorite'
@@ -74,8 +63,8 @@ import { api } from '../../api/client'
 import { filterFolders, missingFoldersMessage } from '../../lib/libraryFolders'
 import { useStreamingStore } from '../../state/streaming'
 import { useModalOpen, useUiStore } from '../../state/ui'
-import { HeroBackdrop } from '../Home/HeroBackdrop'
-import { useHeroGame } from '../Home/useHeroGame'
+import { HeroBackdrop } from './HeroBackdrop'
+import { useHeroGame } from './useHeroGame'
 import { SettingsTab } from './SettingsTab'
 import { FiltersPill } from './FiltersPill'
 import { libraryPlatformFilters, type PlatformFilter } from '../../lib/platformFilters'
@@ -83,6 +72,7 @@ import { LibraryGrid } from './LibraryGrid'
 import { TabStrip } from './TabStrip'
 import {
   SETTINGS_TAB_KEY,
+  SETTINGS_HEADER_KEY,
   CATEGORY_KEY,
   DELETE_TAB_KEY,
   GRID_KEY,
@@ -91,6 +81,7 @@ import {
   LIBRARY_KEY,
   LIBRARY_ROW,
   PLAYABLE_KEY,
+  POWER_KEY,
   FOLDERS_KEY,
   SEARCH_KEY,
   SORT_KEY,
@@ -103,22 +94,12 @@ import { libraryStoreFilters, platformKindOf, type StoreFilter } from '../../lib
 import './library.css'
 
 /**
- * Wheel up while the grid rests at its top: Home returns after this much deltaY (one full notch) that
- * started at the resting top; the momentum that scrolled the grid up, or that opened the view, never counts.
- */
-const WHEEL_EXIT = { step: 120, restMs: 300, gapMs: 400, graceMs: 300 }
-/** Vertical touch swipe (in rem) downwards at the top of the grid that returns Home. */
-const SWIPE_REM = 4.8
-
-/**
  * The view's button hints, built for the language shown (a constant would keep the language it loaded in). The
  * Settings tab has no grid, search field or pills, so only the view's own buttons are offered there.
  */
 function libraryHints(t: Translate, onSettings: boolean): Hint[] {
   const own: Hint[] = [
     { button: 'start', label: t('library.hints.settings') },
-    { button: 'rs', label: t('library.hints.home') },
-    { button: 'b', label: t('library.hints.close') },
     { button: 'a', label: t('library.hints.select') }
   ]
   if (onSettings) return own
@@ -133,22 +114,18 @@ function libraryHints(t: Translate, onSettings: boolean): Hint[] {
   ]
 }
 
-export interface LibraryScreenProps {
-  /** Playing the exit animation: input is off and `onLeft` fires when it ends. */
-  leaving: boolean
-  onLeft: () => void
-}
-
 /**
- * The full-screen Library view below Home (design: the reference library grid): a translucent tab band
+ * The Library, PlayOut's main (and only full-screen) view (design: the reference library grid). PlayOut opens on it, on
+ * the tab the user was on last (state/libraryTabs.ts restoreLibraryTabs). A translucent tab band
  * over the hero art (Settings, All Games + one tab per platform, LB/RB or Q/E switch), the game count
  * header with the live search field, sort and category pills, a windowed six-column cover grid, and a
  * translucent bottom band with Library Import (the Add Games modal, where stores are signed in and out) and the
- * button hints. The Settings tab swaps the header and grid for the Settings menu (SettingsTab). B / Escape, up from the tabs, a wheel up at the top of
- * the grid or a downward swipe there return to Home. Filters and the per-tab focused card live in the ui
- * store, so they survive leaving and re-entering the view.
+ * button hints. The header's X removes the shown tab and the Power button right of it opens the Quick panel (its power
+ * menu: Exit PlayOut, sleep, restart...). The Settings tab swaps the header and grid for the Settings menu
+ * (SettingsTab). There is nothing behind the view: B / Escape at its top level does nothing. Filters and the per-tab
+ * focused card live in the ui store.
  */
-export function LibraryScreen({ leaving, onLeft }: LibraryScreenProps): ReactElement {
+export function LibraryScreen(): ReactElement {
   const t = useT()
   const games = useLibraryStore((s) => s.games)
   const platforms = useLibraryStore((s) => s.platforms)
@@ -172,7 +149,7 @@ export function LibraryScreen({ leaving, onLeft }: LibraryScreenProps): ReactEle
   const settingsModalOpen = useUiStore(
     (s) => s.settingsModalsMounted > 0 || s.modals.some((m) => m.type === 'settings')
   )
-  const active = !leaving && !modalOpen
+  const active = !modalOpen
 
   // The paired hosts' games this PC does not have (Streaming): shown even with showUninstalled off (Settings >
   // Streaming has its own switch), never under Filters > Hidden (they cannot be hidden from this PC). This PC's own
@@ -207,9 +184,9 @@ export function LibraryScreen({ leaving, onLeft }: LibraryScreenProps): ReactEle
     : (tabs[1]?.id ?? LIBRARY_SETTINGS_TAB)
   const onSettings = tab === LIBRARY_SETTINGS_TAB
   // The Active Players sort shown (any tab): its counts are read from SteamCharts now and hourly while it stays.
-  useActivePlayersRefresh(!leaving && !onSettings && filters.sort === 'players')
+  useActivePlayersRefresh(!onSettings && filters.sort === 'players')
   // The H.L.T.B. sort shown (any tab): games without a time are looked up now and every 30 min while it stays.
-  useHltbTimesRefresh(!leaving && !onSettings && filters.sort === 'hltb')
+  useHltbTimesRefresh(!onSettings && filters.sort === 'hltb')
   const tagOptions = useMemo(() => libraryTagFilters(pool), [pool])
   const kindOf = useMemo(() => platformKindOf(platformsById), [platformsById])
   const storeOptions = useMemo(() => libraryStoreFilters(pool, kindOf), [pool, kindOf])
@@ -442,8 +419,7 @@ export function LibraryScreen({ leaving, onLeft }: LibraryScreenProps): ReactEle
 
   const empty = shown.length === 0
 
-  // The view is a focus boundary: directional moves never leave it for Home's (hidden) cards. Its preferred
-  // child is the grid, or the accounts panel while the Settings tab is active.
+  // The view is a focus boundary (directional moves never leave it). Its preferred child is the grid, or the accounts panel while the Settings tab is active.
   const { ref, focusKey } = useFocusable<object, HTMLDivElement>({
     focusKey: LIBRARY_KEY,
     isFocusBoundary: true,
@@ -451,16 +427,15 @@ export function LibraryScreen({ leaving, onLeft }: LibraryScreenProps): ReactEle
     preferredChildFocusKey: onSettings ? SETTINGS_TAB_KEY : GRID_KEY
   })
 
-  // Focus recovery whenever the view becomes interactive: after a modal closed over a card that vanished
-  // with it (hidden or removed from the Play menu), or when the view is re-opened during its exit
-  // animation (focus is back on a Home card by then), nothing else moves focus into the view. The
+  // Focus recovery whenever the view becomes interactive: at start, and after a modal closed over a card that
+  // vanished with it (hidden or removed from the Play menu), nothing else moves focus into the view. The
   // boundary resolves to the grid's remembered or first card, or to the search field when the grid is empty.
   // The Settings tab is left out: its Settings menu seeds and recovers its own focus (SettingsTab), and a second
   // seed from here would race it.
   useEffect(() => {
     if (!active) return undefined
     // Deferred past the grid's own initial focus (Norigin's setFocus resolves asynchronously): checked
-    // synchronously here, the Home card would still be focused and the two moves would race.
+    // synchronously here, the two moves would race.
     const timer = setTimeout(() => {
       if (useUiStore.getState().library.tab === LIBRARY_SETTINGS_TAB) return
       const current = getCurrentFocusKey()
@@ -516,26 +491,6 @@ export function LibraryScreen({ leaving, onLeft }: LibraryScreenProps): ReactEle
     return () => clearTimeout(timer)
   }, [tab, shown, shownOf, active])
 
-  // ---- leaving: Home takes focus back at once; the view fades out and tells App when it is gone -------
-  const close = useCallback((): boolean => {
-    const ui = useUiStore.getState()
-    if (ui.screen !== 'library') return false
-    ui.setScreen('home')
-    return true
-  }, [])
-  const onAnimationEnd = useCallback(
-    (event: AnimationEvent<HTMLDivElement>) => {
-      if (leaving && event.target === event.currentTarget) onLeft()
-    },
-    [leaving, onLeft]
-  )
-  useEffect(() => {
-    if (!leaving) return
-    const el = ref.current
-    const duration = el ? parseFloat(getComputedStyle(el).animationDuration) : 0
-    if (!(duration > 0)) onLeft()
-  }, [leaving, onLeft, ref])
-
   // ---- tabs: the grid re-mounts per tab and slides in from the side the new tab is on ---------------
   const [slide, setSlide] = useState<1 | -1 | 0>(0)
   // Focus follows a tab switch into the grid unless the user was on the tabs or header controls.
@@ -569,6 +524,13 @@ export function LibraryScreen({ leaving, onLeft }: LibraryScreenProps): ReactEle
     [tabs, tab, selectTab]
   )
 
+  // Down from the tabs while the Settings tab shows: into its menu (the section list), as before its header row held
+  // the Power button; the Power button is up from the menu's controls.
+  const downIntoSettings = useCallback((): boolean => {
+    void setFocus(SETTINGS_TAB_KEY)
+    return false
+  }, [])
+
   const focusSearch = useCallback((): boolean => {
     void setFocus(SEARCH_KEY)
     return true
@@ -585,19 +547,10 @@ export function LibraryScreen({ leaving, onLeft }: LibraryScreenProps): ReactEle
     return true
   }, [onSettings])
 
-  // Y (the cover menu) and Start (Settings) are App's.
+  // Y (the cover menu) and Start (Settings) are App's. B has nothing to return to (the Library is PlayOut's only
+  // screen) and the right stick scrolls what is shown (input/stickScroll.ts).
   useActionHandlers(
     {
-      back: close,
-      // Right stick up returns Home, except on the Settings tab while its section is scrolled down: then the stick
-      // scrolls it back up first (input/stickScroll.ts), as the wheel does.
-      'rs-up': () => {
-        const pane = ref.current?.querySelector<HTMLElement>(
-          '.library__settings .settings__content'
-        )
-        if (onSettings && pane && pane.scrollTop > 0) return false
-        return close()
-      },
       lb: () => step(-1),
       rb: () => step(1),
       x: () => toggleFocusedFavorite(),
@@ -660,81 +613,6 @@ export function LibraryScreen({ leaving, onLeft }: LibraryScreenProps): ReactEle
       }
     })
   }, [tabs, t])
-
-  // ---- wheel up / swipe down at the top of the grid returns Home ---------------------------------------
-  useEffect(() => {
-    const root = ref.current
-    if (!root || leaving) return undefined
-    const exit = new WheelExit(WHEEL_EXIT, performance.now())
-    let touch: { id: number; x: number; y: number } | null = null
-    // Whichever scroller the active tab renders: the grid viewport, or the Settings menu's section pane on the
-    // Settings tab, so a wheel-up there scrolls it before it exits.
-    const atTop = (): boolean => {
-      const viewport = root.querySelector<HTMLElement>(
-        '.library__viewport, .library__settings .settings__content'
-      )
-      return !viewport || viewport.scrollTop <= 0
-    }
-    // Any pushed layer (a modal, the floating on-screen keyboard) owns the input.
-    const blocked = (): boolean => topLayer() !== ROOT_LAYER
-    // `scroll` does not bubble and the viewport is re-keyed per tab: capture it on the root instead.
-    // The tab strip scrolling sideways (dragged, the wheel over it, the right stick) is not the grid moving.
-    const onScroll = (event: Event): void => {
-      if (event.target instanceof Element && event.target.classList.contains('library__tabs'))
-        return
-      exit.scrolled(performance.now())
-    }
-    const onWheel = (event: WheelEvent): void => {
-      if (event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return
-      const done = exit.wheel({
-        deltaY: event.deltaY,
-        now: performance.now(),
-        atTop: atTop(),
-        blocked: blocked()
-      })
-      if (done) close()
-    }
-    const onPointerDown = (event: PointerEvent): void => {
-      if (event.pointerType !== 'touch') return
-      // A finger on the tabs while they scroll sideways, or on their scroll bar, drags those: never a swipe Home.
-      if (
-        event.target instanceof Element &&
-        event.target.closest('.library__tabs-group--scrolls, .library__tabs-scrollbar')
-      ) {
-        touch = null
-        return
-      }
-      // Only a swipe that starts at a resting top exits (not one finishing an inertial scroll up).
-      touch = exit.restedAtTop(performance.now(), atTop())
-        ? { id: event.pointerId, x: event.clientX, y: event.clientY }
-        : null
-    }
-    const onPointerMove = (event: PointerEvent): void => {
-      if (!touch || event.pointerId !== touch.id) return
-      const dx = event.clientX - touch.x
-      const dy = event.clientY - touch.y
-      if (dy < SWIPE_REM * remPx() || Math.abs(dy) < Math.abs(dx)) return
-      touch = null
-      if (atTop() && !blocked()) close()
-    }
-    const onPointerEnd = (event: PointerEvent): void => {
-      if (touch && event.pointerId === touch.id) touch = null
-    }
-    root.addEventListener('scroll', onScroll, { capture: true, passive: true })
-    root.addEventListener('wheel', onWheel, { passive: true })
-    root.addEventListener('pointerdown', onPointerDown)
-    root.addEventListener('pointermove', onPointerMove)
-    root.addEventListener('pointerup', onPointerEnd)
-    root.addEventListener('pointercancel', onPointerEnd)
-    return () => {
-      root.removeEventListener('scroll', onScroll, { capture: true })
-      root.removeEventListener('wheel', onWheel)
-      root.removeEventListener('pointerdown', onPointerDown)
-      root.removeEventListener('pointermove', onPointerMove)
-      root.removeEventListener('pointerup', onPointerEnd)
-      root.removeEventListener('pointercancel', onPointerEnd)
-    }
-  }, [ref, leaving, close])
 
   const openAddGames = useCallback(() => {
     openModal({ type: 'addgames' })
@@ -805,22 +683,17 @@ export function LibraryScreen({ leaving, onLeft }: LibraryScreenProps): ReactEle
 
   return (
     <FocusContext.Provider value={focusKey}>
-      <div
-        ref={ref}
-        className={cx('library-page', leaving && 'library-page--leaving')}
-        aria-hidden={leaving}
-        onAnimationEnd={onAnimationEnd}
-      >
+      <div ref={ref} className="library-page">
         <LibraryBackdrop />
         <div className="library__band">
           <TabStrip
             tabs={tabs}
             active={tab}
             onSelect={selectTab}
-            onUp={close}
             onAdd={onAddTab}
             shown={active}
             icons={tabIcons}
+            onDown={onSettings ? downIntoSettings : undefined}
           />
         </div>
 
@@ -829,7 +702,10 @@ export function LibraryScreen({ leaving, onLeft }: LibraryScreenProps): ReactEle
             // The Settings modal shows the same menu, with the same focus keys: the tab gives way while one is
             // mounted (open or closing).
             settingsModalOpen ? null : (
-              <SettingsTab key={tab} active={active} direction={slide} />
+              <>
+                <SettingsHeader />
+                <SettingsTab key={tab} active={active} direction={slide} />
+              </>
             )
           ) : (
             <>
@@ -1165,6 +1041,7 @@ const LibraryHeader = memo(function LibraryHeader({
           onClearFilters={onClearFilters}
         />
         <DeleteTabButton onPress={onDeleteTab} disabled={!canDeleteTab} />
+        <PowerButton />
       </div>
     </FocusContext.Provider>
   )
@@ -1172,16 +1049,16 @@ const LibraryHeader = memo(function LibraryHeader({
 
 /**
  * The focused game's hero art behind the page, blurred to a flat tone that the translucent top and
- * bottom bands show (Home's backdrop no longer reaches the bottom band). Follows the settled hero
+ * bottom bands show. Follows the settled hero
  * (useHeroGame: 150 ms after the last focus change) through HeroBackdrop's layered crossfade, so D-pad
  * repeat through a large grid neither thrashes the art nor flashes the bands dark between heroes. Its
  * own component so the focus subscription re-renders only this subtree.
  */
 function LibraryBackdrop(): ReactElement {
-  const game = useHeroGame(undefined)
+  const game = useHeroGame()
   return (
     <div className="library__backdrop" aria-hidden="true">
-      <HeroBackdrop game={game} gradients={false} />
+      <HeroBackdrop game={game} />
     </div>
   )
 }
@@ -1262,7 +1139,7 @@ function DeleteTabButton({
     <button
       ref={ref}
       type="button"
-      className="library__delete-tab"
+      className="library__round-btn library__delete-tab"
       aria-label={t('library.tabs.delete')}
       title={disabled ? t('library.tabs.lastTab') : t('library.tabs.delete')}
       aria-disabled={disabled}
@@ -1270,6 +1147,51 @@ function DeleteTabButton({
     >
       <X aria-hidden="true" />
     </button>
+  )
+}
+
+/**
+ * The Power button right of the X: opens the Quick panel, whose top section is the power menu (Exit PlayOut, sleep,
+ * restart, shut down), with volume, brightness, network and the downloads below. Styled like the X, in the header's
+ * focus row (D-pad right from the X reaches it).
+ */
+function PowerButton(): ReactElement {
+  const t = useT()
+  const press = useCallback(() => useUiStore.getState().openModal({ type: 'quickpanel' }), [])
+  const { ref, props: controlProps } = useFocusableControl<HTMLButtonElement>({
+    focusKey: POWER_KEY,
+    onPress: press,
+    scroll: false
+  })
+  return (
+    <button
+      ref={ref}
+      type="button"
+      className="library__round-btn library__power"
+      aria-label={t('library.power')}
+      title={t('library.power')}
+      {...controlProps}
+    >
+      <Power aria-hidden="true" />
+    </button>
+  )
+}
+
+/**
+ * The Settings tab's header row (the search, the pills and the X are not there): the Power button alone, at the top
+ * right, above the Settings menu. Up from the menu's top controls reaches it; down from the tabs skips it (onDown).
+ */
+function SettingsHeader(): ReactElement {
+  const { ref, focusKey } = useFocusable<object, HTMLDivElement>({
+    focusKey: SETTINGS_HEADER_KEY,
+    trackChildren: true
+  })
+  return (
+    <FocusContext.Provider value={focusKey}>
+      <div ref={ref} className="library__header library__header--settings">
+        <PowerButton />
+      </div>
+    </FocusContext.Provider>
   )
 }
 
@@ -1287,9 +1209,4 @@ function ImportButton({ onPress }: { onPress: () => void }): ReactElement {
       <span>{t('library.import')}</span>
     </button>
   )
-}
-
-function remPx(): number {
-  const size = parseFloat(getComputedStyle(document.documentElement).fontSize)
-  return Number.isFinite(size) && size > 0 ? size : 10
 }

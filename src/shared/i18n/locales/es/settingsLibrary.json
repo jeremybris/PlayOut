@@ -1,6 +1,6 @@
 {
   "title": "Biblioteca",
-  "lead": "Dónde busca juegos PlayOut, y las pestañas de la Biblioteca. Las fuentes desactivadas se omiten en los escaneos y se ocultan de la pantalla de inicio.",
+  "lead": "Dónde busca juegos PlayOut, y las pestañas de la Biblioteca. Las fuentes desactivadas se omiten en los escaneos.",
   "scanAll": "Escanear todo ahora",
   "toasts": {
     "sourcesFailed": "No se pudo leer la lista de fuentes",
@@ -55,17 +55,6 @@
     "copyPcSaves": {
       "label": "Copiar las partidas guardadas de los juegos que has añadido",
       "description": "Para cada juego de PC que hayas añadido, elige su carpeta de partidas guardadas en la hoja Editar del juego: PlayOut la copia a PC Saves en la carpeta Emulation antes y después de jugar, para que las partidas guardadas te sigan a tus otros PC. Lo que se reemplaza se guarda antes como copia de seguridad en este PC."
-    }
-  },
-  "frontPage": {
-    "title": "Portada",
-    "label": "Juegos de la portada",
-    "description": "La fila de juegos de la portada de PlayOut. Añadidos recientemente muestra los juegos que puedes jugar en este PC, los más nuevos primero; Favoritos muestra tus juegos favoritos; Más jugados muestra los juegos a los que más tiempo has jugado.",
-    "options": {
-      "recent": "Jugados recientemente",
-      "added": "Añadidos recientemente",
-      "favorites": "Favoritos",
-      "played": "Más jugados"
     }
   },
   "coverSize": {

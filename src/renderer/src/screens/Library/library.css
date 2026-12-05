@@ -1,8 +1,8 @@
 /*
  * Library view layout (screens/Library): the translucent tab band over the hero art, the game count
  * header, the windowed cover grid and the translucent bottom band. Sizes come from the library tokens in
- * tokens.css (1u = one 1080p canvas pixel) or are written in rem (1rem = 10u). The view sits above Home
- * (whose backdrop shows through the bands) and below the modal layer.
+ * tokens.css (1u = one 1080p canvas pixel) or are written in rem (1rem = 10u). The view is PlayOut's main
+ * screen (there is no Home screen): it fills the window below the modal layer.
  */
 
 .library-page {
@@ -10,14 +10,18 @@
   inset: 0;
   z-index: 60;
   overflow: clip;
-  /* vertical swipes at the top return Home (Library.tsx); the grid viewport pans itself */
+  /* the grid viewport pans itself */
   touch-action: pan-y;
   animation: library-enter var(--dur-screen) var(--ease-enter);
 }
 
-.library-page--leaving {
-  animation: library-exit var(--dur-screen) var(--ease-exit-soft) forwards;
-  pointer-events: none;
+/* while the settings and the library load (App.tsx StartupScreen): the page colour and a spinner, no tab yet */
+.startup-screen {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--color-bg);
 }
 
 @keyframes library-enter {
@@ -31,22 +35,46 @@
   }
 }
 
-@keyframes library-exit {
-  from {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  to {
-    opacity: 0;
-    transform: translateY(6rem);
-  }
+/* ---- hero backdrop (HeroBackdrop.tsx) --------------------------------------------------------------- */
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: var(--color-bg);
+  pointer-events: none;
+}
+
+.backdrop__layer {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity var(--dur-hero) var(--ease-linear);
+}
+
+.backdrop__layer--visible {
+  opacity: 1;
+}
+
+.backdrop__art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 100% 50%;
+}
+
+/* cover fallback: enlarged past the blur's soft edges */
+.backdrop__art--blur {
+  transform: scale(1.15);
+  filter: blur(32px) saturate(1.15) brightness(0.85);
 }
 
 /* ---- the page's own blurred hero: the bands blur it into one flat tint ------------------------------ */
 
-/* the settled game's hero art, full-bleed and heavily blurred (Library.tsx renders Home's layered
-   HeroBackdrop inside, without its gradients, so the art crossfades once loaded and never flashes to the
-   page colour); the opaque body covers its middle, so only the two bands show it */
+/* the settled game's hero art, full-bleed and heavily blurred (Library.tsx renders the layered
+   HeroBackdrop inside, so the art crossfades once loaded and never flashes to the page colour); the opaque body covers its middle, so only the two bands show it */
 .library__backdrop {
   position: absolute;
   inset: -6rem;
@@ -419,7 +447,7 @@
 }
 
 /* the reference's field: 836u wide between the title block and the sort pill; on a narrower window it gives way
-   (down to 240u) so the pills and the tab's X stay on screen */
+   (down to 240u) so the pills, the tab's X and the Power button stay on screen (a portrait window: below) */
 .library__search {
   flex: 0 1 83.6rem;
   min-width: 24rem;
@@ -455,6 +483,30 @@
 
 .library__select--category {
   min-width: 29.8rem;
+}
+
+/* a narrow or portrait window (1u follows the height, so the row is wider than the screen below about 5:4): the search
+   field and the pills give way, down to 12vw each, the pills' text cut with an ellipsis, so the X and the Power button
+   stay on screen; the round buttons keep their size */
+@media (max-aspect-ratio: 5/4) {
+  .library__search {
+    min-width: 12vw;
+  }
+
+  .library__select {
+    flex: 0 1 auto;
+    overflow: hidden;
+  }
+
+  .library__select--sort,
+  .library__select--category {
+    min-width: 12vw;
+  }
+
+  .library__select .select__value {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 
 /* the sort and category pills sit 1.4rem apart (the header's 3.6rem gap is the search-to-sort spacing) */
@@ -505,8 +557,9 @@
   box-shadow: var(--glow-accent);
 }
 
-/* the X right of the Filters pill (deletes the tab shown): a round pill-height button, 1.4rem from the pill */
-.library__delete-tab {
+/* the X right of the Filters pill (deletes the tab shown) and the Power button right of the X (opens the Quick
+   panel): round pill-height buttons, 1.4rem from what is left of them */
+.library__round-btn {
   flex: none;
   display: grid;
   place-items: center;
@@ -523,20 +576,21 @@
     outline-color var(--dur-instant) var(--ease-linear);
 }
 
-.library__delete-tab svg {
+.library__round-btn svg {
   width: var(--icon-sm);
   height: var(--icon-sm);
 }
 
-.library__delete-tab:hover,
-.library__delete-tab[data-focused='true'] {
+.library__round-btn:hover,
+.library__round-btn[data-focused='true'] {
   color: var(--color-text);
 }
 
-.library__delete-tab[data-focused='true'] {
+.library__round-btn[data-focused='true'] {
   outline-color: var(--ring);
 }
 
+/* the X on the last tab (which cannot go) */
 .library__delete-tab[aria-disabled='true'] {
   opacity: 0.4;
 }
@@ -908,6 +962,16 @@
   border: 1px solid var(--color-control-stroke);
   -webkit-backdrop-filter: blur(24px);
   backdrop-filter: blur(24px);
+}
+
+/* the Settings tab's header row: the Power button alone, at the top right; the Settings menu below it starts where
+   the grid does */
+.library__header--settings {
+  justify-content: flex-end;
+}
+
+.library__header--settings + .library__settings {
+  top: calc(var(--library-grid-top) - var(--library-band-h));
 }
 
 .library__settings .settings__nav {

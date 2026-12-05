@@ -94,7 +94,7 @@ describe('isDrag', () => {
     expect(isDrag(DRAG_THRESHOLD_PX - 1, 0)).toBe(false)
     expect(isDrag(DRAG_THRESHOLD_PX, 0)).toBe(true)
     expect(isDrag(-DRAG_THRESHOLD_PX - 4, 2)).toBe(true)
-    // Mostly up / down: a vertical swipe (the Library's swipe Home), not a drag of the tabs.
+    // Mostly up / down: a vertical swipe (the grid's own scroll), not a drag of the tabs.
     expect(isDrag(10, 30)).toBe(false)
   })
 })

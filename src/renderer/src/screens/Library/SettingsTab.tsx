@@ -25,7 +25,7 @@ export interface SettingsTabProps {
 /**
  * The body of the Library's Settings tab: the Settings menu (the same panel as the Settings modal: the section
  * list, the section's controls). The section last shown is remembered in the ui store (`libraryFocus[settings]`),
- * so a tab switch or a return from Home comes back to it. A Norigin container that seeds its own focus whenever
+ * so a tab switch or the next start of PlayOut comes back to it. A Norigin container that seeds its own focus whenever
  * the view is interactive and the focused control is gone (the card or header field the tab switch unmounted).
  * The Settings modal is never opened over it (ui.openModal sends the request here: `settingsTabRequest`), and
  * Library.tsx unmounts it should one be open anyway: the two share their controls' focus keys.

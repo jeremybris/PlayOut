@@ -226,8 +226,9 @@ function pressDirection(direction: Direction, fromDpad: boolean): boolean {
 }
 
 /**
- * Right stick up / down: edge-triggered actions (Home / Library), never focus movement or repeat. When no screen takes
- * the press, the stick scrolls the menu instead, smoothly for as long as it is held (input/stickScroll.ts). Held left /
+ * Right stick up / down: edge-triggered actions (rs-up / rs-down, for a view that takes them), never focus movement or
+ * repeat. When no view takes the press, the stick scrolls the menu instead, smoothly for as long as it is held
+ * (input/stickScroll.ts). Held left /
  * right, it scrolls sideways what the top layer registered for that (input/stickScrollX.ts: the Library's tab strip).
  */
 function pollRightStick(pad: Gamepad, state: PadState, deadzone: number, now: number): void {

@@ -92,6 +92,43 @@ describe('restoreLibraryTabs', () => {
     tabs.restoreLibraryTabs([])
     expect(useUiStore.getState().library.tab).toBe('a')
   })
+
+  it('starts on the Settings tab when PlayOut was left there', () => {
+    setSettings({ libraryTabs: [newTabDef({}, 'a')], libraryTab: LIBRARY_SETTINGS_TAB })
+    tabs.restoreLibraryTabs([])
+    expect(useUiStore.getState().library.tab).toBe(LIBRARY_SETTINGS_TAB)
+  })
+
+  it('marks the Library ready only once the last tab is active (App shows nothing else before)', () => {
+    setSettings({ libraryTabs: [newTabDef({}, 'a'), newTabDef({}, 'b')], libraryTab: 'b' })
+    expect(useUiStore.getState().libraryReady).toBe(false)
+    const seen: [boolean, string][] = []
+    const stop = useUiStore.subscribe((s) => seen.push([s.libraryReady, s.library.tab]))
+    tabs.restoreLibraryTabs([])
+    stop()
+    // Never ready on another tab: the first ready state already shows the saved one.
+    expect(seen.find(([ready]) => ready)).toEqual([true, 'b'])
+    expect(useUiStore.getState().libraryReady).toBe(true)
+  })
+
+  it('marks the Library ready even when the restore fails, so the start-up spinner never stays', () => {
+    setSettings({ libraryTabs: [newTabDef({}, 'a')], libraryTab: 'a' })
+    let thrown = false
+    const stop = useUiStore.subscribe(() => {
+      if (thrown) return
+      thrown = true
+      throw new Error('boom')
+    })
+    expect(() => tabs.restoreLibraryTabs([])).toThrow('boom')
+    stop()
+    expect(useUiStore.getState().libraryReady).toBe(true)
+  })
+
+  it('is not ready before the settings are loaded', () => {
+    useSettingsStore.setState({ settings: null, loaded: false })
+    tabs.restoreLibraryTabs([])
+    expect(useUiStore.getState().libraryReady).toBe(false)
+  })
 })
 
 describe('changing the shown tab', () => {
@@ -347,7 +384,6 @@ describe('toggleTabChoice (a game page developer / publisher button, genre / tag
     const state = useUiStore.getState()
     // The shows check got the tab as it now stands.
     expect(seen).toEqual([['Valve']])
-    expect(state.screen).toBe('library')
     expect(state.library.tab).toBe('a')
     expect(state.library.developers).toEqual(['Valve'])
     expect(state.libraryFocusRequest).toBeNull()

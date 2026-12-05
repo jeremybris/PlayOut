@@ -23,7 +23,7 @@
     },
     "playtime": {
       "label": "Sync play time with the host / clients",
-      "description": "Adds up the play time of the games both computers have: each computer's play sessions of them are copied to the other, so play time, last played, Played - Most and Played - Recently count both. Each session counts once. A game you stream from the host is timed on the host only; a host's game this PC does not have shows when it was last played there, so it is in Recent Games too. With this off, this PC neither sends its sessions nor takes another's, and neither tells nor shows when a host's games were last played."
+      "description": "Adds up the play time of the games both computers have: each computer's play sessions of them are copied to the other, so play time, last played, Played - Most and Played - Recently count both. Each session counts once. A game you stream from the host is timed on the host only; a host's game this PC does not have shows when it was last played there, so it sorts under Played - Recently too. With this off, this PC neither sends its sessions nor takes another's, and neither tells nor shows when a host's games were last played."
     }
   },
   "tools": "Sunshine (on the host) and Moonlight (on this PC) do the streaming. They are separate open-source programs under the GPL-3 licence, downloaded from their own releases the first time they are needed.",

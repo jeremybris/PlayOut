@@ -1,4 +1,4 @@
-// Build the app and capture each UI screen with the mock API: `npm run screenshot [-- home detail ...]`.
+// Build the app and capture each UI screen with the mock API: `npm run screenshot [-- library detail ...]`.
 // Output: docs/screenshots/<screen>.png (1920x1080).
 import { spawn } from 'node:child_process'
 import { existsSync, statSync } from 'node:fs'
@@ -8,7 +8,6 @@ import { pathToFileURL } from 'node:url'
 
 const root = resolve(import.meta.dirname, '..')
 export const SCREENS = [
-  'home',
   'library',
   'library-large',
   'library-settings',
@@ -65,6 +64,10 @@ async function main(argv) {
   const electron = require('electron')
   const wanted = argv.filter((a) => !a.startsWith('--'))
   const screens = wanted.length ? wanted : SCREENS
+  // A name the app does not know opens the Library and would be written as <name>.png: refused up front.
+  const unknown = screens.filter((s) => !SCREENS.includes(s))
+  if (unknown.length)
+    throw new Error(`unknown screen(s): ${unknown.join(', ')} (known: ${SCREENS.join(', ')})`)
   const skipBuild = argv.includes('--no-build')
 
   if (!skipBuild || !existsSync(resolve(root, 'out/main/index.js'))) {

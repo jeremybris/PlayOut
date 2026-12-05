@@ -62,7 +62,7 @@ export const BUTTON_ACTIONS: readonly ButtonAction[] = [
   'rs-down'
 ]
 
-/** The implicit bottom layer (Home screen and App-level handlers). */
+/** The implicit bottom layer (the Library view and App-level handlers). */
 export const ROOT_LAYER = 'root'
 
 const layers: string[] = [ROOT_LAYER]

@@ -69,7 +69,7 @@ export function useStripOverflow(
 /**
  * While the tabs overflow: drag the strip with the mouse or a finger (past a small threshold, so a click or tap on a
  * tab still selects it, and the click that ends a drag selects nothing), the wheel over the strip or its bar (`boxRef`,
- * which holds both) scrolls it sideways (a vertical wheel too, without reaching the Library's wheel-up-returns-Home),
+ * which holds both) scrolls it sideways (a vertical wheel too, without reaching the page behind it),
  * and the right stick's left / right scrolls it on `layer` while `enabled`. When the tabs fit, none of these does
  * anything and the events go on as before.
  */

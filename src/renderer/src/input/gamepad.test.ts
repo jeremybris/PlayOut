@@ -139,7 +139,7 @@ describe('gamepad pause (the overlay open over PlayOut)', () => {
     expect(vi.mocked(stickScroll).mock.calls.at(-1)![1]).toBeLessThan(0)
   })
 
-  it('leaves the right stick to a screen that takes it (Home, the Library): no scrolling', () => {
+  it('leaves the right stick to a view that takes it: no scrolling', () => {
     vi.mocked(dispatchAction).mockImplementation(() => true)
     frame()
     fake.axes[3] = 1

@@ -18,7 +18,6 @@ export function displayTitle(game: Game): string {
  * found) while `library.showUninstalled` (default true), and hidden ones only with showHidden. The rule is
  * `installed || (showUninstalled && (owned || previously installed))`; every remaining uninstalled record is one of
  * those two (ARCHITECTURE.md §3), so the test stays `(installed || showUninstalled) && (!hidden || showHidden)`.
- * Home's Recent row is a list of its own over these (lib/recent.ts `recentlyPlayed`).
  */
 /** The settings visibleGames and hiddenGames read (the Library selects just these, not every settings change). */
 export type GameVisibility = {
@@ -62,7 +61,6 @@ export function compareByTitle(a: Game, b: Game): number {
 
 /**
  * Most recently played first (lastPlayed desc), never-played games after them by addedAt desc; at most `count`.
- * Which games may be in the Recent row at all is lib/recent.ts's to say (`recentlyPlayed`).
  */
 export function recentGames(games: Game[], count: number): Game[] {
   const sorted = [...games].sort((a, b) => {

@@ -136,7 +136,6 @@ function Strip({
       tabs={TABS}
       active={active}
       onSelect={onSelect}
-      onUp={() => true}
       onAdd={() => undefined}
       shown={shown}
     />
@@ -342,7 +341,7 @@ describe('TabStrip scroll bar', () => {
       expect(event.defaultPrevented).toBe(true)
     }
     expect(viewport().scrollLeft).toBe(200)
-    // A wheel up over the bar scrolls back, and never reaches the Library's wheel-up-returns-Home.
+    // A wheel up over the bar scrolls back, and never reaches the page behind the strip.
     const up = new WheelEvent('wheel', { deltaY: -500, bubbles: true, cancelable: true })
     act(() => {
       bar()!.dispatchEvent(up)
@@ -392,11 +391,7 @@ describe('TabStrip scroll bar', () => {
 
   it('a drag that starts on + scrolls and does not add a tab', () => {
     const onAdd = vi.fn()
-    act(() =>
-      root.render(
-        <TabStrip tabs={TABS} active="t0" onSelect={onSelect} onUp={() => true} onAdd={onAdd} />
-      )
-    )
+    act(() => root.render(<TabStrip tabs={TABS} active="t0" onSelect={onSelect} onAdd={onAdd} />))
     const add = host.querySelector<HTMLElement>('.library__tab--add')!
     pointer('pointerdown', add, 300)
     pointer('pointermove', add, 200)

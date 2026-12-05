@@ -428,6 +428,16 @@ export function restoreLibraryTabs(
   if (!settings) return
   restored = true
   persist = save
+  try {
+    restoreTabs(settings, legacyTabs)
+  } finally {
+    // PlayOut opens on the Library at that tab (App waits for this, so no other tab shows first). Set even should
+    // the restore throw, so the start-up spinner never stays.
+    useUiStore.setState({ libraryReady: true })
+  }
+}
+
+function restoreTabs(settings: Settings, legacyTabs: readonly LibraryTab[]): void {
   let defs = settings.ui.libraryTabs
   if (!defs || defs.length === 0) {
     defs = migrateTabs(legacyTabs)
@@ -455,6 +465,7 @@ export function restoreLibraryTabs(
 export function resetLibraryTabsForTests(): void {
   restored = false
   persist = true
+  useUiStore.setState({ libraryReady: false })
   if (tabsTimer) clearTimeout(tabsTimer)
   if (positionsTimer) clearTimeout(positionsTimer)
   if (scrollTimer) clearTimeout(scrollTimer)

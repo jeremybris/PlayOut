@@ -1,6 +1,6 @@
 {
   "title": "Library",
-  "lead": "Where PlayOut looks for games, and the Library's tabs. Disabled sources are skipped by scans and hidden from the home screen.",
+  "lead": "Where PlayOut looks for games, and the Library's tabs. Disabled sources are skipped by scans.",
   "scanAll": "Scan all now",
   "toasts": {
     "sourcesFailed": "Could not read the source list",
@@ -55,17 +55,6 @@
     "copyPcSaves": {
       "label": "Copy saves of games you added",
       "description": "For each PC game you added, pick its save folder in the game’s Edit sheet: PlayOut copies it to PC Saves in the Emulation folder before and after you play, so the saves follow you to your other PCs. What is replaced is backed up on this PC first."
-    }
-  },
-  "frontPage": {
-    "title": "Front page",
-    "label": "Games on the front page",
-    "description": "The row of games on PlayOut's front page. Recently Added shows the games you can play on this PC, newest first; Favorites shows your favourite games; Most Played shows the games you have played longest.",
-    "options": {
-      "recent": "Recently Played",
-      "added": "Recently Added",
-      "favorites": "Favorites",
-      "played": "Most Played"
     }
   },
   "coverSize": {
