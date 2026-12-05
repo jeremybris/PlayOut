@@ -132,6 +132,7 @@
     "gameBarApplied": "Xbox Game Bar is off: it no longer opens on the Guide button or from other programs. PlayOut puts it back when you turn this off.",
     "steamAlready": "Steam already ignores the Guide button.",
     "gameBarAlready": "Xbox Game Bar is already off.",
+    "gameBarIdle": "Xbox Game Bar works as usual now. PlayOut turns it off only while a game started from PlayOut runs.",
     "missing": "{name} is not installed.",
     "steamPending": "Waiting for Steam to close…",
     "gameBarPending": "Changing Game Bar…",
@@ -239,7 +240,7 @@
   },
   "music": {
     "title": "Local music",
-    "intro": "Play your own music files over any game. Pick the folder they are in.",
+    "intro": "Play your own music files over games started from PlayOut. Pick the folder they are in.",
     "choose": "Choose music folder",
     "chooseFailed": "Could not choose the music folder",
     "notPlaying": "Not playing",
@@ -267,7 +268,7 @@
   },
   "settings": {
     "power": "Power",
-    "outsideGames": "Outside games",
+    "outsideGames": "Default for games",
     "dynamicTarget": "Dynamic TDP target",
     "perGame": "Per-game profiles",
     "setWatts": {

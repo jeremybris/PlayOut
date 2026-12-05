@@ -40,7 +40,7 @@ export interface CustomProfileEditorProps {
  * The Custom profile's settings (settings.performance.profiles.custom): Windows power mode, CPU maximum, CPU boost
  * and, with the power helper, sustained and boost watts. Sliders keep a local draft and save when they settle.
  * Saving is all: the main process re-applies the profile in effect when its settings change (applying it from here
- * would make it a manual pick and stop the 'Outside games' default from being followed).
+ * would make it a manual pick and stop the 'Default for games' default from being followed).
  */
 export function CustomProfileEditor({
   config,

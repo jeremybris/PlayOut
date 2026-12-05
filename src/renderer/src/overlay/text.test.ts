@@ -90,6 +90,11 @@ describe('overlay text', () => {
   it('explains the overrides and the reader', () => {
     expect(overrideText('steam', { state: 'pending' })).toBe('Waiting for Steam to close…')
     expect(overrideText('gameBar', { state: 'missing' })).toBe('Game Bar is not installed.')
+    // On in Settings but outside a PlayOut game: Game Bar is the user's own until one starts.
+    expect(overrideText('gameBar', { state: 'off' }, true)).toBe(
+      'Xbox Game Bar works as usual now. PlayOut turns it off only while a game started from PlayOut runs.'
+    )
+    expect(overrideText('gameBar', { state: 'off' })).toBe('PlayOut leaves Game Bar as it is.')
     expect(overrideText('steam', { state: 'error', message: 'Access denied.' })).toBe(
       'Could not change Steam. Access denied.'
     )

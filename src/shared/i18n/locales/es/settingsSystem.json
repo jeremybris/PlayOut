@@ -32,11 +32,11 @@
   },
   "power": {
     "title": "Perfiles de energía",
-    "noteDynamic": "Cambia desde la superposición (el botón Home). Dynamic TDP (el predeterminado) sube o baja los vatios durante una partida para mantener tu velocidad de fotogramas objetivo; Vatios personalizados fija límites concretos.",
-    "noteStatic": "Cambia de perfil desde la superposición (el botón Home). Cada perfil ajusta el modo de energía de Windows, el máximo de CPU y el turbo de CPU, y con el asistente de energía, los vatios.",
+    "noteDynamic": "Los perfiles solo se aplican mientras se ejecuta un juego iniciado desde PlayOut; cambia desde la superposición (el botón Home). Dynamic TDP (el predeterminado) sube o baja los vatios durante una partida para mantener tu velocidad de fotogramas objetivo; Vatios personalizados fija límites concretos.",
+    "noteStatic": "Los perfiles solo se aplican mientras se ejecuta un juego iniciado desde PlayOut; cambia de perfil desde la superposición (el botón Home). Cada perfil ajusta el modo de energía de Windows, el máximo de CPU y el turbo de CPU, y con el asistente de energía, los vatios.",
     "defaultProfile": {
-      "label": "Fuera de los juegos",
-      "description": "Se usa cuando no hay ningún juego en marcha, y para los juegos sin perfil propio."
+      "label": "Predeterminado para juegos",
+      "description": "Se usa en los juegos iniciados desde PlayOut que no tienen perfil propio. Fuera de esos juegos, PlayOut no toca los ajustes de energía ni los vatios de Windows."
     },
     "targetFps": {
       "label": "Objetivo de Dynamic TDP",
@@ -52,7 +52,7 @@
     },
     "perGame": {
       "label": "Perfiles por juego",
-      "description": "Cambia al perfil propio de un juego mientras se ejecuta, y vuelve después."
+      "description": "Cambia al perfil propio de un juego mientras se ejecuta. Los ajustes propios de Windows vuelven cuando termina."
     },
     "useWatts": {
       "label": "Fijar vatios",
@@ -105,7 +105,7 @@
     "title": "Música",
     "folder": {
       "label": "Carpeta de música",
-      "description": "Archivos de música (mp3, m4a, aac, flac, ogg, opus, wav) que la superposición puede reproducir en cualquier juego.",
+      "description": "Archivos de música (mp3, m4a, aac, flac, ogg, opus, wav) que la superposición puede reproducir en los juegos iniciados desde PlayOut.",
       "notSet": "Sin definir",
       "chooseFailed": "No se pudo elegir la carpeta de música"
     },

@@ -99,7 +99,7 @@ export interface AutoHdrStatus {
   /** False while Windows HDR is off for the display (reason says so) or the value cannot be written. */
   available: boolean
   reason?: TileReason
-  /** Always 'Applies to games started next' (the tile's detail line). */
+  /** Always 'Applies to PlayOut games started next, only while they run' (the tile's detail line). */
   note: string
 }
 

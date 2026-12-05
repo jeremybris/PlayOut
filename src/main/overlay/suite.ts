@@ -1,6 +1,6 @@
 import type { BrowserWindow } from 'electron'
 import { promises as fs } from 'fs'
-import { dirname, join } from 'path'
+import { dirname, join, win32 } from 'path'
 import type {
   DisplayMode,
   DisplayStatus,
@@ -39,7 +39,7 @@ import { createAutoHdr, regCommand } from './auto-hdr'
 import { createOverlayExtras, type OverlayExtras } from './extras'
 import { createGameExtrasStore } from './game-extras-store'
 import { createIngameOverlay, type IngameOverlay } from './ingame/service'
-import type { ForegroundWindow } from './overlay-logic'
+import { isShellProgram, type ForegroundWindow } from './overlay-logic'
 import {
   createOverlayWindow,
   type OverlayIngame,
@@ -53,6 +53,9 @@ import { tMain } from '../i18n'
  * The home button and everything the overlay controls, put together (docs/home-overlay.md): the controller reader
  * and the native helpers, the home button (with its Steam and Game Bar overrides), the overlay window, power
  * profiles, the display controls and media. index.ts creates it once; the IPC handlers call it.
+ *
+ * The overlay (window and in-game), its touch swipe, power profiles, the power helper and the per-game extras work
+ * only while a game PlayOut launched runs (a session). Outside one the Home button only brings PlayOut forward.
  */
 
 /** How often the foreground is checked while the in-game overlay is shown. */
@@ -181,9 +184,21 @@ export interface OverlaySuite {
 export function createOverlaySuite(deps: OverlaySuiteDeps): OverlaySuite {
   const log = deps.log('overlay')
   const native: NativeOps = createNativeOps({ log: deps.log('native') })
-  /** Game Bar is closed whenever it starts while the home button keeps it off (Settings › Controls). */
+  /** A game PlayOut launched runs: from the session events, else (before the first one) the launcher. */
+  let gameRunning: boolean | null = null
+  /**
+   * A stream PlayOut started (Moonlight, streaming-service.ts) is connecting or playing. It counts as a session for
+   * the overlay, the Home button, touch swipe and the Game Bar override: the remote game is PlayOut's own. Power
+   * profiles and the frame limit stay with local games (the game runs on the host).
+   */
+  let streaming = false
+  const inSession = (): boolean => (gameRunning ?? deps.launcher.running() !== null) || streaming
+  /**
+   * Game Bar is closed whenever it starts while the home button keeps it off (Settings › Controls), only during a
+   * session: outside one Game Bar is the user's own (the home button service puts its settings back then too).
+   */
   const closeGameBar = (settings: Settings = deps.settings.get()): boolean =>
-    settings.input.homeButtonEnabled && settings.input.homeOverrideGameBar
+    settings.input.homeButtonEnabled && settings.input.homeOverrideGameBar && inSession()
   const pads: PadReader = createPadReader({
     log: deps.log('pads'),
     sdlDir: () => sdlDirFor(deps.sdlCandidates()),
@@ -348,6 +363,28 @@ export function createOverlaySuite(deps: OverlaySuiteDeps): OverlaySuite {
     isPlayOutWindow: (hwnd) => hwnd === deps.mainWindow.hwnd() || hwnd === overlay.hwnd()
   })
 
+  /**
+   * Outside a session the Home button brings PlayOut forward when that interferes with nothing: PlayOut minimized or
+   * in the tray, or in front of it only PlayOut itself, the desktop or the shell, or a program's ordinary window. Over
+   * another program's full-screen window (a game started elsewhere) it does nothing, so that game keeps the screen.
+   */
+  async function bringPlayOutForward(): Promise<void> {
+    if (deps.mainWindow.outOfSight?.()) {
+      deps.mainWindow.show()
+      return
+    }
+    const fg = await native.foreground().catch(() => null)
+    if (!fg) return
+    const program = win32.basename(fg.exe)
+    const ours =
+      fg.hwnd === deps.mainWindow.hwnd() || fg.hwnd === overlay.hwnd() || isShellProgram(program)
+    if (!ours && (fg.fullscreen || fg.exclusive)) {
+      log.info(`home button: ${program || 'a program'} is full screen; PlayOut stays behind it`)
+      return
+    }
+    deps.mainWindow.show()
+  }
+
   const home: HomeButtonService = createHomeButtonService({
     settings: deps.settings,
     padReader: pads,
@@ -355,20 +392,20 @@ export function createOverlaySuite(deps: OverlaySuiteDeps): OverlaySuite {
     log: deps.log('home-button'),
     dataDir: join(deps.userData, 'home-button'),
     onHome: () => {
-      // No game running and PlayOut minimized or hidden in the tray: the Home button brings PlayOut back instead of
-      // opening the overlay. In a game (PlayOut minimizes itself when one starts) it opens the overlay as before.
-      if (
-        !overlay.state().open &&
-        deps.launcher.running() === null &&
-        deps.mainWindow.outOfSight?.()
-      ) {
-        deps.mainWindow.show()
+      // Outside a session (no game PlayOut launched runs) the overlay never opens, over another program or a game
+      // started elsewhere: the Home button brings PlayOut forward instead (also from the tray). An overlay still open
+      // (the game ended under it) closes. In a game (PlayOut minimizes itself when one starts) it opens the overlay.
+      if (!inSession()) {
+        // close() waits for an open still under way and does nothing when the overlay is closed.
+        void overlay.close({ refocus: false })
+        void bringPlayOutForward()
         return
       }
       void overlay.toggle()
     },
     onKeyboard: () => deps.showKeyboard?.(),
-    gameRunning: () => deps.launcher.running() !== null
+    gameRunning: () => deps.launcher.running() !== null,
+    inSession
   })
 
   // A swipe to the right from the left half of a touchscreen opens the overlay while a game runs (Settings › Controls).
@@ -376,15 +413,11 @@ export function createOverlaySuite(deps: OverlaySuiteDeps): OverlaySuite {
   const touchSwipe = createTouchSwipeWatcher({
     log: deps.log('touch-swipe'),
     onSwipe: () => {
-      if (!overlay.state().open) void overlay.open()
+      if (!overlay.state().open && inSession()) void overlay.open()
     }
   })
-  /** A game runs: from the session events, else (before the first one) the launcher. */
-  let gameRunning: boolean | null = null
   const syncTouchSwipe = (settings: Settings = deps.settings.get()): void =>
-    touchSwipe.set(
-      settings.input.touchSwipeOverlay && (gameRunning ?? deps.launcher.running() !== null)
-    )
+    touchSwipe.set(settings.input.touchSwipeOverlay && inSession())
 
   const performance = createPerformanceService({
     settings: deps.settings,
@@ -403,7 +436,8 @@ export function createOverlaySuite(deps: OverlaySuiteDeps): OverlaySuite {
     launcher: deps.launcher,
     library: deps.library,
     native,
-    helper: () => performance.memoryHelper(),
+    // The power helper frees memory system-wide only during a session; outside one PlayOut's own trim runs alone.
+    helper: () => (inSession() ? performance.memoryHelper() : Promise.resolve(null)),
     systemTier: () => performance.memoryTier(),
     ownNames: deps.selfExe ? [deps.selfExe] : []
   })
@@ -496,15 +530,31 @@ export function createOverlaySuite(deps: OverlaySuiteDeps): OverlaySuite {
       })
       syncTouchSwipe()
       // The sessions say when a game starts and ends (the launcher may not have caught up when they fire).
+      const sessionChanged = (): void => {
+        syncTouchSwipe()
+        // Game Bar is kept off during the session (its settings, and closing it in the controller reader).
+        syncEnabled()
+        home.sessionChanged()
+        // The overlay belongs to the session: one still open (or still opening) over the game that ended closes. Always
+        // asked: close() runs after an open under way and does nothing when nothing is open.
+        if (!inSession()) void overlay.close({ refocus: false })
+      }
       const offTouchStart = deps.events.on?.('session:started', () => {
         gameRunning = true
-        syncTouchSwipe()
+        sessionChanged()
       })
       const offTouchEnd = deps.events.on?.('session:ended', () => {
         gameRunning = false
-        syncTouchSwipe()
+        sessionChanged()
       })
-      for (const o of [offTouchStart, offTouchEnd]) if (typeof o === 'function') offs.push(o)
+      const offStream = deps.events.on?.('streaming:session', (s) => {
+        const now = s.state === 'connecting' || s.state === 'streaming'
+        if (now === streaming) return
+        streaming = now
+        sessionChanged()
+      })
+      for (const o of [offTouchStart, offTouchEnd, offStream])
+        if (typeof o === 'function') offs.push(o)
       if (ingame) {
         // The pads go to the in-game overlay's page while it is shown (it has no focus to read them itself).
         const offPads = pads.onPads?.((list) => {
@@ -521,7 +571,8 @@ export function createOverlaySuite(deps: OverlaySuiteDeps): OverlaySuite {
     homeStatus: () => home.status(),
     startCapture: () => home.startCapture(),
     stopCapture: () => home.stopCapture(),
-    open: () => overlay.open(),
+    // Outside a session the overlay does not open (the Home button brings PlayOut forward instead).
+    open: () => (inSession() ? overlay.open() : Promise.resolve()),
     close: () => overlay.close(),
     overlayState: () => overlay.state(),
     overlayWindow: () => overlay.window(),

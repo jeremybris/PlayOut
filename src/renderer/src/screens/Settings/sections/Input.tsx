@@ -341,17 +341,20 @@ function useHomeButtonStatus(): HomeButtonStatus | null {
 
 function OverrideNote({
   status,
-  kind
+  kind,
+  wanted = false
 }: {
   status?: OverrideStatus
   kind: 'steam' | 'gameBar'
+  /** The override is on in Settings. */
+  wanted?: boolean
 }): ReactElement {
   return (
     <p
       className={cx('settings-note', status?.state === 'error' && 'settings-note--missing')}
       role="status"
     >
-      {overrideText(kind, status)}
+      {overrideText(kind, status, wanted)}
     </p>
   )
 }
@@ -432,7 +435,11 @@ function HomeButtonGroup({ settings, patch }: SectionProps): ReactElement {
         disabled={off}
         onChange={(v) => patch({ input: { homeOverrideGameBar: v } })}
       />
-      <OverrideNote kind="gameBar" status={status?.gameBar} />
+      <OverrideNote
+        kind="gameBar"
+        status={status?.gameBar}
+        wanted={!off && input.homeOverrideGameBar}
+      />
       <Toggle
         focusKey={fk(SECTION, 'homePause')}
         icon={<Pause />}

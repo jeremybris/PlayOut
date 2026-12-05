@@ -968,8 +968,16 @@ host and **Moonlight** on the client (both open source, GPL-3, separate from Pla
 
 ### 4.4 The home button and the in-game overlay
 
-Press your controller's **Home** button (Xbox / PS / the handheld's home button) during any game to open PlayOut's
-overlay over it. Press it again, or B, to go back to the game.
+Press your controller's **Home** button (Xbox / PS / the handheld's home button) during a game you started from
+PlayOut to open PlayOut's overlay over it. Press it again, or B, to go back to the game.
+
+- **Only in PlayOut's games.** The overlay, its power profiles, the power helper and the Game tiles below work only
+  while a game started from PlayOut runs. With no such game (PlayOut open in the background while you play something
+  started elsewhere, say) the Home button just brings PlayOut forward (it does nothing over another program that
+  fills the screen, so a game started elsewhere keeps it), the overlay does not open, and Windows keeps
+  its own power settings and watts: nothing PlayOut chose in the overlay slows down or changes a game it did not
+  start. A game you stream from PlayOut (Moonlight) counts too: Home opens the overlay over the stream. Power
+  profiles do not apply to streams (the game runs on the host), so Windows' own power settings stay during one. When the game ends, everything the overlay changed for it goes back (see Power and the Game tiles).
 
 - **Changing the button:** in Settings › Controls › Home button, choose **Change** and hold the new buttons together.
   You can use up to four buttons. A single button other than Home is refused, because games use those all the time.
@@ -977,26 +985,32 @@ overlay over it. Press it again, or B, to go back to the game.
 - **Steam:** PlayOut turns off Steam's "Guide button focuses Steam" and "Enable the Steam Overlay while in-game", so
   the Home button opens only PlayOut and Steam's overlay never shows over your game. Steam restarts quietly to change
   its settings, never while a game is running. Turning the option off puts both back.
-- **Xbox Game Bar:** **Turn off Xbox Game Bar** stops it opening over the overlay. Its controller shortcuts and links
-  are turned off, and Game Bar is closed if something still starts it.
+- **Xbox Game Bar:** **Turn off Xbox Game Bar** stops it opening over the overlay while a game started from PlayOut
+  runs. Its controller shortcuts and links are turned off, and Game Bar is closed if something still starts it. When
+  the game ends they are put back, so Game Bar and Win+G work as usual in games started elsewhere.
 - Turning these options (or the home button) off puts everything back as it was.
 - **Pause:** while the overlay is open the game is frozen, so it takes none of your buttons. It runs on when the
   overlay closes. Turn off **Pause the game while the overlay is open** for online games that would disconnect.
-- **Touch:** on a touchscreen, swipe right with one finger over the game, starting anywhere in the left half of the
-  screen, to open the overlay. Start a little way in from the very edge: a swipe from the edge itself also opens
+- **Touch:** on a touchscreen, swipe right with one finger over a game started from PlayOut, starting anywhere in the
+  left half of the screen, to open the overlay. Start a little way in from the very edge: a swipe from the edge itself also opens
   Windows' Widgets. Touches over other programs (on a second screen, say) and over PlayOut do not open it. Turn it off
   with **Swipe from the left to open the overlay**.
 - **Power:** pick a profile: Silent, Balanced, Performance, Custom, or Off, which leaves Windows as it is.
   - Each profile sets the Windows power mode, the CPU's maximum speed and boost, and on ASUS laptops the firmware's
     Whisper / Standard / Performance mode.
+  - **Only during the game.** A game started from PlayOut gets its own profile, or else the **Default for games**
+    (Settings › System). A profile you pick in the overlay lasts until that game ends. When it ends, Windows' own
+    power settings and watts come back. Outside PlayOut's games no profile is ever in effect and the power helper is
+    not used, whatever you set as the default; if PlayOut was closed unexpectedly during a game, its next start puts
+    Windows' settings back.
   - **Use for &lt;game&gt;** keeps the profile for that game. It is applied every time the game starts, and put back
     afterwards.
   - **Exact watts:** install the power helper in Settings › System. It needs one administrator prompt, and it uses the
     PawnIO driver.
   - **With the power helper:** once the power helper is installed (Intel, or a supported AMD Ryzen), the choices
     become **Dynamic**, **Custom watts** and **Off**, and Dynamic is the default. Silent, Balanced and Performance are
-    no longer shown; one you chose before installing the helper (for outside games, or as a game's own) now runs as
-    Dynamic. Custom watts uses your Custom profile: set its watts in the overlay with **Edit Custom watts**.
+    no longer shown; one you chose before installing the helper (as the default for games, or as a game's own) now
+    runs as Dynamic. Custom watts uses your Custom profile: set its watts in the overlay with **Edit Custom watts**.
   - **Dynamic TDP:** with the power helper, **Dynamic** is the default. During a game it raises or lowers the watts by itself to
     hold your target frame rate (30, 40, 45, 60, 90 or 120 fps, or any value from 20 to 240 with the slider), and
     shows what it measures, for example "58 fps · 14 W". With **Use for &lt;game&gt;** the game keeps its own target.
@@ -1015,12 +1029,14 @@ overlay over it. Press it again, or B, to go back to the game.
     updated each second. It shows in games started from PlayOut.
   - **Frame rate limit** (needs RivaTuner Statistics Server running and the power helper): ∞ (no limit), 30, 40, 45,
     60, 72, 90, 120 or the screen's refresh rate. RivaTuner caps the game at it within a couple of seconds. The choice
-    is kept for that game and applied again each time it starts; ∞ puts RivaTuner's profile for the game back as it
-    was. PlayOut never changes RivaTuner's global profile.
+    is kept for that game and applied again each time it starts from PlayOut; when the game ends, RivaTuner's profile
+    for it goes back to what it was, so the same game started elsewhere (from Steam, say) runs without PlayOut's
+    limit. ∞ also puts the profile back. PlayOut never changes RivaTuner's global profile.
   - **Sync FPS + refresh:** while on, the limit follows the screen's refresh rate (also after you change the refresh
     rate in the overlay, and when a game starts). Picking a limit yourself turns it off.
-  - **Auto HDR:** Windows' Auto HDR for DirectX 11 and 12 games. It applies to games started next. It is dimmed while
-    HDR is off for the screen (Windows Settings › Display).
+  - **Auto HDR:** Windows' Auto HDR for DirectX 11 and 12 games. It applies to PlayOut games started next, and only
+    while they run: PlayOut turns it as you chose when one of its games starts and puts Windows' own setting back
+    when it ends. It is dimmed while HDR is off for the screen (Windows Settings › Display).
   - **CPU boost:** turns the CPU's boost on or off for the power profile in use. For Silent, Balanced and Performance
     the change is kept as that profile's override (the tile says "(changed)"); for Custom it changes Custom itself.
     It is dimmed while Dynamic TDP is in charge, which sets the boost itself.
@@ -2007,7 +2023,8 @@ the Library (the gear and wrench left of _All_), which shows the same menu in pl
   - **What it never does:** it does not stop or disable Windows services, remove apps, end or freeze programs, or
     change Windows Update, Defender, the firewall, the pagefile, memory compression, startup apps or the registry.
   - **Two levels.** On every PC, without administrator rights, PlayOut trims your own apps. With the **power helper**
-    installed (the Power helper row above; PCs it is offered on), the cleanup is system-wide: it also covers apps
+    installed (the Power helper row above; PCs it is offered on), the cleanup is system-wide while a game started
+    from PlayOut runs (outside those games the power helper is not used, and only your own apps are trimmed): it also covers apps
     of other accounts and third-party background services, writes out memory waiting to be saved, drops the
     low-priority part of Windows' cache and merges identical memory pages. Windows already counts its cache as
     available memory, so dropping it does not make the "available" number bigger; the whole cache is therefore

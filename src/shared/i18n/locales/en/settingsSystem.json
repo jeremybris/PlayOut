@@ -32,11 +32,11 @@
   },
   "power": {
     "title": "Power profiles",
-    "noteDynamic": "Switch from the overlay (the home button). Dynamic TDP (the default) raises or lowers the watts during a game to hold your target frame rate; Custom watts sets fixed limits.",
-    "noteStatic": "Switch profiles from the overlay (the home button). Each profile sets the Windows power mode, the CPU maximum and CPU boost, and with the power helper, watts.",
+    "noteDynamic": "Profiles apply only while a game started from PlayOut runs; switch from the overlay (the home button). Dynamic TDP (the default) raises or lowers the watts during a game to hold your target frame rate; Custom watts sets fixed limits.",
+    "noteStatic": "Profiles apply only while a game started from PlayOut runs; switch from the overlay (the home button). Each profile sets the Windows power mode, the CPU maximum and CPU boost, and with the power helper, watts.",
     "defaultProfile": {
-      "label": "Outside games",
-      "description": "Used when no game runs, and for games without their own profile."
+      "label": "Default for games",
+      "description": "Used in games started from PlayOut that have no profile of their own. Outside those games PlayOut leaves Windows' own power settings and watts alone."
     },
     "targetFps": {
       "label": "Dynamic TDP target",
@@ -52,7 +52,7 @@
     },
     "perGame": {
       "label": "Per-game profiles",
-      "description": "Switch to a game's own profile while it runs, and back afterwards."
+      "description": "Switch to a game's own profile while it runs. Windows' own settings come back when it ends."
     },
     "useWatts": {
       "label": "Set watts",
@@ -105,7 +105,7 @@
     "title": "Music",
     "folder": {
       "label": "Music folder",
-      "description": "Music files (mp3, m4a, aac, flac, ogg, opus, wav) the overlay can play over any game.",
+      "description": "Music files (mp3, m4a, aac, flac, ogg, opus, wav) the overlay can play over games started from PlayOut.",
       "notSet": "Not set",
       "chooseFailed": "Could not choose the music folder"
     },

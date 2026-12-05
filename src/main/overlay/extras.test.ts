@@ -7,7 +7,7 @@ import { EventBus } from '../events'
 import type { RtssHelper, RtssService } from '../rtss/service'
 import type { RtssStatus } from '../../shared/overlay-extras'
 import { deepMerge } from '../util/object'
-import type { GameExtras, GameExtrasStore } from './game-extras-store'
+import type { AutoHdrRecord, GameExtras, GameExtrasStore } from './game-extras-store'
 import {
   autoHdrNote,
   clashText,
@@ -15,6 +15,7 @@ import {
   HOOK_RETRY_MS,
   HOOK_WAIT_MS,
   HOOK_WATCH_MS,
+  LEFTOVER_RETRY_MS,
   notOnThisPc,
   notVerified,
   OSD_RELEASE_RETRY_MS,
@@ -52,6 +53,8 @@ interface World {
   osdReleaseOk: boolean
   restores: number
   synced: Map<string, string>
+  on: Map<string, string>
+  autoHdrRecord: AutoHdrRecord
   hz: number
   hdr: { supported: boolean; enabled: boolean } | null
   autoHdr: boolean | null
@@ -102,6 +105,8 @@ function makeWorld(): World {
     osdReleaseOk: true,
     restores: 0,
     synced: new Map(),
+    on: new Map(),
+    autoHdrRecord: { want: null },
     hz: 120,
     hdr: { supported: true, enabled: true },
     autoHdr: true,
@@ -156,9 +161,20 @@ function fakeStore(): GameExtrasStore {
       else w.synced.delete(k)
     },
     allSynced: () => [...w.synced],
+    getOn: (k) => w.on.get(k) ?? null,
+    async setOn(k, exe) {
+      if (exe) w.on.set(k, exe)
+      else w.on.delete(k)
+    },
+    allOn: () => [...w.on],
+    autoHdr: () => ({ ...w.autoHdrRecord }),
+    async setAutoHdr(r) {
+      w.autoHdrRecord = { ...r }
+    },
     async clear() {
       w.store.clear()
       w.synced.clear()
+      w.on.clear()
     }
   }
 }
@@ -296,6 +312,10 @@ describe('overlay extras: availability', () => {
     )
     w.rtss = { state: 'running' }
     w.helper = null
+    // Outside games: nothing to limit, and the power helper is not asked.
+    expect((await extras.status()).frameLimit.reason).toBe('Start a game first')
+    w.running = { gameId: 'g1', pid: 10 }
+    w.procs = [{ pid: 10, name: 'launcher' }]
     w.perf = perfStatus({ helper: 'outdated', watts: { state: 'not-installed' } })
     expect((await extras.status()).frameLimit.reason).toBe(
       'Update the power helper in Settings › System'
@@ -311,7 +331,6 @@ describe('overlay extras: availability', () => {
     expect((await extras.status()).sync.reason).toBe(notOnThisPc())
     w.perf = perfStatus()
     w.helper = makeWorld().helper
-    expect((await extras.status()).frameLimit.reason).toBe('Start a game first')
     // A game whose exe is not known yet.
     w.running = { gameId: 'g1', pid: 10 }
     w.procs = [{ pid: 10, name: 'launcher' }]
@@ -324,11 +343,13 @@ describe('overlay extras: availability', () => {
     expect(s.rtss).toEqual({ state: 'running' })
   })
 
-  it('lets sync be turned on before a game runs, and the overlay needs RTSS only', async () => {
+  it('lets sync be turned on before a game runs (it applies in the next one), and the overlay needs RTSS only', async () => {
     extras = create()
     const s = await extras.status()
-    expect(s.sync).toEqual({ enabled: false, available: true, hz: 120 })
+    expect(s.sync).toMatchObject({ enabled: false, available: false, reason: 'Start a game first' })
     expect(s.perfOverlay).toEqual({ level: 0, available: true, drawing: false })
+    expect((await extras.setSync(true)).sync.enabled).toBe(true)
+    expect(w.limits).toEqual([])
     w.rtss = { state: 'stopped' }
     expect((await extras.status()).perfOverlay).toMatchObject({
       available: false,
@@ -366,7 +387,7 @@ describe('overlay extras: frame limit', () => {
     expect(w.store.has('g1')).toBe(false)
   })
 
-  it('uses the stored exe before the hook, the process name last, and the program without a game', async () => {
+  it('uses the stored exe before the hook and the process name last; nothing without a game', async () => {
     extras = create()
     w.running = { gameId: 'g1', pid: 10 }
     w.procs = [{ pid: 10, name: 'Game.exe' }]
@@ -374,11 +395,12 @@ describe('overlay extras: frame limit', () => {
     expect((await extras.status()).frameLimit).toMatchObject({ exe: 'Real.exe', fps: 45 })
     w.store.clear()
     expect((await extras.status()).frameLimit.exe).toBe('Game.exe')
+    // A program the overlay was over without a PlayOut game (it no longer opens then) is never limited.
     w.running = null
     w.overlay = { open: true, program: 'Other.exe' }
-    await extras.setFrameLimit(30)
-    expect(w.limits).toEqual([['Other.exe', 30]])
-    expect(w.store.get('exe:other.exe')).toEqual({ frameLimit: 30, exe: 'Other.exe' })
+    await expect(extras.setFrameLimit(30)).rejects.toThrow('Start a game first')
+    expect(w.limits).toEqual([])
+    expect(w.store.size).toBe(0)
   })
 
   it('takes the limit off the old exe when the game’s exe changed', async () => {
@@ -453,19 +475,18 @@ describe('overlay extras: sync FPS + refresh', () => {
 })
 
 describe('overlay extras: sync records', () => {
-  it('never limits a program the overlay opened over, nor the desktop or a launcher', async () => {
+  it('never limits a program PlayOut did not start, nor the desktop or a launcher', async () => {
     extras = create()
     extras.start()
+    await settle()
     w.overlay = { open: true, program: 'chrome.exe' }
     await extras.setSync(true)
     w.hz = 60
     await extras.displayChanged()
     expect(w.limits).toEqual([])
     expect(w.synced.size).toBe(0)
-    // The tile shows the program's own choice, not the display's rate.
-    expect((await extras.status()).frameLimit).toMatchObject({ fps: 0, exe: 'chrome.exe' })
-    for (const shell of ['explorer.exe', 'steamwebhelper.exe', 'PlayOut.exe']) {
-      w.overlay = { open: true, program: shell }
+    for (const program of ['chrome.exe', 'explorer.exe', 'steamwebhelper.exe', 'PlayOut.exe']) {
+      w.overlay = { open: true, program }
       const st = await extras.status()
       expect(st.frameLimit).toMatchObject({ available: false, reason: 'Start a game first' })
       await expect(extras.setFrameLimit(60)).rejects.toThrow('Start a game first')
@@ -473,59 +494,153 @@ describe('overlay extras: sync records', () => {
     expect(w.limits).toEqual([])
   })
 
-  it('takes every sync limit off when sync turns off with no game running, and remembers them across restarts', async () => {
+  it('takes the limits off when the game ends, and what a crash left on at the next start', async () => {
     extras = create()
     extras.start()
-    w.running = { gameId: 'g1', pid: 10 }
-    w.procs = [{ pid: 10, name: 'Game.exe' }]
+    await settle()
     w.hooked = 'Game.exe'
+    startGame()
+    await settle()
+    w.limits = []
     await extras.setSync(true)
     expect(w.limits).toEqual([['Game.exe', 120]])
     expect(w.synced.get('g1')).toBe('Game.exe')
-    // The game exits; sync is turned off from Settings with nothing running.
-    w.running = null
-    w.procs = []
+    expect(w.on.get('g1')).toBe('Game.exe')
+    // The game exits: its limit comes off, so the game started outside PlayOut runs without it.
+    endGame()
+    await settle()
+    expect(w.limits.at(-1)).toEqual(['Game.exe', 0])
+    expect(w.synced.size).toBe(0)
+    expect(w.on.size).toBe(0)
+    // Sync turned off from Settings with nothing running writes nothing.
+    w.limits = []
     w.settings = deepMerge(structuredClone(w.settings), {
       performance: { syncFpsToRefresh: false }
     })
     for (const l of w.listeners) l(w.settings)
     await settle()
-    expect(w.limits.at(-1)).toEqual(['Game.exe', 0])
-    expect(w.synced.size).toBe(0)
+    expect(w.limits).toEqual([])
 
-    // A restart: the record in game-extras.json still knows the exe (here a launcher's, with the game's own choice
-    // on another exe), and the start takes it off.
+    // A restart after a crash: game-extras.json still knows what was on (here a launcher's sync limit, with the
+    // game's own choice on another exe), and the start takes it off; the games' own choices stay remembered.
     await extras.dispose()
-    w.limits = []
     w.store.set('g2', { frameLimit: 45, exe: 'Game2.exe' })
     w.synced.set('g2', 'Launcher.exe')
-    w.synced.set('g3', 'Game3.exe')
+    w.on.set('g3', 'Game3.exe')
     w.store.set('g3', { frameLimit: 30, exe: 'Game3.exe' })
     extras = create()
     extras.start()
     await settle()
     expect(w.limits).toEqual([
-      ['Launcher.exe', 0],
-      ['Game3.exe', 30]
+      ['Game3.exe', 0],
+      ['Launcher.exe', 0]
     ])
     expect(w.synced.size).toBe(0)
+    expect(w.on.size).toBe(0)
+    expect(w.store.get('g3')).toEqual({ frameLimit: 30, exe: 'Game3.exe' })
   })
 
-  it('keeps a sync record when it could not be taken off, and retries when the helper is back', async () => {
-    w.synced.set('g1', 'Game.exe')
-    w.helper = null
-    w.perf = perfStatus({ helper: 'missing', watts: { state: 'not-installed' } })
+  it('keeps a record when it could not be taken off, and retries in the next game', async () => {
+    w.on.set('g1', 'Game.exe')
+    w.limitFails = true
     extras = create()
     extras.start()
     await settle()
     expect(w.limits).toEqual([])
-    expect(w.synced.get('g1')).toBe('Game.exe')
-    w.helper = makeWorld().helper
-    w.perf = perfStatus()
-    events.emit('performance:status', w.perf)
+    expect(w.on.get('g1')).toBe('Game.exe')
+    w.limitFails = false
+    startGame('g2', 20, 'Other.exe')
+    await settle()
+    expect(w.limits).toContainEqual(['Game.exe', 0])
+    expect(w.on.has('g1')).toBe(false)
+  })
+
+  it('retries limits it could not take off outside games until they are gone, then stops', async () => {
+    w.on.set('g1', 'Game.exe')
+    w.limitFails = true
+    extras = create()
+    extras.start()
+    await settle()
+    expect(w.on.get('g1')).toBe('Game.exe')
+    const retry = [...w.timers.values()].filter((t) => t.ms === LEFTOVER_RETRY_MS)
+    expect(retry).toHaveLength(1)
+    // Still not answering: backs off (the next try is two ticks away).
+    await fire(LEFTOVER_RETRY_MS)
+    expect(w.on.get('g1')).toBe('Game.exe')
+    w.limitFails = false
+    await fire(LEFTOVER_RETRY_MS)
+    expect(w.limits).toEqual([])
+    await fire(LEFTOVER_RETRY_MS)
+    expect(w.limits).toEqual([['Game.exe', 0]])
+    expect(w.on.size).toBe(0)
+    expect([...w.timers.values()].some((t) => t.ms === LEFTOVER_RETRY_MS)).toBe(false)
+  })
+
+  it('stops retrying leftovers when RivaTuner is not installed; a performance change tries again', async () => {
+    w.on.set('g1', 'Game.exe')
+    w.limitFails = true
+    w.rtss = { state: 'missing' }
+    extras = create()
+    extras.start()
+    await settle()
+    expect([...w.timers.values()].some((t) => t.ms === LEFTOVER_RETRY_MS)).toBe(true)
+    await fire(LEFTOVER_RETRY_MS)
+    // Nothing can work: the timer stops, the record stays.
+    expect([...w.timers.values()].some((t) => t.ms === LEFTOVER_RETRY_MS)).toBe(false)
+    expect(w.on.get('g1')).toBe('Game.exe')
+    w.rtss = { state: 'running' }
+    w.limitFails = false
+    events.emit('performance:status', perfStatus({ active: null, helper: 'none' }))
     await settle()
     expect(w.limits).toEqual([['Game.exe', 0]])
-    expect(w.synced.size).toBe(0)
+    expect(w.on.size).toBe(0)
+  })
+
+  it('stops retrying leftovers when no power helper is installed', async () => {
+    w.on.set('g1', 'Game.exe')
+    w.limitFails = true
+    w.perf = perfStatus({ active: null, helper: 'missing', watts: { state: 'not-installed' } })
+    extras = create()
+    extras.start()
+    await settle()
+    await fire(LEFTOVER_RETRY_MS)
+    expect([...w.timers.values()].some((t) => t.ms === LEFTOVER_RETRY_MS)).toBe(false)
+    expect(w.on.get('g1')).toBe('Game.exe')
+  })
+
+  it('takes leftovers off outside games as soon as the helper answers again', async () => {
+    w.on.set('g1', 'Game.exe')
+    w.limitFails = true
+    extras = create()
+    extras.start()
+    await settle()
+    w.limitFails = false
+    events.emit('performance:status', perfStatus({ active: null, watts: { state: 'error' } }))
+    await settle()
+    events.emit('performance:status', perfStatus({ active: null }))
+    await settle()
+    expect(w.limits).toEqual([['Game.exe', 0]])
+    expect(w.on.size).toBe(0)
+    expect([...w.timers.values()].some((t) => t.ms === LEFTOVER_RETRY_MS)).toBe(false)
+  })
+
+  it('retries limits a session end could not take off, and no timer runs with nothing left', async () => {
+    extras = create()
+    extras.start()
+    await settle()
+    expect(w.timers.size).toBe(0)
+    w.hooked = 'Game.exe'
+    startGame()
+    await settle()
+    await extras.setFrameLimit(40)
+    w.limitFails = true
+    endGame()
+    await settle()
+    expect(w.on.get('g1')).toBe('Game.exe')
+    w.limitFails = false
+    await fire(LEFTOVER_RETRY_MS)
+    expect(w.limits.at(-1)).toEqual(['Game.exe', 0])
+    expect(w.timers.size).toBe(0)
   })
 
   it('an explicit pick also takes sync limits off other games', async () => {
@@ -641,12 +756,15 @@ describe('overlay extras: game start', () => {
     w.hooked = null
     await fire(HOOK_WATCH_MS, 2)
     expect(w.limits.length).toBe(3)
-    // The session ends: the watch stops.
+    // The session ends: the limit comes off and the watch stops.
     endGame()
     await settle()
+    expect(w.limits.at(-1)).toEqual(['Game-Win64.exe', 0])
+    expect(w.store.get('g1')).toEqual({ frameLimit: 60, exe: 'Game-Win64.exe' })
+    const n = w.limits.length
     w.hooked = 'Other.exe'
     await fire(HOOK_WATCH_MS)
-    expect(w.limits.length).toBe(3)
+    expect(w.limits.length).toBe(n)
   })
 
   it('after the 60 s fallback, a game hooked later still gets the limit', async () => {
@@ -707,31 +825,61 @@ describe('overlay extras: game start', () => {
     expect(w.limits).toEqual([['Game.exe', 0]])
   })
 
-  it('writes nothing at game end and excludes PlayOut itself once', async () => {
+  it('excludes PlayOut itself once, in a game only, and writes nothing at the end of a game without a limit', async () => {
     extras = create()
     extras.start()
     await settle()
-    expect(w.selfExcluded).toEqual(['PlayOut.exe'])
     events.emit('performance:status', perfStatus({ active: 'silent' }))
     await settle()
-    expect(w.selfExcluded).toEqual(['PlayOut.exe'])
+    // Outside games the power helper is not asked for anything.
+    expect(w.selfExcluded).toEqual([])
     startGame()
     await settle()
+    expect(w.selfExcluded).toEqual(['PlayOut.exe'])
+    events.emit('performance:status', perfStatus({ active: 'balanced' }))
+    await settle()
+    expect(w.selfExcluded).toEqual(['PlayOut.exe'])
     const n = w.limits.length
     endGame()
     await settle()
     expect(w.limits.length).toBe(n)
   })
 
+  it("takes a game's limit off at its end and puts it on again at its next start", async () => {
+    w.store.set('g1', { frameLimit: 60, exe: 'Game.exe' })
+    extras = create()
+    extras.start()
+    await settle()
+    expect(w.limits).toEqual([])
+    w.hooked = 'Game.exe'
+    startGame()
+    await settle()
+    expect(w.limits).toEqual([['Game.exe', 60]])
+    expect(w.on.get('g1')).toBe('Game.exe')
+    endGame()
+    await settle()
+    expect(w.limits).toEqual([
+      ['Game.exe', 60],
+      ['Game.exe', 0]
+    ])
+    expect(w.on.size).toBe(0)
+    expect(w.store.get('g1')).toEqual({ frameLimit: 60, exe: 'Game.exe' })
+    startGame()
+    await settle()
+    expect(w.limits.at(-1)).toEqual(['Game.exe', 60])
+  })
+
   it('does not exclude itself in development or without the helper', async () => {
     extras = create(null)
     extras.start()
+    startGame()
     await settle()
     expect(w.selfExcluded).toEqual([])
     await extras.dispose()
     w.helper = null
     extras = create()
     extras.start()
+    startGame()
     await settle()
     expect(w.selfExcluded).toEqual([])
   })
@@ -898,17 +1046,45 @@ describe('overlay extras: CPU boost', () => {
 })
 
 describe('overlay extras: Auto HDR', () => {
-  it('writes the switch while Windows HDR is on', async () => {
+  it('writes the switch while Windows HDR is on, for the session only', async () => {
     extras = create()
+    extras.start()
+    await settle()
     let s = await extras.status()
     expect(s.autoHdr).toEqual({ enabled: true, hdrOn: true, available: true, note: autoHdrNote() })
+    // Outside games it is not changed.
+    await expect(extras.setAutoHdr(false)).rejects.toThrow('Start a game first')
+    expect(w.autoHdrWrites).toEqual([])
+    startGame()
+    await settle()
     s = await extras.setAutoHdr(false)
     expect(w.autoHdrWrites).toEqual([false])
     expect(s.autoHdr.enabled).toBe(false)
+    expect(w.autoHdrRecord).toEqual({ want: false, before: true })
+    // The game ends: Windows' own value comes back; the choice is kept for the next game.
+    endGame()
+    await settle()
+    expect(w.autoHdrWrites).toEqual([false, true])
+    expect(w.autoHdrRecord).toEqual({ want: false })
+    startGame()
+    await settle()
+    expect(w.autoHdrWrites).toEqual([false, true, false])
+    expect(w.autoHdrRecord).toEqual({ want: false, before: true })
+  })
+
+  it('puts back at start what a crash left on', async () => {
+    w.autoHdr = false
+    w.autoHdrRecord = { want: false, before: true }
+    extras = create()
+    extras.start()
+    await settle()
+    expect(w.autoHdrWrites).toEqual([true])
+    expect(w.autoHdrRecord).toEqual({ want: false })
   })
 
   it('is unavailable while Windows HDR is off', async () => {
     w.hdr = { supported: true, enabled: false }
+    w.running = { gameId: 'g1', pid: 10 }
     extras = create()
     expect((await extras.status()).autoHdr).toMatchObject({
       available: false,

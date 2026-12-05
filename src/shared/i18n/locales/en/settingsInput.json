@@ -38,7 +38,7 @@
     "title": "Home button",
     "enabled": {
       "label": "Home button opens the overlay",
-      "description": "Power, display, sound and music over any game, with back to game, PlayOut and quit."
+      "description": "Power, display, sound and music over games started from PlayOut, with back to game, PlayOut and quit. Outside them it brings PlayOut forward."
     },
     "hold": {
       "label": "Hold time",
@@ -52,7 +52,7 @@
     },
     "gameBar": {
       "label": "Turn off Xbox Game Bar",
-      "description": "So it never opens over the overlay: its controller shortcuts and links are turned off, and Game Bar is closed if something still starts it. Everything is put back when you turn this off."
+      "description": "While a game started from PlayOut runs, so it never opens over the overlay: its controller shortcuts and links are turned off, and Game Bar is closed if something still starts it. Outside those games, and when you turn this off, everything is put back."
     },
     "pause": {
       "label": "Pause the game while the overlay is open",

@@ -52,7 +52,7 @@ export function dynamicAvailable(helper: PowerHelperState | undefined): boolean 
   return helper === 'ready'
 }
 
-/** The cards (and the 'Outside games' choices) for this PC. */
+/** The cards (and the 'Default for games' choices) for this PC. */
 export function profileChoices(helper: PowerHelperState | undefined): readonly ProfileChoice[] {
   return dynamicAvailable(helper) ? HELPER_PROFILE_CHOICES : PROFILE_CHOICES
 }
@@ -102,7 +102,7 @@ export function formatFps(fps: number): string {
 }
 
 /**
- * The 'Outside games' value as the UI shows it (what the main process does): 'auto' (the factory default) is Dynamic
+ * The 'Default for games' value as the UI shows it (what the main process does): 'auto' (the factory default) is Dynamic
  * TDP with a ready helper and Off without; a saved fallback profile is Dynamic TDP with the helper; a saved 'dynamic'
  * without the helper runs as Balanced.
  */
@@ -264,10 +264,14 @@ export function captureNotice(done: readonly PadButton[], mostHeld: number): str
   return t('overlay.combo.notRecorded')
 }
 
-/** Steam's or Game Bar's override state in one line. */
+/**
+ * Steam's or Game Bar's override state in one line. `wanted`: the override is on in Settings (Game Bar's is put in
+ * effect only while a game started from PlayOut runs, so 'off' then means "waiting for such a game").
+ */
 export function overrideText(
   kind: 'steam' | 'gameBar',
-  status: OverrideStatus | undefined
+  status: OverrideStatus | undefined,
+  wanted = false
 ): string {
   // Product names, the same in every language.
   const name = kind === 'steam' ? 'Steam' : 'Game Bar'
@@ -275,7 +279,10 @@ export function overrideText(
   let text: string
   switch (status.state) {
     case 'off':
-      text = t('overlay.override.off', { name })
+      text =
+        kind === 'gameBar' && wanted
+          ? t('overlay.override.gameBarIdle')
+          : t('overlay.override.off', { name })
       break
     case 'applied':
       text =

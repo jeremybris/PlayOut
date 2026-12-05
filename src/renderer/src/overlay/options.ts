@@ -36,12 +36,12 @@ const profileOption = (choice: ProfileChoice): SelectOption<ProfileChoice> =>
           : profileLabel(choice)
   )
 
-/** 'Outside games' without a ready power helper (the profiles). */
+/** 'Default for games' without a ready power helper (the profiles). */
 export const DEFAULT_PROFILE_OPTIONS: SelectOption<ProfileChoice>[] =
   PROFILE_CHOICES.map(profileOption)
 
 /**
- * 'Outside games' for this PC: with a ready power helper Dynamic TDP, Custom watts and Off (a fallback profile saved
+ * 'Default for games' for this PC: with a ready power helper Dynamic TDP, Custom watts and Off (a fallback profile saved
  * before the helper shows, and runs, as Dynamic TDP: effectiveDefaultProfile); without it the profiles.
  */
 export function defaultProfileOptions(

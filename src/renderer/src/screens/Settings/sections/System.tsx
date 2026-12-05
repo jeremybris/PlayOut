@@ -119,7 +119,7 @@ function usePerformanceStatus(): [PerformanceStatus | null, (s: PerformanceStatu
   return [status, setStatus]
 }
 
-/** Power profiles (docs/home-overlay.md): outside games, per game, watts and the power helper. */
+/** Power profiles (docs/home-overlay.md): the default for games, per game, watts and the power helper. */
 function PowerProfilesGroup({ settings, patch }: SectionProps): ReactElement {
   const { performance } = settings
   const t = useT()

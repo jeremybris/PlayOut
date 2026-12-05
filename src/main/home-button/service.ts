@@ -49,8 +49,15 @@ export interface HomeButtonServiceDeps {
   winhancedCheckMs?: number
   /** A PlayOut game is running (Steam is not restarted then). */
   gameRunning?: () => boolean
+  /**
+   * A session (a game PlayOut launched) runs: the Game Bar override is on only then, so Game Bar and Win+G work in
+   * games started elsewhere. Default: always (tests). Call sessionChanged() when it changes.
+   */
+  inSession?: () => boolean
   /** How soon a Steam change that waited for a game is tried again (default 60 s). */
   steamRetryMs?: number
+  /** How soon a failed Game Bar restore is tried again (default 60 s; doubles after each failure, up to 8x). */
+  gameBarRetryMs?: number
   /** Replace the overrides (tests); built from io otherwise. */
   steam?: SteamGuideOverride
   gameBar?: GameBarOverride
@@ -63,6 +70,8 @@ export interface HomeButtonService {
   /** Record a new combo: 'home:capture' events until every button is released. The combo does not fire meanwhile. */
   startCapture(): void
   stopCapture(): void
+  /** A session started or ended: the Game Bar override follows it. */
+  sessionChanged(): void
   /** Resolves when the override changes queued so far are done (tests; quitting). */
   idle(): Promise<void>
   dispose(): void
@@ -80,14 +89,16 @@ function inputOf(settings: Settings): Settings['input'] {
   return settings.input
 }
 
-export function wantsOf(settings: Settings): Wants {
+export function wantsOf(settings: Settings, inSession = true): Wants {
   const input = inputOf(settings)
   const guide = input.homeButtonEnabled && input.homeCombo.includes('guide')
   // Game Bar goes off whenever the home button is on: another launcher reading the Guide button (or View + Menu)
-  // may open it, whatever PlayOut's own combo is.
+  // may open it, whatever PlayOut's own combo is. Only during a session: the overlay opens only then, and outside
+  // one Game Bar (and Win+G) stays the user's own for games started elsewhere. Steam's override stays (changing it
+  // restarts Steam, which around every game could break a Steam game that is starting).
   return {
     steam: guide && input.homeOverrideSteam,
-    gameBar: input.homeButtonEnabled && input.homeOverrideGameBar
+    gameBar: input.homeButtonEnabled && input.homeOverrideGameBar && inSession
   }
 }
 
@@ -111,6 +122,8 @@ export function createHomeButtonService(deps: HomeButtonServiceDeps): HomeButton
       ...(deps.gameRunning ? { gameRunning: deps.gameRunning } : {})
     })
   let steamRetry: ReturnType<typeof setTimeout> | null = null
+  let gameBarRetry: ReturnType<typeof setTimeout> | null = null
+  let gameBarFailures = 0
   const gameBar = deps.gameBar ?? createGameBarOverride({ run: io.run, store, log })
 
   let started = false
@@ -137,6 +150,8 @@ export function createHomeButtonService(deps: HomeButtonServiceDeps): HomeButton
   const settled: { steam: boolean | null; gameBar: boolean | null } = { steam: null, gameBar: null }
   let queue: Promise<void> = Promise.resolve()
   let reconciling = false
+
+  const wants = (): Wants => wantsOf(settings.get(), deps.inSession?.() ?? true)
 
   function combo(): PadButton[] {
     return inputOf(settings.get()).homeCombo
@@ -257,10 +272,12 @@ export function createHomeButtonService(deps: HomeButtonServiceDeps): HomeButton
         // A Steam change that waited for a game is not tried again in this pass (the retry timer runs it later);
         // without this the loop would re-run it back to back for the whole game.
         let steamBusy = false
+        // Likewise a failed Game Bar restore waits for its retry timer.
+        let gameBarFailed = false
         // Loop: settings may change again while Steam closes.
         for (;;) {
           if (disposed) return
-          const want = wantsOf(settings.get())
+          const want = wants()
           if (want.steam !== settled.steam && !steamBusy) {
             settled.steam = want.steam
             const pending = (message: string) => () => {
@@ -281,9 +298,28 @@ export function createHomeButtonService(deps: HomeButtonServiceDeps): HomeButton
               }, deps.steamRetryMs ?? 60_000)
             }
             emitStatus()
-          } else if (want.gameBar !== settled.gameBar) {
+          } else if (want.gameBar !== settled.gameBar && !gameBarFailed) {
             settled.gameBar = want.gameBar
+            if (gameBarRetry) clearTimeout(gameBarRetry)
+            gameBarRetry = null
             gameBarStatus = want.gameBar ? await gameBar.apply() : await gameBar.restore()
+            if (!want.gameBar && gameBarStatus.state === 'error') {
+              // Game Bar must come back for games started elsewhere: try the restore again in a while (backing
+              // off), until it works or a session wants the override on again.
+              settled.gameBar = null
+              gameBarFailed = true
+              const delay = (deps.gameBarRetryMs ?? 60_000) * 2 ** Math.min(gameBarFailures, 3)
+              gameBarFailures++
+              if (!disposed) {
+                gameBarRetry = setTimeout(() => {
+                  gameBarRetry = null
+                  void reconcile()
+                }, delay)
+                ;(gameBarRetry as { unref?: () => void }).unref?.()
+              }
+            } else {
+              gameBarFailures = 0
+            }
             emitStatus()
           } else {
             return
@@ -316,7 +352,7 @@ export function createHomeButtonService(deps: HomeButtonServiceDeps): HomeButton
       keyboardMatcher = newKeyboardMatcher()
       scheduleHold()
     }
-    const want = wantsOf(settings.get())
+    const want = wants()
     if (want.steam !== settled.steam || want.gameBar !== settled.gameBar) void reconcile()
     emitStatus()
   }
@@ -346,6 +382,11 @@ export function createHomeButtonService(deps: HomeButtonServiceDeps): HomeButton
       }
     },
     status,
+    sessionChanged() {
+      if (!started || disposed) return
+      const want = wants()
+      if (want.gameBar !== settled.gameBar) void reconcile()
+    },
     startCapture() {
       capture = createComboCapture()
       // Pads holding buttons now are ignored until released (the press that started the capture).
@@ -365,6 +406,8 @@ export function createHomeButtonService(deps: HomeButtonServiceDeps): HomeButton
       if (winhancedTimer) clearInterval(winhancedTimer)
       if (steamRetry) clearTimeout(steamRetry)
       steamRetry = null
+      if (gameBarRetry) clearTimeout(gameBarRetry)
+      gameBarRetry = null
       holdTimer = null
       winhancedTimer = null
       capture = null

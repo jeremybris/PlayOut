@@ -43,6 +43,7 @@ function createFakes(input: Partial<Settings['input']> = {}) {
   let releaseSteam: (() => void) | null = null
   let holdSteam = false
   let steamBusy = false
+  let gameBarRestoreFails = false
   const steam: SteamGuideOverride = {
     async apply(onPending) {
       steamCalls.push('apply')
@@ -69,6 +70,7 @@ function createFakes(input: Partial<Settings['input']> = {}) {
     },
     async restore() {
       gameBarCalls.push('restore')
+      if (gameBarRestoreFails) return { state: 'error', message: 'reg add failed' }
       return { state: 'off' }
     }
   }
@@ -117,6 +119,9 @@ function createFakes(input: Partial<Settings['input']> = {}) {
     steamBusy(on: boolean) {
       steamBusy = on
     },
+    gameBarRestoreFails(on: boolean) {
+      gameBarRestoreFails = on
+    },
     holdSteam(on: boolean) {
       holdSteam = on
     },
@@ -163,6 +168,90 @@ describe('wantsOf', () => {
       steam: false,
       gameBar: true
     })
+    // Outside a PlayOut session Game Bar stays the user's own; Steam's override stays as set.
+    expect(wantsOf(s, false)).toEqual({ steam: true, gameBar: false })
+  })
+})
+
+describe('home button service: Game Bar during sessions only', () => {
+  it('turns Game Bar off when a session starts and puts it back when it ends; Steam is not touched', async () => {
+    const f = createFakes()
+    let session = false
+    const service = createHomeButtonService({ ...f.deps, inSession: () => session })
+    service.start()
+    await service.idle()
+    expect(f.gameBarCalls).toEqual(['restore'])
+    expect(f.steamCalls).toEqual(['recover', 'apply'])
+    session = true
+    service.sessionChanged()
+    await service.idle()
+    expect(f.gameBarCalls).toEqual(['restore', 'apply'])
+    session = false
+    service.sessionChanged()
+    await service.idle()
+    expect(f.gameBarCalls).toEqual(['restore', 'apply', 'restore'])
+    expect(f.steamCalls).toEqual(['recover', 'apply'])
+    service.dispose()
+  })
+
+  it('a failed restore after a session is tried again (backing off) until it works', async () => {
+    vi.useFakeTimers()
+    const f = createFakes()
+    let session = true
+    const service = createHomeButtonService({
+      ...f.deps,
+      inSession: () => session,
+      gameBarRetryMs: 1_000
+    })
+    service.start()
+    await vi.advanceTimersByTimeAsync(0)
+    await service.idle()
+    expect(f.gameBarCalls).toEqual(['apply'])
+    f.gameBarRestoreFails(true)
+    session = false
+    service.sessionChanged()
+    await vi.advanceTimersByTimeAsync(0)
+    await service.idle()
+    expect(f.gameBarCalls).toEqual(['apply', 'restore'])
+    expect(service.status().gameBar.state).toBe('error')
+    await vi.advanceTimersByTimeAsync(1_000)
+    await service.idle()
+    expect(f.gameBarCalls).toEqual(['apply', 'restore', 'restore'])
+    // Backing off: the next try waits twice as long.
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(f.gameBarCalls).toHaveLength(3)
+    f.gameBarRestoreFails(false)
+    await vi.advanceTimersByTimeAsync(1_000)
+    await service.idle()
+    expect(f.gameBarCalls).toEqual(['apply', 'restore', 'restore', 'restore'])
+    expect(service.status().gameBar.state).toBe('off')
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(f.gameBarCalls).toHaveLength(4)
+    service.dispose()
+  })
+
+  it('a session starting while a restore waits to be retried turns the override back on and stops the retry', async () => {
+    vi.useFakeTimers()
+    const f = createFakes()
+    let session = false
+    f.gameBarRestoreFails(true)
+    const service = createHomeButtonService({
+      ...f.deps,
+      inSession: () => session,
+      gameBarRetryMs: 1_000
+    })
+    service.start()
+    await vi.advanceTimersByTimeAsync(0)
+    await service.idle()
+    expect(f.gameBarCalls).toEqual(['restore'])
+    session = true
+    service.sessionChanged()
+    await vi.advanceTimersByTimeAsync(0)
+    await service.idle()
+    expect(f.gameBarCalls).toEqual(['restore', 'apply'])
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(f.gameBarCalls).toEqual(['restore', 'apply'])
+    service.dispose()
   })
 })
 

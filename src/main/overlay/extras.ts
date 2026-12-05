@@ -26,7 +26,7 @@ import { osdText, type OsdStats } from '../rtss/osd-text'
 import type { RtssService } from '../rtss/service'
 import { execCommand, type CommandRunner } from '../system/power'
 import type { AutoHdr } from './auto-hdr'
-import type { GameExtrasStore } from './game-extras-store'
+import type { GameExtras, GameExtrasStore } from './game-extras-store'
 import { isShellProgram } from './overlay-logic'
 import { tMain } from '../i18n'
 
@@ -69,6 +69,12 @@ export const WATTS_REFRESH_MS = 5_000
 export const SLOW_CACHE_MS = 10_000
 /** Whether Winhanced runs is looked up again after this long, ms. */
 export const CLASH_CACHE_MS = 60_000
+/**
+ * Outside sessions, frame limits that could not be taken off (no helper answering yet) are tried again this often,
+ * backing off to every LEFTOVER_RETRY_MAX_EVERY ticks while they still cannot.
+ */
+export const LEFTOVER_RETRY_MS = 60_000
+export const LEFTOVER_RETRY_MAX_EVERY = 8
 
 export const autoHdrNote = (): string => tMain('mainOverlay.extras.autoHdrNote')
 export const clashText = (): string => tMain('mainOverlay.extras.winhancedClash')
@@ -139,7 +145,7 @@ interface Target {
   key: string
   exe: string
   gameId?: string
-  via: 'hooked' | 'stored' | 'process' | 'program'
+  via: 'hooked' | 'stored' | 'process'
 }
 
 type Resolved = { target: Target; reason?: undefined } | { target: null; reason: string }
@@ -213,6 +219,13 @@ export function createOverlayExtras(deps: OverlayExtrasDeps): OverlayExtras {
   let started = false
   let disposed = false
   let unsubs: (() => void)[] = []
+  /**
+   * The PlayOut game whose session runs (the session events; the launcher may not have caught up when they fire);
+   * null outside sessions. The extras are on only during one: nothing is written and the power helper is not asked
+   * outside it.
+   */
+  let sessionGame: string | null = null
+  const inSession = (): boolean => sessionGame !== null || deps.launcher.running() !== null
 
   /** Every RivaTuner profile write goes through one queue (a pick never races the game-start re-apply). */
   let queue: Promise<unknown> = Promise.resolve()
@@ -302,9 +315,9 @@ export function createOverlayExtras(deps: OverlayExtrasDeps): OverlayExtras {
   // --- target and availability ---------------------------------------------------------------------------------------
 
   /**
-   * The program the frame limit applies to. A running PlayOut game: the exe RTSS hooked for its processes, else the
-   * exe its limit was written to before, else (`fallback`) its spawned process's name. Otherwise the program the
-   * overlay opened over.
+   * The program the frame limit applies to: during a PlayOut game, the exe RTSS hooked for its processes, else the
+   * exe its limit was written to before, else (`fallback`) its spawned process's name. Outside one there is none
+   * (programs PlayOut did not start are never limited).
    */
   async function resolveTarget(fallback: boolean, rtssRunning: boolean): Promise<Resolved> {
     const running = deps.launcher.running()
@@ -328,10 +341,7 @@ export function createOverlayExtras(deps: OverlayExtrasDeps): OverlayExtras {
       }
       return { target: null, reason: waitingForGame() }
     }
-    // Windows' shell, Steam, PlayOut and other launchers are never limited (the overlay over the desktop is no game).
-    const program = deps.overlay.state().program
-    if (program && isProfileExe(program) && !isShellProgram(program))
-      return { target: { key: `exe:${lower(program)}`, exe: program, via: 'program' } }
+    // Limits are for PlayOut's games, while they run: never another program (the overlay does not open over one).
     return { target: null, reason: startGame() }
   }
 
@@ -339,6 +349,8 @@ export function createOverlayExtras(deps: OverlayExtrasDeps): OverlayExtras {
   async function writeReason(r: RtssStatus): Promise<string | undefined> {
     if (r.state === 'missing') return 'Needs RivaTuner Statistics Server'
     if (r.state === 'stopped') return tMain('mainOverlay.extras.rtssStopped')
+    // Outside sessions the power helper is not asked (nothing is written then).
+    if (!inSession()) return startGame()
     const helper = await deps.performance.rtssHelper().catch(() => null)
     if (helper) return undefined
     const ps = deps.performance.status()
@@ -356,28 +368,45 @@ export function createOverlayExtras(deps: OverlayExtrasDeps): OverlayExtras {
   // --- frame limit ---------------------------------------------------------------------------------------------------
 
   /**
+   * Write a limit (0 puts back what was there) and keep the record of limits on right now ('$on'), which the
+   * session's end (or the next start after a crash) takes off.
+   */
+  async function writeLimit(key: string, exe: string, fps: number): Promise<void> {
+    await rtss.setFrameLimit(exe, fps)
+    const on = store.getOn(key)
+    if (fps) await store.setOn(key, exe)
+    else if (on && lower(on) === lower(exe)) await store.setOn(key, null)
+  }
+
+  /** The exes other than the target's that a limit of its key was (or may still be) written to, once each. */
+  function otherExes(t: Target, stored: GameExtras | null): string[] {
+    const out: string[] = []
+    for (const exe of [stored?.exe, store.getSynced(t.key), store.getOn(t.key)])
+      if (exe && lower(exe) !== lower(t.exe) && !out.some((o) => lower(o) === lower(exe)))
+        out.push(exe)
+    return out
+  }
+
+  /**
    * Put the limit in effect for a target: the display's rate with sync on, else the game's own choice (0 puts back
    * what was there before PlayOut, which also takes off an earlier sync limit). A limit written to another exe for the
    * same game before is taken off it, and the game's record moves to the new exe.
    */
   async function applyFor(t: Target): Promise<void> {
     const stored = store.get(t.key)
-    // Sync is for PlayOut's games only: a program the overlay opened over keeps its own choice.
-    const hz = syncOn() && t.via !== 'program' ? await currentHz() : undefined
+    const hz = syncOn() ? await currentHz() : undefined
     const fps = hz ?? stored?.frameLimit ?? 0
-    for (const old of [stored?.exe, store.getSynced(t.key)]) {
-      if (old && lower(old) !== lower(t.exe)) {
-        await rtss
-          .setFrameLimit(old, 0)
-          .catch((err) => log.warn(`extras: taking the limit off ${old}: ${errorText(err)}`))
-      }
+    for (const old of otherExes(t, stored)) {
+      await writeLimit(t.key, old, 0).catch((err) =>
+        log.warn(`extras: taking the limit off ${old}: ${errorText(err)}`)
+      )
     }
     if (stored && lower(stored.exe) !== lower(t.exe))
       await store.set(
         t.key,
         stored.frameLimit ? { frameLimit: stored.frameLimit, exe: t.exe } : null
       )
-    await rtss.setFrameLimit(t.exe, fps)
+    await writeLimit(t.key, t.exe, fps)
     await store.setSynced(t.key, hz ? t.exe : null)
     log.info(
       `extras: frame limit ${fps || 'off'} for ${t.exe}${hz ? ' (follows the display)' : ''}`
@@ -385,16 +414,14 @@ export function createOverlayExtras(deps: OverlayExtrasDeps): OverlayExtras {
   }
 
   /**
-   * Take every sync limit off (sync is off): each exe a sync limit was written to gets its game's own choice back
-   * when it is that choice's exe, else nothing (0 puts back what was there). `skip` is the key applyFor handles.
+   * Take every sync limit off (sync is off): 0 puts back what was there (another game's own choice goes on again only
+   * in its own session). `skip` is the key applyFor handles.
    */
   async function unsyncAll(skip?: string): Promise<void> {
     for (const [key, exe] of store.allSynced()) {
       if (key === skip) continue
-      const stored = store.get(key)
-      const fps = stored && lower(stored.exe) === lower(exe) ? stored.frameLimit : 0
       try {
-        await rtss.setFrameLimit(exe, fps)
+        await writeLimit(key, exe, 0)
         await store.setSynced(key, null)
         log.info(`extras: sync limit taken off ${exe}`)
       } catch (err) {
@@ -411,15 +438,15 @@ export function createOverlayExtras(deps: OverlayExtrasDeps): OverlayExtras {
     const r = await rtssStatus()
     if (await writeReason(r)) return
     const resolved = rtssTiles && deps.launcher.running() ? await resolveTarget(true, true) : null
-    const t = resolved?.target && resolved.target.via !== 'program' ? resolved.target : null
+    const t = resolved?.target ?? null
     if (!syncOn()) await unsyncAll(t?.key)
     if (!t) return
     await applyFor(t).catch((err) => log.warn(`extras: frame limit (${why}): ${errorText(err)}`))
   }
 
-  /** At start and when the helper becomes ready: sync limits left on while sync is off are taken off. */
+  /** At a session's start and when the helper becomes ready in one: sync limits left on while sync is off go. */
   async function cleanUpSynced(): Promise<void> {
-    if (disposed || syncOn() || !store.allSynced().length) return
+    if (disposed || !inSession() || syncOn() || !store.allSynced().length) return
     if (await writeReason(await rtssStatus())) return
     await unsyncAll()
   }
@@ -491,6 +518,123 @@ export function createOverlayExtras(deps: OverlayExtrasDeps): OverlayExtras {
     }
     hookTimer = setTimer(step, HOOK_RETRY_MS)
     step()
+  }
+
+  /**
+   * At a session's end, and at start with no session (a crash left them): every limit PlayOut wrote is taken off
+   * (0 puts back what the profile held before PlayOut), so a game started outside PlayOut runs without them. The
+   * games' own choices stay remembered and go on again at their next session. Nothing to take off: the helper is not
+   * asked. `skip`: the key of the game whose session starts (its own start puts its limit right).
+   */
+  async function takeOffAll(why: string, skip?: string): Promise<void> {
+    if (disposed) return
+    const on = new Map<string, [string, string][]>()
+    for (const [key, exe] of [...store.allOn(), ...store.allSynced()]) {
+      if (key === skip) continue
+      const list = on.get(lower(exe)) ?? []
+      list.push([key, exe])
+      on.set(lower(exe), list)
+    }
+    if (!on.size) return
+    for (const list of on.values()) {
+      const exe = list[0]![1]
+      try {
+        await rtss.setFrameLimit(exe, 0)
+        for (const [key, e] of list) {
+          if (store.getOn(key) === e) await store.setOn(key, null)
+          if (store.getSynced(key) === e) await store.setSynced(key, null)
+        }
+        log.info(`extras: frame limit taken off ${exe} (${why})`)
+      } catch (err) {
+        log.warn(`extras: taking the limit off ${exe} (${why}): ${errorText(err)}`)
+      }
+    }
+  }
+
+  /** Limits PlayOut wrote are (or may still be) on: what takeOffAll takes off. */
+  const leftovers = (): boolean => store.allOn().length > 0 || store.allSynced().length > 0
+
+  let leftoverTimer: unknown = null
+  let leftoverEvery = 1
+  let leftoverTicks = 0
+  /**
+   * The timer stopped because no retry can work (RivaTuner is not installed, or no power helper is: its removal put
+   * the profiles back or kept its record for a later install). The next start, session or performance:status change
+   * tries again; the records stay, nothing else is asked meanwhile.
+   */
+  let leftoverParked = false
+
+  /** A retry outside sessions cannot work now: RivaTuner or the power helper is not installed (not just not answering). */
+  async function leftoverHopeless(): Promise<boolean> {
+    if ((await rtssStatus()).state === 'missing') return true
+    const ps = deps.performance.status()
+    return (
+      ps.watts.state === 'not-installed' ||
+      ps.watts.state === 'unsupported' ||
+      ps.watts.method === 'asus-wmi'
+    )
+  }
+
+  /**
+   * Outside sessions, limits that could not be taken off (the helper was not answering at start-up or at the session's
+   * end) are tried again on a backing-off timer until they are gone, so a game started outside PlayOut does not keep
+   * them. Nothing is left on: no timer, and nothing is asked.
+   */
+  function syncLeftoverRetry(): void {
+    if (disposed || !started || inSession() || !leftovers() || leftoverParked) {
+      clearTimer(leftoverTimer)
+      leftoverTimer = null
+      leftoverEvery = 1
+      leftoverTicks = 0
+      return
+    }
+    if (leftoverTimer !== null) return
+    leftoverTimer = setTimer(() => {
+      if (++leftoverTicks % leftoverEvery !== 0) return
+      leftoverTicks = 0
+      void serial(async () => {
+        if (await leftoverHopeless()) leftoverParked = true
+        else await takeOffOutside()
+      })
+        .catch(() => undefined)
+        .finally(() => {
+          if (leftovers()) leftoverEvery = Math.min(leftoverEvery * 2, LEFTOVER_RETRY_MAX_EVERY)
+          syncLeftoverRetry()
+        })
+    }, LEFTOVER_RETRY_MS)
+  }
+
+  /** Outside sessions: what is left on comes off (a session that started meanwhile puts its own right). */
+  async function takeOffOutside(): Promise<void> {
+    if (inSession() || !leftovers()) return
+    await takeOffAll('left on')
+  }
+
+  // --- Auto HDR ------------------------------------------------------------------------------------------------------
+
+  /**
+   * The overlay's Auto HDR choice is on only during sessions: Windows' own value is kept ('$autoHdr' before) when
+   * PlayOut first changes it, and put back at the session's end (or at the next start after a crash).
+   */
+  async function autoHdrOn(): Promise<void> {
+    const rec = store.autoHdr()
+    if (rec.want === null || disposed || !inSession()) return
+    const current = await deps.autoHdr.read()
+    if (current === rec.want) return
+    if (!('before' in rec)) await store.setAutoHdr({ want: rec.want, before: current })
+    await deps.autoHdr.write(rec.want)
+    autoHdrValue.clear()
+    log.info(`extras: Auto HDR ${rec.want ? 'on' : 'off'} for the session`)
+  }
+
+  async function autoHdrBack(why: string): Promise<void> {
+    const rec = store.autoHdr()
+    if (!('before' in rec)) return
+    // Not set before PlayOut: Windows' default, off.
+    await deps.autoHdr.write(rec.before ?? false)
+    await store.setAutoHdr({ want: rec.want })
+    autoHdrValue.clear()
+    log.info(`extras: Auto HDR put back (${why})`)
   }
 
   // --- performance overlay -------------------------------------------------------------------------------------------
@@ -622,7 +766,7 @@ export function createOverlayExtras(deps: OverlayExtrasDeps): OverlayExtras {
     const stored = t ? store.get(t.key) : null
     const chosen = stored?.frameLimit ?? 0
     const reason = !rtssTiles ? notVerified() : (why ?? resolved.reason)
-    const synced = syncOn() && hz && t?.via !== 'program'
+    const synced = syncOn() && hz
     const frameLimit: FrameLimitStatus = {
       available: !reason,
       ...(reason ? { reason } : {}),
@@ -751,7 +895,8 @@ export function createOverlayExtras(deps: OverlayExtrasDeps): OverlayExtras {
     const next = seenOf(s)
     const prev = seen
     seen = next
-    if (prev.sync !== next.sync && rtssTiles) void serial(() => applyCurrent('sync'))
+    // Outside sessions only the setting changes: it applies at the next game's start.
+    if (prev.sync !== next.sync && rtssTiles && inSession()) void serial(() => applyCurrent('sync'))
     if (prev.level !== next.level) void syncOsd()
     if (prev.sync !== next.sync || prev.level !== next.level || prev.boost !== next.boost)
       emitSoon()
@@ -768,8 +913,33 @@ export function createOverlayExtras(deps: OverlayExtrasDeps): OverlayExtras {
     ])
     if (key === lastPerf) return
     lastPerf = key
+    leftoverParked = false
+    if (inSession()) {
+      void excludeSelf()
+      // The helper may be back: what other games left on comes off.
+      const current = sessionGame ?? deps.launcher.running()?.gameId
+      void serial(() => takeOffAll('left on', current)).catch(() => undefined)
+      void serial(cleanUpSynced).catch(() => undefined)
+    } else if (leftovers()) {
+      // Outside sessions only limits still left on are taken off (the helper may answer now); nothing else.
+      void serial(takeOffOutside)
+        .catch(() => undefined)
+        .finally(syncLeftoverRetry)
+    }
+    emitSoon()
+  }
+
+  function sessionStarted(gameId: string): void {
+    sessionGame = gameId
+    leftoverParked = false
+    syncLeftoverRetry()
     void excludeSelf()
+    // Limits of other games still on (their end could not take them off: no helper then) come off now.
+    void serial(() => takeOffAll('left on', gameId)).catch(() => undefined)
     void serial(cleanUpSynced).catch(() => undefined)
+    void serial(autoHdrOn).catch((err) => log.warn(`extras: Auto HDR: ${errorText(err)}`))
+    onGameStart(gameId)
+    void syncOsd()
     emitSoon()
   }
 
@@ -782,25 +952,37 @@ export function createOverlayExtras(deps: OverlayExtrasDeps): OverlayExtras {
         deps.settings.onChange(onSettings),
         deps.events.on('performance:status', onPerformance),
         deps.events.on('overlay:state', () => emitSoon()),
-        deps.events.on('session:started', (e) => {
-          onGameStart(e.gameId)
-          void syncOsd()
-          emitSoon()
-        }),
-        deps.events.on('session:ended', () => {
-          // Per-game limits stay in the game's RivaTuner profile by design (they apply whenever it runs).
+        deps.events.on('session:started', (e) => sessionStarted(e.gameId)),
+        deps.events.on('session:ended', (e) => {
+          if (sessionGame !== e.gameId) return
+          sessionGame = null
           stopHookWait()
           procs = null
+          // The session's limits and Auto HDR come off: a game started outside PlayOut runs without them. Each game's
+          // own choice stays remembered and goes on again at its next session.
+          void serial(() => takeOffAll('the game ended'))
+            .catch(() => undefined)
+            .finally(syncLeftoverRetry)
+          void serial(() => autoHdrBack('the game ended')).catch((err) =>
+            log.warn(`extras: putting Auto HDR back: ${errorText(err)}`)
+          )
           void syncOsd()
           emitSoon()
         })
       ]
-      void excludeSelf()
-      void serial(cleanUpSynced).catch(() => undefined)
       const running = deps.launcher.running()
-      if (running) onGameStart(running.gameId)
-      void syncOsd()
-      emitSoon()
+      if (running) sessionStarted(running.gameId)
+      else {
+        // No session: what a crash (or an older PlayOut, which left limits on by design) left on comes off.
+        void serial(() => takeOffAll('left on by the last run'))
+          .catch(() => undefined)
+          .finally(syncLeftoverRetry)
+        void serial(() => autoHdrBack('left on by the last run')).catch((err) =>
+          log.warn(`extras: putting Auto HDR back: ${errorText(err)}`)
+        )
+        void syncOsd()
+        emitSoon()
+      }
     },
 
     status,
@@ -833,6 +1015,7 @@ export function createOverlayExtras(deps: OverlayExtrasDeps): OverlayExtras {
       if (!Number.isInteger(fps) || fps < 0 || fps > FRAME_LIMIT_MAX)
         throw new Error(tMain('mainOverlay.extras.frameLimitRange', { max: FRAME_LIMIT_MAX }))
       if (!rtssTiles) throw new Error(notVerified())
+      if (!inSession()) throw new Error(startGame())
       await serial(async () => {
         const r = await rtssStatus(true)
         const why = await writeReason(r)
@@ -849,13 +1032,12 @@ export function createOverlayExtras(deps: OverlayExtrasDeps): OverlayExtras {
         // Sync is off now: its limits on other games' exes go too.
         await unsyncAll(t.key)
         const stored = store.get(t.key)
-        for (const old of [stored?.exe, store.getSynced(t.key)]) {
-          if (old && lower(old) !== lower(t.exe))
-            await rtss
-              .setFrameLimit(old, 0)
-              .catch((err) => log.warn(`extras: taking the limit off ${old}: ${errorText(err)}`))
+        for (const old of otherExes(t, stored)) {
+          await writeLimit(t.key, old, 0).catch((err) =>
+            log.warn(`extras: taking the limit off ${old}: ${errorText(err)}`)
+          )
         }
-        await rtss.setFrameLimit(t.exe, fps)
+        await writeLimit(t.key, t.exe, fps)
         await store.setSynced(t.key, null)
         await store.set(t.key, fps ? { frameLimit: fps, exe: t.exe } : null)
         log.info(`extras: frame limit ${fps || 'off'} for ${t.exe} (picked)`)
@@ -888,12 +1070,19 @@ export function createOverlayExtras(deps: OverlayExtrasDeps): OverlayExtras {
     },
 
     async setAutoHdr(enabled) {
+      // Only during a session: Windows' own value comes back at its end.
+      if (!inSession()) throw new Error(startGame())
       hdr.clear()
       const state = await hdr.get().catch(() => null)
       if (state && !state.enabled) throw new Error(hdrOff())
-      await deps.autoHdr.write(enabled)
+      await serial(async () => {
+        const rec = store.autoHdr()
+        const before = 'before' in rec ? rec.before : await deps.autoHdr.read()
+        await store.setAutoHdr({ want: enabled, before: before ?? null })
+        await deps.autoHdr.write(enabled)
+      })
       autoHdrValue.clear()
-      log.info(`extras: Auto HDR ${enabled ? 'on' : 'off'}`)
+      log.info(`extras: Auto HDR ${enabled ? 'on' : 'off'} (until the game ends)`)
       return changed()
     },
 
@@ -927,7 +1116,7 @@ export function createOverlayExtras(deps: OverlayExtrasDeps): OverlayExtras {
     async displayChanged() {
       display.clear()
       hdr.clear()
-      if (syncOn()) await serial(() => applyCurrent('display changed'))
+      if (syncOn() && inSession()) await serial(() => applyCurrent('display changed'))
       emitSoon()
     },
 
@@ -954,6 +1143,7 @@ export function createOverlayExtras(deps: OverlayExtrasDeps): OverlayExtras {
       unsubs = []
       stopHookWait()
       stopReleaseRetry()
+      syncLeftoverRetry()
       clearTimer(osdTimer)
       osdTimer = null
       osdShown = false

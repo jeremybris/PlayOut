@@ -1,3 +1,4 @@
+import { promises as fsp } from 'fs'
 import { join } from 'path'
 import {
   DYNAMIC_FPS,
@@ -54,10 +55,13 @@ import { tMain } from '../i18n'
 
 /**
  * The overlay's Power section (docs/home-overlay.md, Power profiles). Applies a profile's no-driver settings
- * (profiles.ts) and, with settings.performance.useWatts and a ready backend, its watts (backends.ts). At
- * session:started the game's own profile (settings.performance.perGame) or else the default goes on; at
- * session:ended what was in effect before the game comes back. Watts are written again every 30 s while set and
- * after resume, because Intel DTT, OEM tools and sleep put their own limits back.
+ * (profiles.ts) and, with settings.performance.useWatts and a ready backend, its watts (backends.ts), only while a
+ * game PlayOut launched runs (a session). At session:started the game's own profile (settings.performance.perGame) or
+ * else the default goes on; at session:ended Windows' own settings and watts come back ('none'). Outside sessions
+ * nothing is put in effect, no watts are written and the power helper is asked for nothing but putting back watts
+ * a session (or a crash) left when that did not work at once (retried on HELPER_RECHECK_MS, backing off): a game
+ * started outside PlayOut runs on Windows' own settings. Watts are written again every 30 s while set and after resume (both
+ * only during a session), because Intel DTT, OEM tools and sleep put their own limits back.
  *
  * Dynamic TDP ('dynamic', with a ready power helper of protocol 2): during a game the helper measures the game's frame
  * rate (its own PresentMon) and dynamic.ts moves the watts once a second to hold the target; the no-driver part stays
@@ -289,11 +293,10 @@ export function createPerformanceService(deps: PerformanceServiceDeps): Performa
 
   let active: PowerChoice | null = null
   let source: Source = null
+  /** The PlayOut-launched game whose session is running; undefined outside sessions (nothing is in effect then). */
   let gameId: string | undefined
-  let beforeGame: { active: PowerChoice | null; source: Source; chosen: Chosen | null } | null =
-    null
   let helper: PowerHelperState | undefined
-  /** Dynamic TDP's target from an overlay pick without "Use for <game>" (until Settings change it). */
+  /** Dynamic TDP's target from an overlay pick without "Use for <game>" (until Settings change it or the game ends). */
   let manualTarget: number | null = null
   /** Status reads in a row a ready helper did not answer (an error, not 'missing' or 'outdated'); see HELPER_LOSS_READS. */
   let helperMisses = 0
@@ -337,6 +340,14 @@ export function createPerformanceService(deps: PerformanceServiceDeps): Performa
   let sid: string | null = null
   /** The limits PlayOut wrote and keeps writing; null when PlayOut leaves watts alone. */
   let wattsSet: { watts: number | null; boostWatts: number | null } | null = null
+  /**
+   * Watts PlayOut wrote (or a crash left) may still be in force and were not put back yet: set by every write, cleared
+   * only by a restore that worked. Independent of wattsSet (cleared when the helper misses a read or Dynamic TDP
+   * starts over), so a session's end always gives the watts back. Kept on disk (watts-pending) so a crash or a failed
+   * restore is retried at the next start; outside sessions a failed restore is retried by the recheck timer.
+   */
+  let wattsWritten = false
+  const pendingFile = join(deps.dataDir, 'performance', 'watts-pending')
   let timer: unknown = null
   let unsubs: (() => void)[] = []
   let lastPerf = ''
@@ -488,12 +499,15 @@ export function createPerformanceService(deps: PerformanceServiceDeps): Performa
   function syncRecheck(): void {
     const wanted =
       !disposed &&
-      perf().useWatts &&
       !!backend &&
-      backend.method !== 'asus-wmi' &&
-      // Only a helper that may come back: a miss in progress, or one that is installed but not answering ('error').
-      // A locked CPU or a PC without a method ('unsupported') never becomes ready on its own: no polling for it.
-      (helperMisses > 0 || (chosen !== null && helper === 'none' && watts?.state === 'error'))
+      // Outside a session only watts still to be put back (a restore that failed) are worth asking for.
+      (gameId
+        ? perf().useWatts &&
+          backend.method !== 'asus-wmi' &&
+          // Only a helper that may come back: a miss in progress, or one that is installed but not answering
+          // ('error'). A locked CPU or a PC without a method ('unsupported') never becomes ready on its own.
+          (helperMisses > 0 || (chosen !== null && helper === 'none' && watts?.state === 'error'))
+        : wattsWritten)
     if (!wanted) {
       if (recheckTimer !== null) getIo().clearInterval(recheckTimer)
       recheckTimer = null
@@ -514,6 +528,21 @@ export function createPerformanceService(deps: PerformanceServiceDeps): Performa
 
   async function recheck(): Promise<void> {
     if (disposed) return
+    if (!gameId) {
+      // Outside sessions: only the watts a failed restore left are given back; nothing goes in effect.
+      if (!wattsWritten) return syncRecheck()
+      try {
+        await restoreWatts()
+        log.info('performance: the watts are back as Windows had them')
+        error = undefined
+        emit()
+      } catch (err) {
+        recheckEvery = Math.min(recheckEvery * 2, HELPER_RECHECK_MAX_EVERY)
+        recheckTicks = 0
+        log.warn(`performance: putting the watts back failed again: ${errorText(err)}`)
+      }
+      return syncRecheck()
+    }
     const before = JSON.stringify([watts, helper])
     await refreshWatts(true)
     const changed = JSON.stringify([watts, helper]) !== before
@@ -537,6 +566,40 @@ export function createPerformanceService(deps: PerformanceServiceDeps): Performa
     return b.status()
   }
 
+  /** Watts were written (or a crash left them): remember it, on disk on the first one. */
+  async function markWatts(): Promise<void> {
+    if (wattsWritten) return
+    wattsWritten = true
+    try {
+      await fsp.mkdir(join(deps.dataDir, 'performance'), { recursive: true })
+      await fsp.writeFile(pendingFile, '1')
+    } catch (err) {
+      log.warn(`performance: could not note the watts to put back: ${errorText(err)}`)
+    }
+  }
+
+  async function wattsRestored(): Promise<void> {
+    wattsWritten = false
+    await fsp.rm(pendingFile, { force: true }).catch(() => undefined)
+  }
+
+  /** Watts a crash left (or a restore that failed before PlayOut was closed) are to be put back. */
+  async function hasPendingWatts(): Promise<boolean> {
+    return fsp
+      .access(pendingFile)
+      .then(() => true)
+      .catch(() => false)
+  }
+
+  /** Give the watts back through the backend (connecting to the helper first); throws when that failed. */
+  async function restoreWatts(): Promise<void> {
+    const b = await getBackend()
+    if (!b) return wattsRestored()
+    if (b.method !== 'asus-wmi') await getClient()
+    await b.restore()
+    await wattsRestored()
+  }
+
   function stopTimer(): void {
     if (timer !== null) getIo().clearInterval(timer)
     timer = null
@@ -553,6 +616,7 @@ export function createPerformanceService(deps: PerformanceServiceDeps): Performa
     if (!wattsSet || !backend) return
     try {
       await backend.set(wattsSet.watts, wattsSet.boostWatts)
+      await markWatts()
     } catch (err) {
       log.warn(`performance: re-applying watts failed: ${errorText(err)}`)
     }
@@ -560,12 +624,15 @@ export function createPerformanceService(deps: PerformanceServiceDeps): Performa
 
   async function wattsOff(): Promise<string[]> {
     stopTimer()
-    if (!wattsSet) return []
     wattsSet = null
+    // Whatever cleared wattsSet in between (a missed helper read, Dynamic TDP starting over), watts written are put
+    // back: the helper's own restore runs only once PlayOut is gone, so nothing else would.
+    if (!wattsWritten) return []
     try {
-      await backend?.restore()
+      await restoreWatts()
       return []
     } catch (err) {
+      log.warn(`performance: putting the watts back failed: ${errorText(err)}`)
       return [tMain('mainPerformance.watts.restoreFailed', { error: errorText(err) })]
     }
   }
@@ -587,6 +654,7 @@ export function createPerformanceService(deps: PerformanceServiceDeps): Performa
     try {
       await backend.set(limits.watts, limits.boostWatts)
       wattsSet = limits
+      await markWatts()
       startTimer()
       return []
     } catch (err) {
@@ -735,6 +803,7 @@ export function createPerformanceService(deps: PerformanceServiceDeps): Performa
       try {
         await backend.set(write.watts, write.boostWatts)
         wattsSet = write
+        await markWatts()
       } catch (err) {
         log.warn(`performance: Dynamic TDP could not set ${write.watts} W: ${errorText(err)}`)
         // Not in force: the next tick writes it again.
@@ -824,7 +893,8 @@ export function createPerformanceService(deps: PerformanceServiceDeps): Performa
    * found the helper not answering when it went on, before that counted as gone). Null when nothing changed.
    */
   async function reEffect(): Promise<PerformanceStatus | null> {
-    if (!chosen) return null
+    // Outside sessions nothing is in effect, whatever the helper does.
+    if (!chosen || !gameId) return null
     const stalled =
       active === 'dynamic' && !!gameId && !dyn && helper === 'ready' && watts.state === 'ready'
     if ((helper === 'ready') === chosen.ready && !stalled) return null
@@ -882,7 +952,8 @@ export function createPerformanceService(deps: PerformanceServiceDeps): Performa
 
   function onSessionStarted(id: string): Promise<PerformanceStatus> {
     return serial(async () => {
-      if (!gameId) beforeGame = { active, source, chosen }
+      // A new session (or one replacing another): an overlay pick of the earlier game does not carry over.
+      if (gameId !== id) manualTarget = null
       gameId = id
       const own = gameProfileOf(id)
       if (own) return effect(own, 'game')
@@ -894,12 +965,36 @@ export function createPerformanceService(deps: PerformanceServiceDeps): Performa
     return serial(async () => {
       if (gameId !== id) return snapshot()
       gameId = undefined
-      const before = beforeGame
-      beforeGame = null
-      if (before?.source === 'manual' && before.active)
-        return effect(before.chosen?.choice ?? before.active, 'manual')
-      return effect(perf().defaultProfile, 'default')
+      // A pick in the overlay lasted for that game only: Windows' own settings and watts come back.
+      manualTarget = null
+      return effect('none', null)
     })
+  }
+
+  /**
+   * At start with no session: a profile a crash (or a kill) left on during a game is taken off, its watts too (the
+   * helper's state of its own first change says what to put back; nothing when it has none). Nothing else is asked
+   * of the helper, and nothing is put in effect.
+   */
+  async function cleanUpLeftovers(): Promise<PerformanceStatus> {
+    const before = await getProfiles().hasBefore()
+    const pending = await hasPendingWatts()
+    if (!before && !pending) return snapshot()
+    log.info('performance: the last run left a profile or watts on; putting Windows back')
+    const b = await getBackend()
+    if (b) {
+      try {
+        // Watts are only there to put back with an installed helper (or ASUS firmware watts).
+        const installed = b.method === 'asus-wmi' || (await b.status(false)).state === 'ready'
+        if (installed) await markWatts()
+        else if (pending) await wattsRestored()
+      } catch (err) {
+        log.warn(`performance: reading the power helper failed: ${errorText(err)}`)
+        if (pending) await markWatts()
+      }
+    } else if (pending) await wattsRestored()
+    // 'none' gives the watts back (wattsOff); a restore that fails stays noted and is retried (recheck).
+    return effect('none', null)
   }
 
   function onSettings(): void {
@@ -911,12 +1006,12 @@ export function createPerformanceService(deps: PerformanceServiceDeps): Performa
     if (!previous) return
     void serial(async () => {
       if (previous.dynamic?.targetFps !== p.dynamic?.targetFps) manualTarget = null
-      if (
-        !gameId &&
-        (source === 'default' || source === null) &&
-        previous.defaultProfile !== p.defaultProfile
-      )
-        return effect(p.defaultProfile, 'default')
+      if (!gameId) {
+        // Outside sessions nothing goes in effect: a changed default or profile applies at the next game. Watts on
+        // or off only changes what Settings shows about the helper.
+        if (previous.useWatts !== p.useWatts) await refreshWatts(p.useWatts)
+        return emit()
+      }
       if (previous.useWatts !== p.useWatts) {
         // Watts on or off: the helper is ready or not now (read first, so nothing stale is used).
         await refreshWatts(p.useWatts)
@@ -979,22 +1074,18 @@ export function createPerformanceService(deps: PerformanceServiceDeps): Performa
         deps.settings.onChange(onSettings)
       ]
       const running = deps.launcher.running()
+      if (running) {
+        // A game PlayOut launched already runs: its session's profile goes on (the helper is asked then).
+        void onSessionStarted(running.gameId).catch(failed)
+        return
+      }
+      // No session: Windows keeps its own settings. Only what a crash left on is put back; the default profile is
+      // not applied and the helper is not started or asked: Settings reads whether it is installed.
       void serial(async () => {
-        if (!running) {
-          const def = perf().defaultProfile
-          if (def !== 'none') return effect(def, 'default')
-          // A profile left on by a crash: 'none' means Windows as it was.
-          if (await getProfiles().hasBefore()) return effect('none', null)
-        }
-        return snapshot()
-      })
-        .then(async () => {
-          if (running) await onSessionStarted(running.gameId)
-          // With watts on, the helper is started now (so it answers at once when the overlay opens).
-          if (!wattsSet) await serial(() => refreshWatts(perf().useWatts))
-          if (!(await serial(reEffect))) emit()
-        })
-        .catch(failed)
+        await cleanUpLeftovers()
+        await refreshWatts(false)
+        return emit()
+      }).catch(failed)
     },
 
     status: snapshot,
@@ -1008,7 +1099,7 @@ export function createPerformanceService(deps: PerformanceServiceDeps): Performa
 
     apply(profile, forGame, options) {
       return serial(async () => {
-        const running = deps.launcher.running()?.gameId
+        const running = gameId
         const wanted =
           typeof options?.targetFps === 'number' && Number.isFinite(options.targetFps)
             ? clampFps(options.targetFps)
@@ -1037,11 +1128,13 @@ export function createPerformanceService(deps: PerformanceServiceDeps): Performa
               }
             })
           }
-        } else if (profile === 'dynamic' && wanted !== undefined) manualTarget = wanted
+        } else if (profile === 'dynamic' && wanted !== undefined && gameId) manualTarget = wanted
+        // Outside sessions a choice is only saved (for its game): nothing goes in effect until a game runs.
+        if (!gameId) return emit()
         const ownForRunning = running !== undefined && forGame === running && profile !== 'none'
         const why: Source = ownForRunning ? 'game' : 'manual'
         // Only the target changed: the controller keeps running and picks it up on its next tick.
-        if (profile === 'dynamic' && active === 'dynamic' && (dyn || !gameId)) {
+        if (profile === 'dynamic' && active === 'dynamic' && dyn) {
           source = why
           chosen = { choice: 'dynamic', why, ready: helper === 'ready' }
           if (dyn) dyn.status = { ...dyn.status, targetFps: targetFps() }
@@ -1076,13 +1169,18 @@ export function createPerformanceService(deps: PerformanceServiceDeps): Performa
           const done = await reEffect()
           if (done) return done
         }
-        if (result.ok && helper === 'ready' && (active === 'dynamic' || source !== 'manual')) {
+        if (
+          result.ok &&
+          gameId &&
+          helper === 'ready' &&
+          (active === 'dynamic' || source !== 'manual')
+        ) {
           // Dynamic TDP (or the 'auto' default) can start now.
           const own = gameId ? gameProfileOf(gameId) : null
           if (active === 'dynamic') return effect('dynamic', source)
           if (!own && perf().defaultProfile === 'auto') return effect('auto', 'default')
         }
-        if (result.ok && active && active !== 'dynamic') {
+        if (result.ok && gameId && active && active !== 'dynamic') {
           const problems = await applyWatts(profileConfig(perf(), active))
           if (problems.length) error = problems.join(' ')
         }
@@ -1100,6 +1198,8 @@ export function createPerformanceService(deps: PerformanceServiceDeps): Performa
           client = null
           const result = await getIo().remove()
           error = result.ok ? problems.join(' ') || undefined : result.message
+          // Without the helper nothing can put them back any more (a restart does): nothing is retried.
+          if (result.ok && wattsWritten) await wattsRestored()
         }
         const removing = error
         await refreshWatts(true, true)
@@ -1110,7 +1210,10 @@ export function createPerformanceService(deps: PerformanceServiceDeps): Performa
     },
 
     resume() {
-      return serial(reapplyWatts)
+      // Only a session's watts are written again (outside one PlayOut has none set).
+      return serial(async () => {
+        if (gameId) await reapplyWatts()
+      })
     },
 
     async rtssHelper() {
@@ -1153,7 +1256,9 @@ export function createPerformanceService(deps: PerformanceServiceDeps): Performa
       syncRecheck()
       await serial(async () => {
         await stopDynamic()
-        if (wattsSet) await wattsOff()
+        // A restore that fails stays noted on disk (the next start retries it); the helper also restores on its own
+        // once PlayOut is gone.
+        await wattsOff()
         const problems = await getProfiles()
           .restore()
           .catch((err) => [errorText(err)])

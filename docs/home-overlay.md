@@ -1,8 +1,70 @@
 # Home button and in-game overlay
 
-The home button opens PlayOut's overlay over any game, at any time. The default is the controller's Guide button
-(Xbox / PS / the handheld "home" button, the one Steam uses). The user can remap it to any button or to several
-buttons held together, in Settings › **Controls**.
+The home button opens PlayOut's overlay over a game PlayOut launched, while it runs. The default is the controller's
+Guide button (Xbox / PS / the handheld "home" button, the one Steam uses). The user can remap it to any button or to
+several buttons held together, in Settings › **Controls**.
+
+## Only during a PlayOut session
+
+The user's request of 2026-12-05 (a game started elsewhere ran slowly because a low-watt profile and the power helper
+stayed in effect with PlayOut in the background): the overlay, the power helper and everything they change are active
+only while a game PlayOut launched runs, a session (`session-tracker.ts` `start()` -> `library.beginSession()` ->
+`session:started` ... `session:ended`; `launcher.running()` before the first event). A stream PlayOut started on a
+client (Moonlight, `streaming-service.ts`; `streaming:session` in state `connecting` or `streaming`) also counts for
+the overlay, the Home button, touch swipe and the Game Bar override (`suite.ts` `inSession`): Home opens the overlay
+over the stream, and the stream's end closes it. Power profiles, Dynamic TDP and the frame limit stay with local
+sessions (the game runs on the host): during a stream Windows' own power settings stay. Outside one:
+
+- **Home button** (`suite.ts` `onHome`, `bringPlayOutForward`): never opens the overlay. It brings PlayOut's main
+  window forward (restore + focus) when PlayOut is minimized or in the tray, or when the window in front is PlayOut's
+  own, the desktop or shell (`isShellProgram`), or another program's ordinary window. Over another program's
+  full-screen window (a game started elsewhere) it does nothing, so that game keeps the screen and its input; an
+  unreadable foreground counts as that too. `overlay.close()` is asked every time (it does nothing when closed).
+  `suite.open()` (the IPC's `openOverlay`) does nothing, and a touch swipe does not open it. At `session:ended`
+  `overlay.close({ refocus: false })` is always called: `close()` is serialized after an open still under way (the
+  in-game injection can take seconds), so an overlay that was opening when the game ended still closes.
+- **Power profiles** (`performance/service.ts`): nothing in effect. At start without a session only what a crash
+  left on is put back (`before.json` or `performance\watts-pending` present: the helper's `restore` for the watts
+  when it is installed, then Windows' power settings); the default profile is not applied and the helper is not started or asked (`refreshWatts`
+  without probing reads only whether it is installed, for Settings). At `session:ended` Windows' own settings and
+  watts come back (`'none'`), not the default and not an earlier pick. A pick in the overlay lasts for that session
+  only (as does an overlay Dynamic TDP target). Settings changes, `installHelper`, `refresh` and the helper's
+  readiness changes put nothing in effect outside a session; no watts are written, the 30 s re-apply, the recheck
+  timer and Dynamic TDP's tick and PresentMon run only in one, and `resume()` writes nothing outside one.
+- **Watts always given back:** `wattsWritten` (and the file `performance\watts-pending`) records that PlayOut wrote
+  watts (every `set`, Dynamic TDP's ticks and the 30 s re-apply included) until a `restore` worked. `wattsOff` restores
+  whenever it is set, even when `wattsSet` was cleared in between (a helper read that missed, Dynamic TDP starting
+  over), since the helper's own idle restore never runs while PlayOut is open. A restore that fails (at a session's
+  end, at start-up, on exit) stays recorded: outside a session the recheck timer (`HELPER_RECHECK_MS`, backing off
+  to 6 minutes) tries again, asking the helper nothing else and putting nothing in effect; across a restart the file
+  makes the next start try it. Removing the helper drops the record (nothing can restore it then; a restart does).
+- **The helper itself** runs as SYSTEM from boot (a scheduled task); stopping it needs an administrator, so PlayOut
+  leaves it running but idle: it only answers the pipe and never changes anything on its own, except that two minutes
+  after PlayOut is gone it puts back the limits PlayOut set (its idle restore) and it stops a PresentMon no one reads
+  after 15 s. Settings › System (`getPerformanceStatus` -> `refresh()`) still asks it `info` (read-only) when it opens.
+- **Extras** (`overlay/extras.ts`): frame limits and sync limits are written only in a session and taken off at its
+  end (`$on` in `game-extras.json`; the next start after a crash takes off what is left, and a file from before
+  `$version` 2 counts every saved limit as on); each game's choice is kept and put on again at its next session. Auto
+  HDR picked in the overlay is applied at each session's start and Windows' own value (`$autoHdr.before`) put back at
+  its end. The RivaTuner self-exclusion, the sync clean-up and the helper's readiness checks run only in a session;
+  outside one the tiles say "Start a game first" and the helper is not asked. The performance overlay already drew
+  only in sessions. CPU boost is part of the power profile (above). Limits that could not be taken off (the helper not
+  answering yet at start-up or at the session's end) are retried outside sessions: at once when the performance
+  status changes, and on a timer (`LEFTOVER_RETRY_MS`, backing off to 8 minutes) until none are left; no timer runs
+  with nothing left on.
+- **Memory cleanup:** the power helper's system-wide cleanup (`memoryHelper`) is used only in a session; outside one
+  PlayOut's own trim runs alone (`suite.ts`'s `helper` resolves to null outside a session).
+- **Game Bar override only in sessions:** `wantsOf(settings, inSession)` turns Game Bar off (HKCU values and links)
+  at `session:started` and puts it back at `session:ended` (`home.sessionChanged()`), and the controller reader closes
+  Game Bar only in a session (`closeGameBar` includes `inSession()`; the reader restarts at the boundaries). Outside
+  one, Game Bar and Win+G are the user's own in games started elsewhere. Settings shows "works as usual now" then.
+- **Steam's override stays** as Settings › Controls sets it, sessions or not: changing Steam's setting closes and
+  restarts Steam (never while a game runs), so releasing it at every session's end and taking it at every start would
+  restart Steam around each game, and break a Steam game being launched. With the override on, the Guide button in a
+  game started elsewhere opens neither Steam's overlay nor PlayOut over it (full screen: nothing happens).
+- **Known limit:** sessions live in memory. If PlayOut restarts (update, crash) while a game it launched keeps
+  running, that game no longer counts as a session: until it ends the overlay does not open over it and power
+  profiles are not applied (Windows' own settings stay).
 
 The overlay is modelled on Winhanced's HUD, in PlayOut's own look. It has these sections:
 
@@ -105,7 +167,7 @@ setting's help text therefore say to start a little way in; anywhere else in the
 ## Overlay window behaviour
 
 - It is created hidden at startup when the home button is on, so it opens without delay.
-- **Open:**
+- **Open** (only in a session, see above):
   1. The native host is asked for the foreground window (handle, rectangle, process id, exe).
   2. That handle is kept, and the overlay takes that window's monitor.
   3. The overlay is shown, always on top at the 'screen-saver' level.
@@ -217,17 +279,17 @@ The wire contract is `ingame-helper/PROTOCOL.md` (authoritative); this is the ov
   - with the power helper, sustained and boost watts.
 - **Per game:** `game.user.performance.profile`, applied at `session:started` while
   `settings.performance.perGame` is on (the default). With it off, or for a game without a profile of its own, the
-  default profile is applied. At `session:ended`, a profile that was picked by hand before the game is put back;
-  otherwise the default profile (as it is set then) is applied.
-- **Defaults:** `settings.performance.defaultProfile` is used outside games. `'none'` leaves Windows as it is.
+  default profile is applied. At `session:ended` Windows' own settings come back ('none'), whatever was picked.
+- **Defaults:** `settings.performance.defaultProfile` ("Default for games") is used in sessions for games without
+  their own profile; never outside a session. `'none'` leaves Windows as it is.
   `'auto'` (the factory default, and what an older saved `'none'` is migrated to by settings version 3) is Dynamic TDP
   when the power helper is ready and `'none'` otherwise, so PCs without the helper behave as before.
 - **With the helper ready** (`service.ts` `resolve()`): `'auto'`, `'dynamic'` and the fallback profiles Silent, Balanced
   and Performance all apply as Dynamic TDP (each fallback logged once); `'custom'` and `'none'` as they are. This
-  covers every path: the default outside games, a game's own profile, an overlay pick (`apply`), and what is put back
-  at game end. A fallback picked for a game is saved as `'dynamic'`, and `PerformanceStatus.gameProfile` shows a saved
+  covers every path: the default in a game, a game's own profile and an overlay pick (`apply`), all only during a
+  session. A fallback picked for a game is saved as `'dynamic'`, and `PerformanceStatus.gameProfile` shows a saved
   fallback as `'dynamic'`. The saved choice stays as it was saved (`chosen`, with its source); only its effect follows the
-  helper. Whenever the helper's readiness changes, either way, `reEffect` puts it in effect again as it applies now
+  helper. Whenever the helper's readiness changes during a session, either way, `reEffect` puts it in effect again as it applies now
   (`'auto'` as `'none'`, a fallback as itself, `'dynamic'` as Balanced without the helper; Dynamic TDP with it):
   `refresh`, the start follow-up, `installHelper`, `removeHelper`, "Set watts" on/off in Settings (the helper is read
   again first), `rtssHelper`'s re-check, and Dynamic TDP that finds no helper when a game starts.
@@ -245,8 +307,8 @@ The wire contract is `ingame-helper/PROTOCOL.md` (authoritative); this is the ov
   or in effect shows, and runs, as Dynamic TDP (`shownChoice`, `effectiveDefaultProfile` in `overlay/text.ts`). "Use
   for <game>" with Off in effect saves Dynamic TDP with the helper (Balanced without). Without the helper
   the UI is unchanged, with the install note (or "Update power helper" for an outdated helper: one administrator
-  prompt). Turning "Set watts" off and on re-applies the default (when it is in effect) or the active choice, never
-  over Off picked by hand.
+  prompt). Turning "Set watts" off and on in a session re-applies the default (when it is in effect) or the active
+  choice, never over Off picked by hand; outside a session it only reads the helper again.
 - **Frame rate:** the helper (SYSTEM, so ETW is allowed) runs its own copy of Intel's PresentMon console build
   (`main/performance/presentmon.ts`: v2.6.0, `PresentMon-2.6.0-x64.exe`, SHA-256 pinned). The install downloads it
   into the cache next to `helper.ps1`, the elevated install copies it into the admin-only helper folder as
@@ -276,11 +338,11 @@ The wire contract is `ingame-helper/PROTOCOL.md` (authoritative); this is the ov
   profile's watts from the 30 s re-apply. Always inside the PC's range and the optional floor and ceiling
   (`settings.performance.dynamic.minWatts / maxWatts`); boost = min(PC maximum, sustained + 5 W). Writes only on a
   change (ASUS firmware at most every 5 s); the 30 s re-apply writes the current value. At the session's end (and on
-  dispose) it stops measuring and the helper puts the firmware's limits back. Outside games Dynamic TDP leaves the
-  watts to Windows. The no-driver part stays neutral while it runs: balanced power mode, CPU maximum 100 %, boost on.
+  dispose) it stops measuring and the helper puts the firmware's limits back. Outside sessions nothing runs and the
+  watts are Windows'. The no-driver part stays neutral while it runs: balanced power mode, CPU maximum 100 %, boost on.
 - **Target:** `settings.performance.dynamic.targetFps` (20-240, default 60); per game
   `game.user.performance = { profile: 'dynamic', targetFps }` ("Use for <game>"); an overlay pick without "Use for"
-  changes the Settings target. `applyPowerProfile('dynamic', forGame, { targetFps })`.
+  holds for that session only (until it ends or Settings change the target). `applyPowerProfile('dynamic', forGame, { targetFps })`.
 - **Readout:** `PerformanceStatus.dynamic` (`targetFps`, `state`, smoothed `fps`, `frameTimeMs`, `watts`), sent with
   `performance:status` at most once a second and only when it changed; the overlay shows "58 fps · 14 W" and the
   header chip "Dynamic · 60 fps".
@@ -318,12 +380,12 @@ changed).
     by Administrators, SYSTEM or TrustedInstaller; RTSS installed into a folder users can change is refused. A profile
     that is a link (junction, symlink or hard link) is never written through.
   - The target is the exe RTSS hooked for the game's processes (the entry drawing frames first, so a hooked launcher
-    does not win), else the exe the game's limit was written to before, else the game's spawned process. Programs
-    PlayOut did not start: the program the overlay opened over, never Windows' shell, Steam, PlayOut, Winhanced or
-    another program that is never paused (`isShellProgram`).
+    does not win), else the exe the game's limit was written to before, else the game's spawned process. A program
+    PlayOut did not start is never limited (without a session the tile says "Start a game first").
   - Remembered per game in `userData\overlay\game-extras.json` (`{ frameLimit, exe }`; other programs under
-    `exe:<name>`). Limits stay in the game's profile after it exits, by design, and are put on again when it starts
-    (repairing drift). When the game's exe turns out to be another one, the limit moves to it.
+    `exe:<name>`, from before sessions-only). A limit is in the game's profile only during its session: the session's
+    end writes 0 for every exe in `$on` and `$synced` (what was there before PlayOut comes back), and the next
+    session puts the choice on again (repairing drift). When the game's exe turns out to be another one, the limit moves to it.
   - The helper also writes `PlayOut.exe.cfg` with `[Hooking] EnableHooking=0` once, so RTSS never hooks the overlay.
   - Every change is recorded in the helper's `rtss-limits.json` (the original text, Limit and LimitDenominator, and
     for the hooking exclusion its old value). **Removing the power helper** first asks it to put every recorded profile
@@ -334,8 +396,9 @@ changed).
   game is the display's current rate (never a program PlayOut did not start). It is applied when it is turned on,
   after a refresh-rate change from the overlay, and when a game starts. It never overwrites a game's own choice. Every
   exe a sync limit was written to is kept in `game-extras.json` (`$synced`); turning sync off (with or without a
-  game running, and at the next start or once the helper answers when it could not then) puts each one back to its
-  game's own choice or to what was there. Picking a limit by hand turns it off. It can be turned on before a game runs.
+  game running, and at the next session's start or once the helper answers in one when it could not then) takes each
+  one off (0: what was there). Picking a limit by hand turns it off. It can be turned on before a game runs (only the
+  setting changes; the next session applies it).
 - **At game start** (limit and sync): RTSS hooks a game about 15 s after it starts. The hooked exe is looked for every
   5 s for up to 60 s, then the process name is used; after that the session is still watched every 10 s, so a game
   RTSS hooks after its launcher (or after a long login or shader compile) gets the limit, which moves off the earlier
@@ -352,7 +415,10 @@ changed).
 - **Auto HDR:** the `AutoHDREnable` token of `HKCU\Software\Microsoft\DirectX\UserGpuPreferences`
   `DirectXUserGlobalSettings` (1/0); the other tokens and every per-program value stay as they are. The value counts
   as absent only on reg.exe's "unable to find" answer, or when a listing of the key works and lacks it (another
-  language); a timeout, a failed start or any other error writes nothing. Applies to games
+  language); a timeout, a failed start or any other error writes nothing. Changed only in a session: the choice is kept
+  in `game-extras.json` (`$autoHdr.want`), Windows' value before PlayOut's change in `$autoHdr.before`, put back at
+  the session's end (or the next start after a crash) and the choice applied again at the next session's start.
+  Applies to games
   started next. Unavailable while Windows HDR is off for the overlay's display (DisplayConfig advanced colour info).
 - **CPU boost:** the profile in effect. Custom: its own `cpuBoost`. A built-in preset:
   `settings.performance.boostOverrides[preset]`, which the performance service applies on top of the preset

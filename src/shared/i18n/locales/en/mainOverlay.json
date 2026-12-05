@@ -29,7 +29,7 @@
     "autoBattery": "Auto, maximum battery"
   },
   "extras": {
-    "autoHdrNote": "Applies to games started next",
+    "autoHdrNote": "Applies to PlayOut games started next, only while they run",
     "winhancedClash": "Winhanced also controls RivaTuner; PlayOut changes only each game's own profile, never the global one.",
     "hdrOff": "Turn on HDR in Windows display settings first",
     "startGame": "Start a game first",

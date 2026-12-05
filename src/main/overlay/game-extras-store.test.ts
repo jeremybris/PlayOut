@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createGameExtrasStore, SYNCED_KEY } from './game-extras-store'
+import { createGameExtrasStore, ON_KEY, SYNCED_KEY, VERSION_KEY } from './game-extras-store'
 
 let dir = ''
 beforeEach(() => {
@@ -22,6 +22,7 @@ describe('game extras store', () => {
     expect(again.get('exe:other.exe')).toEqual({ frameLimit: 30, exe: 'Other.exe' })
     await again.set('g1', null)
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({
+      [VERSION_KEY]: 2,
       'exe:other.exe': { frameLimit: 30, exe: 'Other.exe' }
     })
   })
@@ -77,6 +78,7 @@ describe('sync records', () => {
     await again.setSynced('g1', null)
     await again.setSynced('exe:x.exe', null)
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({
+      [VERSION_KEY]: 2,
       g1: { frameLimit: 60, exe: 'Game.exe' }
     })
   })
@@ -90,6 +92,51 @@ describe('sync records', () => {
     await s.clear()
     expect(s.allSynced()).toEqual([])
     expect(s.get('g')).toBeNull()
-    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({})
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ [VERSION_KEY]: 2 })
+  })
+})
+
+describe('limits on and Auto HDR', () => {
+  it('persist the exes a limit is on and the Auto HDR record; clear keeps Auto HDR', async () => {
+    const file = join(dir, 'on.json')
+    const s = createGameExtrasStore(file)
+    await s.set('g1', { frameLimit: 60, exe: 'Game.exe' })
+    await s.setOn('g1', 'Game.exe')
+    await s.setAutoHdr({ want: true, before: null })
+    const again = createGameExtrasStore(file)
+    expect(again.allOn()).toEqual([['g1', 'Game.exe']])
+    expect(again.getOn('g1')).toBe('Game.exe')
+    expect(again.autoHdr()).toEqual({ want: true, before: null })
+    expect(again.get(ON_KEY)).toBeNull()
+    await expect(again.setOn('$autoHdr', 'A.exe')).rejects.toThrow()
+    await again.setOn('g1', null)
+    await again.setAutoHdr({ want: true })
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({
+      [VERSION_KEY]: 2,
+      g1: { frameLimit: 60, exe: 'Game.exe' },
+      $autoHdr: { want: true }
+    })
+    await again.setOn('g1', 'Game.exe')
+    await again.clear()
+    expect(again.allOn()).toEqual([])
+    expect(again.autoHdr()).toEqual({ want: true })
+  })
+
+  it('reads every limit of a file from before version 2 as on (they stayed in the profiles then)', async () => {
+    const file = join(dir, 'old.json')
+    writeFileSync(
+      file,
+      JSON.stringify({
+        g1: { frameLimit: 60, exe: 'Game.exe' },
+        g2: { frameLimit: 0, exe: 'Other.exe' },
+        [SYNCED_KEY]: { g3: 'Three.exe' }
+      })
+    )
+    const s = createGameExtrasStore(file)
+    expect(s.allOn()).toEqual([['g1', 'Game.exe']])
+    expect(s.allSynced()).toEqual([['g3', 'Three.exe']])
+    await s.setOn('g1', null)
+    // Once written as version 2, an empty record stays empty.
+    expect(createGameExtrasStore(file).allOn()).toEqual([])
   })
 })

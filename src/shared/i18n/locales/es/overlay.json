@@ -132,6 +132,7 @@
     "gameBarApplied": "Xbox Game Bar está desactivada: ya no se abre con el botón Guía ni desde otros programas. PlayOut la restaura cuando desactivas esto.",
     "steamAlready": "Steam ya ignora el botón Guía.",
     "gameBarAlready": "Xbox Game Bar ya está desactivada.",
+    "gameBarIdle": "Xbox Game Bar funciona como siempre ahora. PlayOut la desactiva solo mientras se ejecuta un juego iniciado desde PlayOut.",
     "missing": "{name} no está instalado.",
     "steamPending": "Esperando a que Steam se cierre…",
     "gameBarPending": "Cambiando Game Bar…",
@@ -239,7 +240,7 @@
   },
   "music": {
     "title": "Música local",
-    "intro": "Reproduce tus propios archivos de música sobre cualquier juego. Elige la carpeta donde están.",
+    "intro": "Reproduce tus propios archivos de música sobre los juegos iniciados desde PlayOut. Elige la carpeta donde están.",
     "choose": "Elegir carpeta de música",
     "chooseFailed": "No se pudo elegir la carpeta de música",
     "notPlaying": "Sin reproducir",
@@ -267,7 +268,7 @@
   },
   "settings": {
     "power": "Energía",
-    "outsideGames": "Fuera de los juegos",
+    "outsideGames": "Predeterminado para juegos",
     "dynamicTarget": "Objetivo de Dynamic TDP",
     "perGame": "Perfiles por juego",
     "setWatts": {

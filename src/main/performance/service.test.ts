@@ -71,6 +71,8 @@ interface World {
   setFails: number
   /** The helper's next N info (status) reads time out. */
   infoFails: number
+  /** The helper's next N restore calls fail. */
+  restoreFails: number
 }
 
 function makeWorld(): World {
@@ -102,7 +104,8 @@ function makeWorld(): World {
     fpsRunning: true,
     fpsStartFails: 0,
     setFails: 0,
-    infoFails: 0
+    infoFails: 0,
+    restoreFails: 0
   }
 }
 
@@ -134,6 +137,10 @@ function fakeIo(w: World): PerformanceIo {
     },
     async restore() {
       w.helperCalls.push('restore')
+      if (w.restoreFails > 0) {
+        w.restoreFails--
+        throw new Error('the helper did not answer')
+      }
       w.watts = null
     },
     async fpsStart(pids) {
@@ -340,35 +347,48 @@ beforeEach(() => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
 describe('performance service: profiles', () => {
-  it('leaves Windows alone with the default "none"', async () => {
+  it('changes nothing and asks the power helper nothing at start with no game', async () => {
+    settings.performance.defaultProfile = 'silent'
     const s = service()
     s.start()
     await settle()
     expect(s.status()).toMatchObject({ active: null, source: null })
     expect(world.powercfg).toEqual([])
+    expect(world.mode).toBe('balanced')
+    // Only whether the helper is installed is read (for Settings); it is not started or asked.
+    expect(world.helperCalls).toEqual([])
+    expect(world.timers.size).toBe(0)
     expect(emitted.length).toBeGreaterThan(0)
-    expect(s.status().watts).toMatchObject({ state: 'ready', method: 'intel-msr', maxWatts: 45 })
+    expect(s.status().watts).toMatchObject({ state: 'ready', method: 'intel-msr' })
   })
 
-  it('applies the default profile at start', async () => {
+  it('applies the default profile only in a game, and puts Windows back after it', async () => {
     settings.performance.defaultProfile = 'silent'
     const s = service()
     s.start()
     await settle()
-    expect(s.status()).toMatchObject({ active: 'silent', source: 'default' })
+    expect(world.mode).toBe('balanced')
+    startSession('g2')
+    await settle()
+    expect(s.status()).toMatchObject({ active: 'silent', source: 'default', gameId: 'g2' })
     expect(world.mode).toBe('efficiency')
-    expect(world.cpu).toEqual({ maxAc: 100, maxDc: 100, boostAc: 2, boostDc: 2 }) // the fake does not store
     expect(world.powercfg.find((a) => a[0] === '/setacvalueindex' && a[4] === '60')).toBeTruthy()
     // On the plan that was read, by GUID.
     expect(world.powercfg.every((a) => a[1] === PLAN)).toBe(true)
+    endSession('g2')
+    await settle()
+    expect(s.status()).toMatchObject({ active: null, source: null })
+    expect(world.mode).toBe('balanced')
   })
 
   it("says so and changes nothing when Windows' settings could not be read first, then retries", async () => {
     settings.performance.defaultProfile = 'silent'
-    // The first read is the watts detection (is the power helper ready?); the second is the profile's.
+    // The first read is the watts detection (is the power helper there?); the second is the profile's.
     world.failReads = 2
     const s = service()
     s.start()
+    await settle()
+    startSession('g2')
     await settle()
     expect(s.status()).toMatchObject({
       active: 'silent',
@@ -383,8 +403,8 @@ describe('performance service: profiles', () => {
     expect(world.mode).toBe('balanced')
   })
 
-  it("applies the game's own profile at session start and goes back at session end", async () => {
-    settings.performance.defaultProfile = 'balanced'
+  it("applies the game's own profile at session start and puts Windows' own back at session end", async () => {
+    settings.performance.defaultProfile = 'silent'
     const s = service()
     s.start()
     await settle()
@@ -399,7 +419,8 @@ describe('performance service: profiles', () => {
     expect(world.mode).toBe('performance')
     endSession('g1')
     await settle()
-    expect(s.status()).toMatchObject({ active: 'balanced', source: 'default' })
+    // Not the default (Silent): Windows as it was before the game.
+    expect(s.status()).toMatchObject({ active: null, source: null })
     expect(s.status().gameId).toBeUndefined()
     expect(world.mode).toBe('balanced')
   })
@@ -415,20 +436,27 @@ describe('performance service: profiles', () => {
     expect(s.status()).toMatchObject({ active: 'silent', source: 'default', gameId: 'g1' })
   })
 
-  it('puts a manual choice back after the game', async () => {
+  it('keeps a pick in the overlay for that game only, and changes nothing outside games', async () => {
     const s = service()
     s.start()
     await settle()
-    await s.apply('custom')
-    expect(s.status()).toMatchObject({ active: 'custom', source: 'manual' })
+    // Outside games a pick is not put in effect.
+    expect(await s.apply('custom')).toMatchObject({ active: null, source: null })
+    expect(world.powercfg).toEqual([])
     startSession('g2')
     await settle()
-    // No game profile and default 'none': Windows as it was during the game.
+    // No game profile and the default ('auto' without a ready helper): Windows as it was.
     expect(s.status()).toMatchObject({ active: null, source: null })
-    expect(world.mode).toBe('balanced')
+    await s.apply('custom')
+    expect(s.status()).toMatchObject({ active: 'custom', source: 'manual' })
     endSession('g2')
     await settle()
-    expect(s.status()).toMatchObject({ active: 'custom', source: 'manual' })
+    expect(s.status()).toMatchObject({ active: null, source: null })
+    expect(world.mode).toBe('balanced')
+    // The next game starts with its own or the default again, not the earlier pick.
+    startSession('g2')
+    await settle()
+    expect(s.status()).toMatchObject({ active: null, source: null })
   })
 
   it("saves a profile as the running game's own, and clears it", async () => {
@@ -459,20 +487,31 @@ describe('performance service: profiles', () => {
     expect(st).toMatchObject({ active: 'performance', source: 'manual' })
   })
 
-  it('saves for a game that is not running and applies it now as a manual choice', async () => {
+  it('saves for a game that is not running; in a game it also goes on now as a manual choice', async () => {
     const s = service()
     s.start()
     await settle()
     const st = await s.apply('performance', 'g2')
     expect(updates).toEqual([['g2', { user: { performance: { profile: 'performance' } } }]])
-    expect(st).toMatchObject({ active: 'performance', source: 'manual' })
+    expect(st).toMatchObject({ active: null, source: null })
+    expect(world.powercfg).toEqual([])
+    games.set('g3', game('g3'))
+    startSession('g3')
+    await settle()
+    const inGame = await s.apply('silent', 'g2')
+    expect(updates.at(-1)).toEqual(['g2', { user: { performance: { profile: 'silent' } } }])
+    expect(inGame).toMatchObject({ active: 'silent', source: 'manual', gameId: 'g3' })
   })
 
-  it('re-applies when the default or the active profile changes in Settings', async () => {
+  it('puts nothing in effect when Settings change outside games; re-applies the profile in effect in a game', async () => {
     const s = service()
     s.start()
     await settle()
     setSettings((p) => (p.defaultProfile = 'performance'))
+    await settle()
+    expect(s.status()).toMatchObject({ active: null, source: null })
+    expect(world.powercfg).toEqual([])
+    startSession('g2')
     await settle()
     expect(s.status()).toMatchObject({ active: 'performance', source: 'default' })
     const before = world.powercfg.length
@@ -486,24 +525,48 @@ describe('performance service: profiles', () => {
     const s = service()
     s.start()
     await settle()
+    startSession('g2')
+    await settle()
     expect(world.mode).toBe('efficiency')
     await s.dispose()
     expect(world.mode).toBe('balanced')
   })
 
-  it('restores at start what a crash left on when the default is "none"', async () => {
-    settings.performance.defaultProfile = 'silent'
+  it('restores at start what a crash left on, watts too, and applies no default', async () => {
+    settings.performance.defaultProfile = 'custom'
+    settings.performance.profiles.custom = {
+      ...settings.performance.profiles.custom,
+      powerMode: 'efficiency',
+      watts: 15,
+      boostWatts: 25
+    }
     const first = service()
     first.start()
     await settle()
+    startSession('g2')
+    await settle()
     expect(world.mode).toBe('efficiency')
-    // PlayOut died without dispose; the user meanwhile set the default to none.
-    settings = defaultSettings()
+    expect(world.watts).toBe(15)
+    // PlayOut died during the game, without dispose; the next start has no session.
+    running = null
+    world.helperCalls = []
+    world.timers.clear()
+    world.intervals.clear()
+    events = new EventBus()
     const second = service()
     second.start()
     await settle()
     expect(world.mode).toBe('balanced')
-    expect(second.status().active).toBeNull()
+    expect(world.helperCalls).toContain('restore')
+    expect(world.watts).toBeNull()
+    expect(second.status()).toMatchObject({ active: null, source: null })
+    expect(world.timers.size).toBe(0)
+    // A start after a clean exit asks the helper nothing.
+    world.helperCalls = []
+    const third = service()
+    third.start()
+    await settle()
+    expect(world.helperCalls).toEqual([])
   })
 })
 
@@ -516,10 +579,12 @@ describe('performance service: watts', () => {
     }
   }
 
-  it('sets clamped watts through the helper and re-applies them every 30 s', async () => {
+  it('sets clamped watts through the helper and re-applies them every 30 s, only during the game', async () => {
     withWatts(80, 10)
     const s = service()
     s.start()
+    await settle()
+    startSession('g2')
     await settle()
     await s.apply('custom')
     expect(world.helperCalls).toContain('set 44 45') // clamped to 45; boost must stay 1 W above, so PL1 44
@@ -531,12 +596,124 @@ describe('performance service: watts', () => {
     await s.resume()
     expect(world.helperCalls.filter((c) => c.startsWith('set'))).toHaveLength(3)
     expect(WATTS_REAPPLY_MS).toBe(30_000)
+    // After the game: the firmware's watts back, no re-apply timer, and a resume writes nothing.
+    endSession('g2')
+    await settle()
+    expect(world.helperCalls.at(-1)).toBe('restore')
+    expect([...world.intervals.values()]).not.toContain(WATTS_REAPPLY_MS)
+    await s.resume()
+    expect(world.helperCalls.filter((c) => c.startsWith('set'))).toHaveLength(3)
+  })
+
+  it('gives the watts back at session end even after a missed helper read forgot them', async () => {
+    withWatts(8, 12)
+    const s = service()
+    s.start()
+    await settle()
+    startSession('g2')
+    await settle()
+    await s.apply('custom')
+    expect(world.watts).toBe(8)
+    // The helper misses one read as the profile goes on again: PlayOut stops writing, the 8 W stay in force.
+    world.infoFails = 1
+    setSettings((p) => (p.profiles.custom = { ...p.profiles.custom, watts: 20, boostWatts: 30 }))
+    await settle()
+    expect(world.watts).toBe(8)
+    world.helperCalls = []
+    endSession('g2')
+    await settle()
+    // Not left to the helper's own restore (it runs only once PlayOut is gone).
+    expect(world.helperCalls).toContain('restore')
+    expect(world.watts).toBeNull()
+    expect(world.timers.size).toBe(0)
+  })
+
+  it('retries a failed restore outside games until the watts are back, and applies nothing', async () => {
+    withWatts(8, 12)
+    settings.performance.defaultProfile = 'silent'
+    const s = service()
+    s.start()
+    await settle()
+    startSession('g2')
+    await settle()
+    await s.apply('custom')
+    world.restoreFails = 1
+    endSession('g2')
+    await settle()
+    expect(world.watts).toBe(8)
+    expect(s.status()).toMatchObject({ active: null, source: null })
+    // Only the recheck runs (no watts re-apply), and its tick gives the watts back.
+    expect([...world.intervals.values()]).toEqual([HELPER_RECHECK_MS])
+    world.timers.forEach((fn) => fn())
+    await settle()
+    expect(world.watts).toBeNull()
+    expect(world.timers.size).toBe(0)
+    expect(s.status()).toMatchObject({ active: null, source: null })
+    expect(s.status().error).toBeUndefined()
+    expect(world.helperCalls.filter((c) => c.startsWith('set'))).toHaveLength(1)
+  })
+
+  it('retries watts a crash left at the next start when the first restore fails', async () => {
+    withWatts(8, 12)
+    const first = service()
+    first.start()
+    await settle()
+    startSession('g2')
+    await settle()
+    await first.apply('custom')
+    expect(world.watts).toBe(8)
+    // PlayOut died during the game; at the next start the helper does not answer the first restore.
+    running = null
+    world.timers.clear()
+    world.intervals.clear()
+    events = new EventBus()
+    world.restoreFails = 1
+    const second = service()
+    second.start()
+    await settle()
+    expect(world.mode).toBe('balanced')
+    expect(world.watts).toBe(8)
+    world.timers.forEach((fn) => fn())
+    await settle()
+    expect(world.watts).toBeNull()
+    expect(world.timers.size).toBe(0)
+  })
+
+  it('gives watts back at the next start when the restore on exit failed', async () => {
+    withWatts(8, 12)
+    const first = service()
+    first.start()
+    await settle()
+    startSession('g2')
+    await settle()
+    await first.apply('custom')
+    world.restoreFails = 1
+    await first.dispose()
+    expect(world.watts).toBe(8)
+    running = null
+    world.timers.clear()
+    world.intervals.clear()
+    events = new EventBus()
+    world.helperCalls = []
+    const second = service()
+    second.start()
+    await settle()
+    expect(world.helperCalls).toContain('restore')
+    expect(world.watts).toBeNull()
+    // Done: a later start asks the helper nothing.
+    world.helperCalls = []
+    const third = service()
+    third.start()
+    await settle()
+    expect(world.helperCalls).toEqual([])
   })
 
   it('puts the watts back when the next profile has none, and stops the timer', async () => {
     withWatts(15, 25)
     const s = service()
     s.start()
+    await settle()
+    startSession('g2')
     await settle()
     await s.apply('custom')
     expect(world.helperCalls).toContain('set 15 25')
@@ -563,6 +740,8 @@ describe('performance service: watts', () => {
     const s = service()
     s.start()
     await settle()
+    startSession('g2')
+    await settle()
     const st = await s.apply('custom')
     expect(st.watts).toMatchObject({ state: 'unsupported', message: 'locked by the firmware' })
     expect(world.helperCalls.filter((c) => c.startsWith('set'))).toEqual([])
@@ -587,6 +766,8 @@ describe('performance service: watts', () => {
     world.asus = { vivo: -1, rog: 0x10000, pl1: 0x10000, pl2: 0x10000 }
     const s = service()
     s.start()
+    await settle()
+    startSession('g2')
     await settle()
     expect(s.status().watts).toMatchObject({
       state: 'ready',
@@ -617,6 +798,8 @@ describe('performance service: watts', () => {
     s.start()
     await settle()
     expect(s.status().watts).toMatchObject({ state: 'not-installed', method: 'ryzen-smu' })
+    startSession('g2')
+    await settle()
     await s.apply('custom')
     expect(world.helperCalls).toEqual([])
     const st = await s.installHelper()
@@ -632,6 +815,8 @@ describe('performance service: watts', () => {
     const s = service()
     s.start()
     await settle()
+    startSession('g2')
+    await settle()
     await s.apply('custom')
     const st = await s.removeHelper()
     expect(world.helperCalls.slice(-2)).toEqual(['restore', 'close'])
@@ -646,6 +831,8 @@ describe('performance service: watts', () => {
     const s = service()
     s.start()
     await settle()
+    startSession('g2')
+    await settle()
     await s.dispose()
     expect(world.helperCalls).toContain('restore')
     expect(world.timers.size).toBe(0)
@@ -658,19 +845,24 @@ describe('performance service: Dynamic TDP', () => {
   }
   const sets = (): string[] => world.helperCalls.filter((c) => c.startsWith('set'))
 
-  it('is the default with a ready helper: idle outside games, Windows keeps its watts', async () => {
+  it('is the default with a ready helper: nothing outside games, Windows keeps its watts', async () => {
     dynamicHelper()
     const s = service()
     s.start()
     await settle()
-    expect(s.status()).toMatchObject({
-      active: 'dynamic',
-      source: 'default',
-      helper: 'ready',
-      dynamic: { targetFps: 60, state: 'idle' }
-    })
+    expect(s.status()).toMatchObject({ active: null, source: null })
     expect(sets()).toEqual([])
+    expect(world.helperCalls).toEqual([])
     expect(world.mode).toBe('balanced')
+    startSession('g2')
+    await settle()
+    expect(s.status()).toMatchObject({ active: 'dynamic', source: 'default', helper: 'ready' })
+    endSession('g2')
+    await settle()
+    expect(s.status()).toMatchObject({ active: null, source: null })
+    expect(world.helperCalls.at(-1)).toBe('restore')
+    // No controller, re-apply or recheck timer is left running after the game.
+    expect(world.timers.size).toBe(0)
   })
 
   it("auto with no game changes none of Windows' settings; neutral only during a game, then put back", async () => {
@@ -680,7 +872,7 @@ describe('performance service: Dynamic TDP', () => {
     const s = service()
     s.start()
     await settle()
-    expect(s.status()).toMatchObject({ active: 'dynamic', source: 'default' })
+    expect(s.status()).toMatchObject({ active: null, source: null })
     expect(world.powercfg).toEqual([])
     expect(world.mode).toBe('performance')
     expect(sets()).toEqual([])
@@ -693,12 +885,14 @@ describe('performance service: Dynamic TDP', () => {
     endSession('g2')
     await settle()
     expect(world.mode).toBe('performance')
-    expect(s.status()).toMatchObject({ active: 'dynamic', dynamic: { state: 'idle' } })
+    expect(s.status()).toMatchObject({ active: null, source: null })
   })
 
   it('needs protocol 2: an older helper is outdated and the default stays Windows as it is', async () => {
     const s = service()
     s.start()
+    await settle()
+    startSession('g2')
     await settle()
     expect(s.status()).toMatchObject({ active: null, helper: 'outdated' })
     expect(s.status().dynamic).toBeUndefined()
@@ -747,7 +941,8 @@ describe('performance service: Dynamic TDP', () => {
     await settle()
     expect(world.helperCalls).toContain('fpsStop')
     expect(world.helperCalls.at(-1)).toBe('restore')
-    expect(s.status()).toMatchObject({ active: 'dynamic', dynamic: { state: 'idle' } })
+    expect(s.status()).toMatchObject({ active: null, source: null })
+    expect(world.timers.size).toBe(0)
     const before = world.helperCalls.length
     await tick(3)
     expect(world.helperCalls.length).toBe(before)
@@ -787,8 +982,17 @@ describe('performance service: Dynamic TDP', () => {
     const s = service()
     s.start()
     await settle()
+    startSession('g2')
+    await settle()
     expect((await s.apply('dynamic', undefined, { targetFps: 40 })).dynamic?.targetFps).toBe(40)
     setSettings((p) => (p.dynamic = { ...p.dynamic, targetFps: 90 }))
+    await settle()
+    expect(s.status().dynamic?.targetFps).toBe(90)
+    // A pick lasts for that game only.
+    await s.apply('dynamic', undefined, { targetFps: 40 })
+    endSession('g2')
+    await settle()
+    startSession('g2')
     await settle()
     expect(s.status().dynamic?.targetFps).toBe(90)
   })
@@ -828,6 +1032,8 @@ describe('performance service: Dynamic TDP', () => {
     const s = service()
     s.start()
     await settle()
+    startSession('g2')
+    await settle()
     expect(s.status()).toMatchObject({ active: null, helper: 'missing' })
     // The helper is there now (it was still starting, or was installed): the next refresh picks it up.
     world.helper = 'installed'
@@ -845,14 +1051,17 @@ describe('performance service: Dynamic TDP', () => {
     const s = service()
     s.start()
     await settle()
+    startSession('g2')
+    await settle()
     expect(s.status().active).toBe('dynamic')
     await s.apply('none')
+    const written = sets().length
     setSettings((p) => (p.useWatts = false))
     await settle()
     setSettings((p) => (p.useWatts = true))
     await settle()
     expect(s.status()).toMatchObject({ active: null, source: null })
-    expect(sets()).toEqual([])
+    expect(sets().length).toBe(written)
   })
 
   it('re-applies the default when watts are turned back on and the default is in effect', async () => {
@@ -860,6 +1069,8 @@ describe('performance service: Dynamic TDP', () => {
     settings.performance.useWatts = false
     const s = service()
     s.start()
+    await settle()
+    startSession('g2')
     await settle()
     expect(s.status().active).toBeNull()
     setSettings((p) => (p.useWatts = true))
@@ -939,19 +1150,23 @@ describe('performance service: Dynamic TDP', () => {
       powerMode: 'efficiency',
       cpuMaxPercent: 60
     }
+    games.set('g3', game('g3'))
     const s = service()
     s.start()
     await settle()
-    // Custom by hand outside games: efficiency mode, CPU at 60 %.
-    await s.apply('custom')
-    expect(world.mode).toBe('efficiency')
-    // The helper is gone by the time a game starts: 'auto' still resolves to Dynamic TDP from the cached state.
-    world.helper = 'missing'
-    world.powercfg = []
     startSession('g2')
     await settle()
+    // Custom by hand in a game: efficiency mode, CPU at 60 %.
+    await s.apply('custom')
+    expect(world.mode).toBe('efficiency')
+    // The helper is gone by the time another game replaces it: 'auto' still resolves to Dynamic TDP from the
+    // cached state.
+    world.helper = 'missing'
+    world.powercfg = []
+    startSession('g3')
+    await settle()
     // Dynamic TDP found no helper: 'auto' goes on as it is without one (Windows' own settings, as before Custom).
-    expect(s.status()).toMatchObject({ active: null, gameId: 'g2', helper: 'missing' })
+    expect(s.status()).toMatchObject({ active: null, gameId: 'g3', helper: 'missing' })
     expect(world.mode).toBe('balanced')
     expect(world.powercfg.find((a) => a[0] === '/setacvalueindex' && a[4] === '100')).toBeTruthy()
   })
@@ -1120,12 +1335,38 @@ describe('performance service: a helper that misses a read', () => {
     world.infoFails = 1
     startSession('g2')
     await settle()
-    expect(s.status()).toMatchObject({ active: 'dynamic', helper: 'ready' })
+    expect(s.status()).toMatchObject({ active: null, gameId: 'g2' })
     expect(timerFor(1_000)).toBeUndefined()
     await recheck()
+    expect(s.status()).toMatchObject({ active: 'dynamic', helper: 'ready' })
     expect(timerFor(1_000)).toBeDefined()
     expect(s.status().dynamic?.state).not.toBe('idle')
     await s.dispose()
+    expect(world.timers.size).toBe(0)
+  })
+
+  it('asks nothing again on its own outside games, also after a missed read', async () => {
+    world.helperInfo = { ...world.helperInfo, version: 2 }
+    world.infoFails = 99
+    const s = service()
+    s.start()
+    await settle()
+    await s.refresh()
+    expect(s.status()).toMatchObject({ active: null, watts: { state: 'error' } })
+    expect(timerFor(HELPER_RECHECK_MS)).toBeUndefined()
+    expect(world.timers.size).toBe(0)
+  })
+
+  it('installing the helper outside games puts nothing in effect', async () => {
+    world.helperInfo = { ...world.helperInfo, version: 2 }
+    world.helper = 'missing'
+    const s = service()
+    s.start()
+    await settle()
+    const st = await s.installHelper()
+    expect(st).toMatchObject({ active: null, source: null, helper: 'ready' })
+    expect(sets()).toEqual([])
+    expect(world.powercfg).toEqual([])
     expect(world.timers.size).toBe(0)
   })
 
@@ -1167,8 +1408,12 @@ describe('performance service: no fallback profiles with the power helper', () =
       const s = service()
       s.start()
       await settle()
+      startSession('g2')
+      await settle()
       expect(s.status()).toMatchObject({ active: 'dynamic', source: 'default' })
       expect(world.mode).not.toBe('efficiency')
+      endSession('g2')
+      await settle()
       // g1's own profile is Performance: it runs, and shows, as Dynamic TDP.
       startSession('g1')
       await settle()
@@ -1200,6 +1445,8 @@ describe('performance service: no fallback profiles with the power helper', () =
     const s = service()
     s.start()
     await settle()
+    startSession('g2')
+    await settle()
     expect(s.status()).toMatchObject({ active: 'balanced', helper: 'missing' })
     await s.apply('silent')
     expect(s.status()).toMatchObject({ active: 'silent', source: 'manual' })
@@ -1217,6 +1464,8 @@ describe('performance service: no fallback profiles with the power helper', () =
     const s = service()
     s.start()
     await settle()
+    startSession('g2')
+    await settle()
     expect(s.status()).toMatchObject({ active: 'dynamic', source: 'default', helper: 'ready' })
     setSettings((p) => (p.useWatts = false))
     await settle()
@@ -1225,6 +1474,8 @@ describe('performance service: no fallback profiles with the power helper', () =
     setSettings((p) => (p.useWatts = true))
     await settle()
     expect(s.status()).toMatchObject({ active: 'dynamic', source: 'default', helper: 'ready' })
+    endSession('g2')
+    await settle()
     // A game's own (Performance, saved before the helper) and a pick by hand: the same, both ways.
     startSession('g1')
     await settle()
@@ -1236,8 +1487,6 @@ describe('performance service: no fallback profiles with the power helper', () =
       source: 'game',
       gameProfile: 'performance'
     })
-    endSession('g1')
-    await settle()
     setSettings((p) => (p.useWatts = true))
     await settle()
     await s.apply('silent')
@@ -1258,6 +1507,8 @@ describe('performance service: no fallback profiles with the power helper', () =
     const s = service()
     s.start()
     await settle()
+    startSession('g2')
+    await settle()
     expect(s.status()).toMatchObject({ active: 'dynamic', source: 'default' })
     expect(await s.removeHelper()).toMatchObject({
       active: 'balanced',
@@ -1270,6 +1521,8 @@ describe('performance service: no fallback profiles with the power helper', () =
       source: 'default',
       helper: 'ready'
     })
+    endSession('g2')
+    await settle()
     // A game's own Silent: back as Silent in the game when the helper goes.
     games.set('g2', game('g2', 'silent'))
     startSession('g2')
@@ -1287,6 +1540,8 @@ describe('performance service: no fallback profiles with the power helper', () =
     readyHelper()
     const s = service()
     s.start()
+    await settle()
+    startSession('g2')
     await settle()
     await s.apply('performance')
     expect(s.status()).toMatchObject({ active: 'dynamic', source: 'manual' })
@@ -1315,7 +1570,7 @@ describe('performance service: no fallback profiles with the power helper', () =
     const s = service()
     s.start()
     await settle()
-    expect(s.status()).toMatchObject({ active: 'dynamic', helper: 'ready' })
+    expect(s.status()).toMatchObject({ active: null })
     world.helper = 'missing'
     startSession('g2')
     await settle()
@@ -1329,6 +1584,8 @@ describe('performance service: no fallback profiles with the power helper', () =
     settings.performance.defaultProfile = 'performance'
     const s = service()
     s.start()
+    await settle()
+    startSession('g2')
     await settle()
     expect(s.status()).toMatchObject({ active: 'performance', helper: 'none' })
     const before = emitted.length
@@ -1350,8 +1607,8 @@ describe('performance service: no fallback profiles with the power helper', () =
     const s = service()
     s.start()
     await settle()
-    expect(s.status()).toMatchObject({ active: 'performance', helper: 'missing' })
-    // The helper starts behind PlayOut's back; a game's start applies the default again.
+    expect(s.status()).toMatchObject({ active: null, helper: 'missing' })
+    // The helper starts behind PlayOut's back; a game's start applies the default.
     world.helper = 'installed'
     startSession('g2')
     await settle()
@@ -1362,6 +1619,8 @@ describe('performance service: no fallback profiles with the power helper', () =
     readyHelper()
     const s = service()
     s.start()
+    await settle()
+    startSession('g2')
     await settle()
     expect(s.status()).toMatchObject({ active: 'dynamic', source: 'default' })
     expect(await s.apply('custom')).toMatchObject({ active: 'custom', source: 'manual' })
@@ -1394,6 +1653,8 @@ describe('performance service: CPU boost overrides and the RivaTuner helper', ()
     settings.performance.defaultProfile = 'balanced'
     const s = service()
     s.start()
+    await settle()
+    startSession('g2')
     await settle()
     expect(boostWrites()).toEqual(['2'])
     setSettings((p) => (p.boostOverrides = { balanced: false }))
@@ -1447,6 +1708,8 @@ describe('performance service: CPU boost overrides and the RivaTuner helper', ()
     world.helper = 'missing'
     endSession('g1')
     await settle()
+    // Settings reads the helper again (the game's end itself asks it nothing).
+    await s.refresh()
     expect(await s.rtssHelper()).toBeNull()
   })
 
@@ -1498,6 +1761,8 @@ describe('performance service: CPU boost overrides and the RivaTuner helper', ()
     const s = service()
     s.start()
     await settle()
+    // Settings › System reads the helper when it opens.
+    await s.refresh()
     expect(s.status().watts?.state).toBe('error')
     expect(await s.memoryHelper()).toBeNull()
     // Settings then offers Remove, not Install: the hint must not say "install it".

@@ -1542,7 +1542,10 @@ export interface Settings {
     repeatDelayMs: number
     /** Repeat interval when holding a direction, ms. */
     repeatRateMs: number
-    /** The home button opens the overlay over any game (docs/home-overlay.md). Default true. */
+    /**
+     * The home button opens the overlay over games PlayOut launched; outside them it brings PlayOut forward
+     * (docs/home-overlay.md). Default true.
+     */
     homeButtonEnabled: boolean
     /** The buttons held together that open it. Default ['guide'] (the Home / Guide / PS button). */
     homeCombo: import('./overlay').PadButton[]
@@ -1579,7 +1582,8 @@ export interface Settings {
   /** Power profiles (the overlay's Power section). */
   performance: {
     /**
-     * Profile used outside games (and for games without their own); 'none' leaves Windows as it is. 'auto' (the
+     * Profile used during PlayOut-launched games without their own ('Default for games'; never outside those games,
+     * where Windows keeps its own settings); 'none' leaves Windows as it is. 'auto' (the
      * default, never picked in the UI): Dynamic TDP when the power helper is ready, else 'none'. With a ready helper the
      * fallback profiles (silent, balanced, performance) also apply as Dynamic TDP.
      */

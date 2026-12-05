@@ -38,7 +38,7 @@
     "title": "Botón Home",
     "enabled": {
       "label": "El botón Home abre la superposición",
-      "description": "Energía, pantalla, sonido y música sobre cualquier juego, con volver al juego, PlayOut y salir."
+      "description": "Energía, pantalla, sonido y música sobre los juegos iniciados desde PlayOut, con volver al juego, PlayOut y salir. Fuera de ellos, trae PlayOut al frente."
     },
     "hold": {
       "label": "Tiempo de pulsación",
@@ -52,7 +52,7 @@
     },
     "gameBar": {
       "label": "Desactivar Xbox Game Bar",
-      "description": "Para que nunca se abra sobre la superposición: se desactivan sus atajos y vínculos del mando, y Game Bar se cierra si algo la inicia de todos modos. Todo se restablece cuando desactivas esto."
+      "description": "Mientras se ejecuta un juego iniciado desde PlayOut, para que nunca se abra sobre la superposición: se desactivan sus atajos y vínculos del mando, y Game Bar se cierra si algo la inicia de todos modos. Fuera de esos juegos, y cuando desactivas esto, todo se restablece."
     },
     "pause": {
       "label": "Pausar el juego mientras la superposición está abierta",

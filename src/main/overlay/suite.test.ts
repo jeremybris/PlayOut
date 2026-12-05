@@ -42,12 +42,15 @@ const mocks = vi.hoisted(() => ({
     dispose: vi.fn()
   },
   order: [] as string[],
+  foreground: vi.fn(async (): Promise<unknown> => null),
+  padDeps: null as null | { closeGameBar?: () => boolean },
+  homeSessionChanged: vi.fn(),
   nativeDispose: vi.fn(),
   setDisplayMode: vi.fn(async () => ({ ok: true, code: 0 })),
   displayModes: vi.fn(async () => ({ current: { width: 1920, height: 1200, hz: 60 }, modes: [] })),
   rtssDeps: null as unknown,
   extrasDeps: null as unknown,
-  homeDeps: null as unknown as { onHome: () => void },
+  homeDeps: null as unknown as { onHome: () => void; inSession?: () => boolean },
   memoryDeps: null as unknown,
   memory: {
     start: vi.fn(),
@@ -80,10 +83,12 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('electron', () => ({}))
-vi.mock('../native-host/pad-reader', () => ({ createPadReader: () => mocks.pads }))
+vi.mock('../native-host/pad-reader', () => ({
+  createPadReader: (deps: { closeGameBar?: () => boolean }) => ((mocks.padDeps = deps), mocks.pads)
+}))
 vi.mock('../native-host/native-ops', () => ({
   createNativeOps: () => ({
-    foreground: vi.fn(),
+    foreground: mocks.foreground,
     focus: vi.fn(),
     restore: vi.fn(),
     pauseProcess: mocks.pauseProcess,
@@ -98,7 +103,10 @@ vi.mock('../native-host/native-ops', () => ({
   hwndOf: vi.fn()
 }))
 vi.mock('../touch-swipe/watcher', () => ({
-  createTouchSwipeWatcher: (deps: { onSwipe: () => void }) => ((mocks.touchDeps = deps), mocks.touch)
+  createTouchSwipeWatcher: (deps: { onSwipe: () => void }) => (
+    (mocks.touchDeps = deps),
+    mocks.touch
+  )
 }))
 vi.mock('../native-host/sdl', () => ({ sdlDirFor: () => null }))
 vi.mock('./overlay-window', () => ({
@@ -122,7 +130,8 @@ vi.mock('../home-button/service', () => ({
       idle: vi.fn(async () => {}),
       status: vi.fn(),
       startCapture: vi.fn(),
-      stopCapture: vi.fn()
+      stopCapture: vi.fn(),
+      sessionChanged: mocks.homeSessionChanged
     }
   )
 }))
@@ -259,23 +268,143 @@ describe('createOverlaySuite: home button and overlay window', () => {
     vi.clearAllMocks()
   })
 
-  it('brings PlayOut back on Home when it is minimized or in the tray and no game runs, else opens the overlay', () => {
+  it('opens the overlay on Home only during a PlayOut game; otherwise it brings PlayOut forward', async () => {
+    const settle = async (): Promise<void> => {
+      for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r))
+    }
     const away = setup({ outOfSight: true })
     mocks.homeDeps.onHome()
+    await settle()
     expect(away.deps.mainWindow.show).toHaveBeenCalledTimes(1)
     expect(mocks.overlay.toggle).not.toHaveBeenCalled()
 
-    // In a game PlayOut minimizes itself: Home opens the overlay.
+    // A game PlayOut launched runs: the overlay, never PlayOut's window.
     const inGame = setup({ outOfSight: true, running: true })
     mocks.homeDeps.onHome()
+    await settle()
     expect(inGame.deps.mainWindow.show).not.toHaveBeenCalled()
     expect(mocks.overlay.toggle).toHaveBeenCalledTimes(1)
 
-    // PlayOut on screen: the overlay as before.
+    // PlayOut on screen, no PlayOut game: never the overlay. PlayOut comes forward over the desktop or a window.
     const shown = setup({ outOfSight: false })
+    const fg = (exe: string, fullscreen: boolean): unknown => ({
+      hwnd: '99',
+      pid: 50,
+      exe,
+      title: '',
+      rect: { x: 0, y: 0, width: 1920, height: 1080 },
+      monitor: null,
+      fullscreen,
+      exclusive: false
+    })
+    mocks.foreground.mockResolvedValueOnce(fg('C:/Windows/explorer.exe', true))
     mocks.homeDeps.onHome()
-    expect(shown.deps.mainWindow.show).not.toHaveBeenCalled()
-    expect(mocks.overlay.toggle).toHaveBeenCalledTimes(2)
+    await settle()
+    expect(shown.deps.mainWindow.show).toHaveBeenCalledTimes(1)
+    mocks.foreground.mockResolvedValueOnce(fg('C:/Apps/notes.exe', false))
+    mocks.homeDeps.onHome()
+    await settle()
+    expect(shown.deps.mainWindow.show).toHaveBeenCalledTimes(2)
+    // A game started elsewhere, full screen: PlayOut stays behind it (nothing is pulled over the game).
+    mocks.foreground.mockResolvedValueOnce(fg('D:/Games/Other.exe', true))
+    mocks.homeDeps.onHome()
+    await settle()
+    expect(shown.deps.mainWindow.show).toHaveBeenCalledTimes(2)
+    expect(mocks.overlay.toggle).toHaveBeenCalledTimes(1)
+    // Nor through the IPC's open.
+    await shown.suite.open()
+    expect(mocks.overlay.open).not.toHaveBeenCalled()
+  })
+
+  it('follows the sessions: the overlay opens in one, closes at its end, and not after it', async () => {
+    const { suite, deps } = setup({ outOfSight: false })
+    suite.start()
+    const on = deps.events.on as unknown as ReturnType<typeof vi.fn>
+    const fire = (event: string): void => {
+      for (const call of on.mock.calls.filter((c) => c[0] === event))
+        (call[1] as (p: unknown) => void)({ gameId: 'g1', startedAt: '', endedAt: '', minutes: 0 })
+    }
+    fire('session:started')
+    mocks.homeDeps.onHome()
+    expect(mocks.overlay.toggle).toHaveBeenCalledTimes(1)
+    await suite.open()
+    expect(mocks.overlay.open).toHaveBeenCalledTimes(1)
+    // The game ends (the overlay open, or an open still under way that state() does not show yet): close is asked
+    // every time, and runs after the open.
+    mocks.overlay.close.mockClear()
+    fire('session:ended')
+    expect(mocks.overlay.close).toHaveBeenCalledWith({ refocus: false })
+    mocks.foreground.mockResolvedValueOnce({
+      hwnd: '1',
+      pid: 1,
+      exe: 'explorer.exe',
+      fullscreen: false
+    })
+    mocks.homeDeps.onHome()
+    await new Promise((r) => setImmediate(r))
+    expect(mocks.overlay.toggle).toHaveBeenCalledTimes(1)
+    expect(deps.mainWindow.show).toHaveBeenCalledTimes(1)
+    // The power helper's memory cleanup is not asked for outside games.
+    const memory = mocks.memoryDeps as { helper: () => Promise<unknown> }
+    await expect(memory.helper()).resolves.toBeNull()
+  })
+
+  it('counts a stream PlayOut started as a session: Home opens the overlay, and its end closes it', async () => {
+    const { suite, deps } = setup({ outOfSight: false })
+    suite.start()
+    const on = deps.events.on as unknown as ReturnType<typeof vi.fn>
+    const stream = (state: string): void => {
+      for (const call of on.mock.calls.filter((c) => c[0] === 'streaming:session'))
+        (call[1] as (p: unknown) => void)({
+          gameId: 'remote:h:1',
+          hostId: 'h',
+          hostName: 'PC',
+          state
+        })
+    }
+    const sessionChanges = mocks.homeSessionChanged.mock.calls.length
+    stream('preparing')
+    expect(mocks.homeDeps.inSession?.()).toBe(false)
+    stream('connecting')
+    expect(mocks.homeDeps.inSession?.()).toBe(true)
+    expect(mocks.homeSessionChanged).toHaveBeenCalledTimes(sessionChanges + 1)
+    stream('streaming')
+    expect(mocks.homeSessionChanged).toHaveBeenCalledTimes(sessionChanges + 1)
+    mocks.homeDeps.onHome()
+    expect(mocks.overlay.toggle).toHaveBeenCalledTimes(1)
+    await suite.open()
+    expect(mocks.overlay.open).toHaveBeenCalledTimes(1)
+    mocks.overlay.close.mockClear()
+    stream('ended')
+    expect(mocks.homeDeps.inSession?.()).toBe(false)
+    expect(mocks.homeSessionChanged).toHaveBeenCalledTimes(sessionChanges + 2)
+    expect(mocks.overlay.close).toHaveBeenCalledWith({ refocus: false })
+  })
+
+  it('keeps Game Bar closed only during a session: the reader restarts with it, and the home service follows', () => {
+    const { suite, deps } = setup({ home: true })
+    suite.start()
+    expect(mocks.homeDeps.inSession?.()).toBe(false)
+    const closesGameBar = (): boolean => mocks.padDeps?.closeGameBar?.() ?? false
+    expect(closesGameBar()).toBe(false)
+    const on = deps.events.on as unknown as ReturnType<typeof vi.fn>
+    const fire = (event: string): void => {
+      for (const call of on.mock.calls.filter((c) => c[0] === event))
+        (call[1] as (p: unknown) => void)({ gameId: 'g1', startedAt: '', endedAt: '', minutes: 0 })
+    }
+    expect(mocks.pads.start).toHaveBeenCalledTimes(1)
+    fire('session:started')
+    expect(mocks.homeDeps.inSession?.()).toBe(true)
+    expect(mocks.homeSessionChanged).toHaveBeenCalledTimes(1)
+    expect(closesGameBar()).toBe(true)
+    // Restarted to start closing Game Bar.
+    expect(mocks.pads.stop).toHaveBeenCalledTimes(1)
+    expect(mocks.pads.start).toHaveBeenCalledTimes(2)
+    fire('session:ended')
+    expect(mocks.homeSessionChanged).toHaveBeenCalledTimes(2)
+    expect(closesGameBar()).toBe(false)
+    expect(mocks.pads.stop).toHaveBeenCalledTimes(2)
+    expect(mocks.pads.start).toHaveBeenCalledTimes(3)
   })
 
   it("runs the reader for the on-screen keyboard's buttons with the home button off", () => {
@@ -350,8 +479,8 @@ describe('createOverlaySuite: home button and overlay window', () => {
     expect(mocks.pads.start).toHaveBeenCalledTimes(1)
   })
 
-  it('starts the reader again when Turn off Xbox Game Bar changes, so it knows whether to close Game Bar', () => {
-    const { suite, change } = setup({ home: true })
+  it('starts the reader again when Turn off Xbox Game Bar changes in a game, so it knows whether to close Game Bar', () => {
+    const { suite, change } = setup({ home: true, running: true })
     suite.start()
     change({ gameBar: false })
     expect(mocks.pads.stop).toHaveBeenCalledTimes(1)
@@ -562,7 +691,12 @@ describe('createOverlaySuite: touch swipe', () => {
   function fire(deps: OverlaySuiteDeps, event: string): void {
     const on = deps.events.on as unknown as ReturnType<typeof vi.fn>
     for (const call of on.mock.calls.filter((c) => c[0] === event))
-      (call[1] as (p: unknown) => void)({ gameId: 'steam:1', startedAt: '', endedAt: '', minutes: 0 })
+      (call[1] as (p: unknown) => void)({
+        gameId: 'steam:1',
+        startedAt: '',
+        endedAt: '',
+        minutes: 0
+      })
   }
 
   it('watches touches only while a game runs and the setting is on', () => {
@@ -578,7 +712,7 @@ describe('createOverlaySuite: touch swipe', () => {
     expect(mocks.touch.dispose).toHaveBeenCalled()
   })
 
-  it('stays off when the setting is off, and a swipe opens the overlay', () => {
+  it('stays off when the setting is off, and a swipe opens the overlay in a game only', () => {
     mocks.touch.set.mockClear()
     mocks.overlay.open.mockClear()
     const { suite, deps } = setup({ touch: false, running: true })
@@ -588,6 +722,9 @@ describe('createOverlaySuite: touch swipe', () => {
     mocks.touchDeps!.onSwipe()
     expect(mocks.overlay.open).toHaveBeenCalledTimes(1)
     mocks.overlay.state.mockReturnValueOnce({ open: true })
+    mocks.touchDeps!.onSwipe()
+    expect(mocks.overlay.open).toHaveBeenCalledTimes(1)
+    fire(deps, 'session:ended')
     mocks.touchDeps!.onSwipe()
     expect(mocks.overlay.open).toHaveBeenCalledTimes(1)
   })

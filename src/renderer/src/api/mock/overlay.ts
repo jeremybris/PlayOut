@@ -106,7 +106,7 @@ export const MOCK_MUSIC_FOLDER = 'C:\\Users\\Player\\Music'
 export const MOCK_RTSS_VERSION = '7.3.7'
 export const MOCK_CLASH =
   'Winhanced also controls RivaTuner; PlayOut changes only each game’s own profile, never the global one. (mock)'
-const AUTO_HDR_NOTE = 'Applies to games started next'
+const AUTO_HDR_NOTE = 'Applies to PlayOut games started next, only while they run'
 /** Without a frame limit the made-up game runs at about this rate. */
 const UNLIMITED_FPS = 90
 
