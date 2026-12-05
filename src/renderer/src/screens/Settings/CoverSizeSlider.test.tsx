@@ -98,7 +98,7 @@ const now = (): string | null => slider().getAttribute('aria-valuenow')
 function mount(start: number): void {
   onChange.mockReset()
   act(() => root.render(<Harness key={start} start={start} />))
-  // A 400px rail from x=100: step i sits at 100 + i * 50.
+  // A 400px rail from x=100: step i (of 7) sits at 100 + i * 66.7.
   rail().getBoundingClientRect = () =>
     ({ left: 100, right: 500, width: 400, top: 0, bottom: 20, height: 20 }) as DOMRect
 }
@@ -126,75 +126,105 @@ function wheel(deltaY: number): WheelEvent {
 }
 
 describe('CoverSizeSlider', () => {
-  it('is a horizontal slider labelled with the size, today’s size at 100%', () => {
+  it('is a horizontal slider of seven steps labelled with the covers per row, today’s size six', () => {
     mount(1)
     expect(slider().getAttribute('aria-orientation')).toBe('horizontal')
-    expect(slider().getAttribute('aria-valuemin')).toBe('60')
-    expect(slider().getAttribute('aria-valuemax')).toBe('160')
-    expect(now()).toBe('100')
-    expect(slider().getAttribute('aria-valuetext')).toBe('Cover size 100%')
-    expect(host.querySelector('.cover-size__value')!.textContent).toBe('100%')
-    // the diamond sits on the default step (index 4 of 9: halfway), which has the long tick
-    expect(host.querySelector<HTMLElement>('.cover-size__thumb')!.style.left).toBe('50%')
+    expect(slider().getAttribute('aria-valuemin')).toBe('1')
+    expect(slider().getAttribute('aria-valuemax')).toBe('7')
+    expect(now()).toBe('5')
+    expect(slider().getAttribute('aria-valuetext')).toBe('6 per row')
+    expect(host.querySelector('.cover-size__value')!.textContent).toBe('6 per row')
+    // the diamond sits on the default step (index 4 of 0..6), which has the long tick
+    expect(
+      parseFloat(host.querySelector<HTMLElement>('.cover-size__thumb')!.style.left)
+    ).toBeCloseTo((4 / 6) * 100, 3)
     const ticks = host.querySelectorAll<HTMLElement>('.cover-size__tick')
-    expect(ticks).toHaveLength(9)
+    expect(ticks).toHaveLength(7)
     expect(ticks[4]!.classList.contains('cover-size__tick--default')).toBe(true)
     expect(ticks[0]!.style.left).toBe('0%')
+    expect(ticks[6]!.style.left).toBe('100%')
+  })
+
+  it('shows the covers per row it is given for each step', () => {
+    onChange.mockReset()
+    act(() =>
+      root.render(
+        <CoverSizeSlider
+          value={1.5}
+          focusKey={TRACK_KEY}
+          onChange={onChange}
+          perRow={[15, 13, 12, 10, 9, 8, 1]}
+        />
+      )
+    )
+    expect(slider().getAttribute('aria-valuetext')).toBe('1 per row')
+    expect(host.querySelector('.cover-size__value')!.textContent).toBe('1 per row')
+    act(() =>
+      root.render(
+        <CoverSizeSlider
+          value={1}
+          focusKey={TRACK_KEY}
+          onChange={onChange}
+          perRow={[15, 13, 12, 10, 9, 8, 6]}
+        />
+      )
+    )
+    expect(host.querySelector('.cover-size__value')!.textContent).toBe('9 per row')
   })
 
   it('snaps a drag to the nearest step while dragging and on release; the left end is the smallest', () => {
     mount(1)
-    pointer('pointerdown', slider(), 300) // step 4 (no change)
-    pointer('pointermove', slider(), 160) // nearest step 1 (150)
-    expect(now()).toBe('70')
-    pointer('pointermove', slider(), 128) // nearer step 1 than 0
-    expect(now()).toBe('70')
+    pointer('pointerdown', slider(), 367) // step 4 (no change)
+    pointer('pointermove', slider(), 160) // nearest step 1 (166.7)
+    expect(now()).toBe('2')
+    pointer('pointermove', slider(), 140) // nearer step 1 than 0
+    expect(now()).toBe('2')
     pointer('pointerup', slider(), 95) // left of the rail: the left end
-    expect(now()).toBe('60')
-    expect(onChange.mock.calls.map((c) => c[0])).toEqual([0.7, 0.6])
+    expect(now()).toBe('1')
+    expect(onChange.mock.calls.map((c) => c[0])).toEqual([0.67, 0.6])
     // released: moving no longer changes it
     pointer('pointermove', slider(), 480)
-    expect(now()).toBe('60')
-    expect(host.querySelector('.cover-size__value')!.textContent).toBe('60%')
+    expect(now()).toBe('1')
+    expect(host.querySelector('.cover-size__value')!.textContent).toBe('10 per row')
   })
 
   it('jumps to the step under a tap on the track', () => {
     mount(1)
     pointer('pointerdown', slider(), 490)
     pointer('pointerup', slider(), 490)
-    expect(now()).toBe('160')
+    expect(now()).toBe('7')
   })
 
   it('changes one step per wheel turn (down bigger, up smaller) and keeps the page from scrolling', () => {
     mount(1)
     expect(wheel(100).defaultPrevented).toBe(true)
-    expect(now()).toBe('115')
+    expect(now()).toBe('6')
     // a burst of trackpad events right after counts once
     wheel(100)
-    expect(now()).toBe('115')
+    expect(now()).toBe('6')
     act(() => vi.advanceTimersByTime(200))
     wheel(-100)
-    expect(now()).toBe('100')
+    expect(now()).toBe('5')
   })
 
   it('steps with − and +, which are dimmed and do nothing at the ends', () => {
-    mount(0.7)
+    mount(0.67)
     expect(smaller().getAttribute('aria-disabled')).toBeNull()
     click(smaller())
-    expect(now()).toBe('60')
+    expect(now()).toBe('1')
     expect(smaller().getAttribute('aria-disabled')).toBe('true')
     click(smaller())
-    expect(now()).toBe('60')
+    expect(now()).toBe('1')
     click(larger())
-    expect(now()).toBe('70')
+    expect(now()).toBe('2')
 
-    mount(1.45)
+    mount(1.2)
     click(larger())
-    expect(now()).toBe('160')
+    expect(now()).toBe('7')
     expect(larger().getAttribute('aria-disabled')).toBe('true')
     click(larger())
-    expect(now()).toBe('160')
-    expect(onChange.mock.calls.map((c) => c[0])).toEqual([1.6])
+    expect(now()).toBe('7')
+    expect(onChange.mock.calls.map((c) => c[0])).toEqual([1.5])
   })
 
   it('changes with left / right on the focused track without moving focus; up / down are left to the page', async () => {
@@ -205,15 +235,15 @@ describe('CoverSizeSlider', () => {
     act(() => {
       expect(pressArrow('right')).toBe(true)
     })
-    expect(now()).toBe('115')
+    expect(now()).toBe('6')
     act(() => {
       pressArrow('left')
       pressArrow('left')
     })
-    expect(now()).toBe('90')
+    expect(now()).toBe('4')
     // at the end left is still taken (focus does not leave for −)
     for (let i = 0; i < 6; i++) act(() => void pressArrow('left'))
-    expect(now()).toBe('60')
+    expect(now()).toBe('1')
     await settle()
     expect(focusedKey()).toBe(TRACK_KEY)
 
@@ -222,26 +252,26 @@ describe('CoverSizeSlider', () => {
       expect(pressArrow('up')).toBe(false)
       expect(pressArrow('down')).toBe(false)
     })
-    expect(now()).toBe('60')
+    expect(now()).toBe('1')
   })
 
   it('A steps on − / +; left / right there move to the track and step, up / down are left to the page', async () => {
     mount(1)
     await focus(LARGER_KEY)
     act(() => pressEnter())
-    expect(now()).toBe('115')
+    expect(now()).toBe('6')
     act(() => {
       expect(pressArrow('right')).toBe(true)
     })
-    expect(now()).toBe('130')
+    expect(now()).toBe('7')
     await settle()
     expect(focusedKey()).toBe(TRACK_KEY)
 
     await focus(SMALLER_KEY)
     act(() => pressEnter())
-    expect(now()).toBe('115')
+    expect(now()).toBe('6')
     act(() => void pressArrow('left'))
-    expect(now()).toBe('100')
+    expect(now()).toBe('5')
     await settle()
     expect(focusedKey()).toBe(TRACK_KEY)
 
@@ -250,13 +280,13 @@ describe('CoverSizeSlider', () => {
       expect(pressArrow('up')).toBe(false)
       expect(pressArrow('down')).toBe(false)
     })
-    expect(now()).toBe('100')
+    expect(now()).toBe('5')
 
     // at an end the press still moves to the track, without a change
     mount(0.6)
     await focus(SMALLER_KEY)
     act(() => void pressArrow('left'))
-    expect(now()).toBe('60')
+    expect(now()).toBe('1')
     await settle()
     expect(focusedKey()).toBe(TRACK_KEY)
   })
@@ -324,6 +354,26 @@ function RowHarness({ start }: { start: number }): ReactElement {
 }
 
 describe('CoverSizeRow preview', () => {
+  // A 1920x1080 window (1u = 1px): the Library grid is 1920 - 2 * 88 = 1744px wide with 36px gaps.
+  const windowSize: [string, PropertyDescriptor | undefined][] = []
+  function setWindow(width: number, height: number): void {
+    for (const [name, value] of [
+      ['innerWidth', width],
+      ['innerHeight', height]
+    ] as const) {
+      windowSize.push([name, Object.getOwnPropertyDescriptor(window, name)])
+      Object.defineProperty(window, name, { configurable: true, value })
+    }
+  }
+  beforeEach(() => setWindow(1920, 1080))
+  afterEach(() => {
+    for (const [name, descriptor] of windowSize.splice(0).reverse()) {
+      if (descriptor) Object.defineProperty(window, name, descriptor)
+    }
+  })
+  const scaleOf = (el: HTMLElement): number =>
+    parseFloat(el.style.getPropertyValue('--library-cover-scale'))
+
   const preview = (): HTMLElement | null =>
     host.querySelector<HTMLElement>('[data-testid="cover-size-preview"]')
   const isOpen = (): boolean => !!preview()?.classList.contains('cover-size-preview--open')
@@ -343,10 +393,12 @@ describe('CoverSizeRow preview', () => {
     wheel(100)
     act(() => vi.advanceTimersByTime(20))
     expect(isOpen()).toBe(true)
-    expect(preview()!.style.getPropertyValue('--library-cover-scale')).toBe('1.15')
-    // real covers, as many as the strip takes (it clips the rest)
+    // five covers per row: each (1744 - 4 * 36) / 5 = 320px wide, 320 / 240 of the original size
+    expect(scaleOf(preview()!)).toBeCloseTo(320 / 240, 6)
+    expect(preview()!.getAttribute('aria-label')).toBe('Cover preview, 5 per row')
+    // real covers, all twelve (up to 24, more than a row holds; the strip clips the rest)
     const covers = preview()!.querySelectorAll<HTMLImageElement>('img.card__cover')
-    expect(covers).toHaveLength(8)
+    expect(covers).toHaveLength(12)
     expect(covers[0]!.getAttribute('src')).toBe('https://covers.test/0.jpg')
     // never a focus stop or a launcher
     expect(preview()!.querySelector('[tabindex], button, [role="button"]')).toBeNull()
@@ -356,7 +408,9 @@ describe('CoverSizeRow preview', () => {
     wheel(100)
     act(() => vi.advanceTimersByTime(PREVIEW_LINGER_MS - 200))
     expect(isOpen()).toBe(true)
-    expect(preview()!.style.getPropertyValue('--library-cover-scale')).toBe('1.3')
+    // four per row: (1744 - 3 * 36) / 4 = 409px
+    expect(scaleOf(preview()!)).toBeCloseTo(409 / 240, 6)
+    expect(preview()!.getAttribute('aria-label')).toBe('Cover preview, 4 per row')
 
     act(() => vi.advanceTimersByTime(250))
     expect(isOpen()).toBe(false)
@@ -385,7 +439,7 @@ describe('CoverSizeRow preview', () => {
     act(() => {
       pressArrow('right')
     })
-    expect(onChange).toHaveBeenLastCalledWith(1.15)
+    expect(onChange).toHaveBeenLastCalledWith(1.2)
     expect(isOpen()).toBe(true)
 
     await focus(OTHER_KEY)
@@ -418,5 +472,29 @@ describe('CoverSizeRow preview', () => {
     await focus(TRACK_KEY)
     expect(preview()!.querySelectorAll('img')).toHaveLength(0)
     expect(preview()!.querySelectorAll('.card__placeholder').length).toBeGreaterThan(0)
+  })
+})
+
+describe('CoverSizeRow value', () => {
+  afterEach(() => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 })
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 768 })
+  })
+
+  it('counts the covers per row at the window’s width and again when it is resized', () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1920 })
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 1080 })
+    useLibraryStore.setState({ games: [], platformsById: new Map() })
+    act(() => root.render(<RowHarness start={1} />))
+    const value = (): string | null => host.querySelector('.cover-size__value')!.textContent
+    expect(value()).toBe('6 per row')
+    expect(slider().getAttribute('aria-valuetext')).toBe('6 per row')
+
+    // a 21:9 window fits more
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 2560 })
+    act(() => {
+      window.dispatchEvent(new Event('resize'))
+    })
+    expect(value()).toBe('9 per row')
   })
 })

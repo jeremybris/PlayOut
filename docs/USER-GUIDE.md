@@ -2145,14 +2145,17 @@ The controller rumbles briefly on activation when _Vibration_ is on and the cont
   game whose program moved or a ROM moved to another folder (found again by name, as favourites are); a game removed
   from the library simply no longer shows in them.
 - A check in the middle of the cover marks a game you completed (**Y → Mark as Completed**).
-- The rail at the right edge jumps to a letter (title sorts) or to a section of the current sort; the D-pad
-  jumps the same way.
-- The size of the covers, the same in every tab, is set in Settings → Library → **Cover size**: **−** on the left
-  makes them smaller, **+** on the right bigger (from 60% to 160% of the original size; the longer tick in the middle is
-  the original size, the default). Drag the diamond or tap the track (it snaps to the sizes), turn the mouse wheel over
-  it, or press − / +; with a controller, left / right on the track change the size. While you adjust it, a preview shows
-  covers from your library at exactly the size the Library will draw them. Smaller covers fit more per row, bigger ones
-  fewer.
+- The rail close to the right edge of the screen jumps to a letter (title sorts) or to a section of the current sort;
+  the D-pad jumps the same way.
+- The size of the covers, the same in every tab, is set in Settings → Library → **Cover size**, as the number of
+  covers per row: **−** on the left makes them smaller (more per row), **+** on the right bigger (fewer per row). There
+  are seven sizes, shown beside the control as "_N_ per row" for your window (10 down to 4 on a 16:9 screen, more on a
+  wider one); the longer tick is the default, 6 per row on a 16:9 screen. The covers always stretch or shrink so each
+  row fills the width between the grid's edges, with no empty band at the sides. On a narrow or portrait window the
+  default keeps about today's size, and the smallest or biggest sizes can share a count (covers stay readable and fit
+  the screen's height). Drag the diamond or tap the track (it snaps to the sizes), turn the mouse wheel over it, or
+  press − / +; with a controller, left / right on the track change the size. While you adjust it, a preview shows
+  covers from your library at exactly the size the Library will draw them.
 - **Playable first** (the round button with the download arrow, between the search field and the Sort pill): while it
   glows, the games installed on this PC come first and the games you would still have to install (or download from a
   paired host) after them. Each part keeps the tab's sort and its direction, and the filters and search decide which

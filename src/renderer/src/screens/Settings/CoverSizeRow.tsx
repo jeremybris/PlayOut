@@ -14,9 +14,10 @@ import { PlatformBadge } from '../../components/PlatformBadge'
 import { useT } from '../../i18n'
 import { cx } from '../../lib/cx'
 import { coverUrl } from '../../lib/media'
+import { COVER_HEIGHT_U, COVER_SCALE_STEPS, libraryLayout } from '@shared/cover-scale'
 import { useLibraryStore } from '../../state/library'
 import { CoverSizeSlider } from './CoverSizeSlider'
-import { PREVIEW_COUNT, PREVIEW_LINGER_MS, previewGames } from './coverSize'
+import { PREVIEW_COUNT, PREVIEW_LINGER_MS, previewGames, useLibraryGridSize } from './coverSize'
 
 /** The preview's fade-out (settings.css .cover-size-preview), after which it is taken off the page. */
 const PREVIEW_EXIT_MS = 200
@@ -32,14 +33,21 @@ export interface CoverSizeRowProps {
 }
 
 /**
- * Settings > Library > Cover size: the label and description, the cover-size slider, and while the player adjusts it
- * (a part of it focused, the pointer over it, a drag, or up to 1.5 s after the last change) a strip of covers from
- * the library drawn at exactly the size the Library will draw them. The strip floats over the rows above or below the
- * row (below it when the covers fit there, else on the side with more room); when the covers would be cut off, the
- * pane first scrolls the row up, smoothly, until they fit whole or it can scroll no further.
+ * Settings > Library > Cover size: the label and description, the cover-size slider (its value the covers per row the
+ * Library shows at this window's width), and while the player adjusts it (a part of it focused, the pointer over it, a
+ * drag, or up to 1.5 s after the last change) a strip of covers from the library drawn at exactly the size the Library
+ * will draw them (the step's fitted size, shared/cover-scale.ts libraryLayout). The strip floats over the rows above
+ * or below the row (below it when the covers fit there, else on the side with more room); when the covers would be
+ * cut off, the pane first scrolls the row up, smoothly, until they fit whole or it can scroll no further.
  */
 export function CoverSizeRow({ value, onChange, focusKey }: CoverSizeRowProps): ReactElement {
   const t = useT()
+  const grid = useLibraryGridSize()
+  const perRow = useMemo(
+    () => COVER_SCALE_STEPS.map((scale) => libraryLayout({ ...grid, scale }).columns),
+    [grid]
+  )
+  const layout = libraryLayout({ ...grid, scale: value })
   const [engaged, setEngaged] = useState(false)
   const [recent, setRecent] = useState(false)
   const lingerTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -86,10 +94,15 @@ export function CoverSizeRow({ value, onChange, focusKey }: CoverSizeRowProps): 
           value={value}
           onChange={change}
           focusKey={focusKey}
+          perRow={perRow}
           onEngagedChange={engagedChange}
         />
       </div>
-      <CoverSizePreview scale={value} visible={engaged || recent} />
+      <CoverSizePreview
+        scale={layout.effectiveScale}
+        columns={layout.columns}
+        visible={engaged || recent}
+      />
     </div>
   )
 }
@@ -108,9 +121,12 @@ interface Placement {
  */
 const CoverSizePreview = memo(function CoverSizePreview({
   scale,
+  columns,
   visible
 }: {
+  /** The fitted cover's width over 240u, as the Library's --library-cover-scale. */
   scale: number
+  columns: number
   visible: boolean
 }): ReactElement | null {
   // Mounted as soon as it is to be shown, and taken off the page once its fade-out has run. `entered` comes a frame
@@ -131,18 +147,25 @@ const CoverSizePreview = memo(function CoverSizePreview({
   }, [visible])
 
   if (!mounted) return null
-  return <CoverSizePreviewPanel scale={scale} open={visible && entered} />
+  return <CoverSizePreviewPanel scale={scale} columns={columns} open={visible && entered} />
 })
 
-/** The panel's padding (settings.css --cover-preview-pad) and the covers' height at size 1, in units of --u. */
+/** The panel's padding (settings.css --cover-preview-pad), in units of --u. */
 const PREVIEW_PAD_U = 24
-const COVER_HEIGHT_U = 360
 
 /**
  * The shown strip: placed on mount and whenever the pane scrolls, the window resizes or the size changes. Its height
  * is worked out from the new size rather than measured, as the cards are still growing or shrinking to it then.
  */
-function CoverSizePreviewPanel({ scale, open }: { scale: number; open: boolean }): ReactElement {
+function CoverSizePreviewPanel({
+  scale,
+  columns,
+  open
+}: {
+  scale: number
+  columns: number
+  open: boolean
+}): ReactElement {
   const t = useT()
   const games = useLibraryStore((s) => s.games)
   const platformsById = useLibraryStore((s) => s.platformsById)
@@ -169,7 +192,8 @@ function CoverSizePreviewPanel({ scale, open }: { scale: number; open: boolean }
     // Below when the whole strip fits there, else on the side with more room.
     const side = below >= needed || below >= above ? 'below' : 'above'
     const room = Math.floor(side === 'below' ? below : above)
-    const clipped = needed > room
+    // A px or so short (rounding) is not worth the fade over the covers' bottom.
+    const clipped = needed > room + 1
     setPlacement((prev) =>
       prev?.side === side && prev.room === room && prev.clipped === clipped
         ? prev
@@ -178,6 +202,9 @@ function CoverSizePreviewPanel({ scale, open }: { scale: number; open: boolean }
   }, [scale])
   // When the covers do not fit whole below the row, the pane scrolls the row up (smoothly, once per size) until they
   // do, or as far as it can: whole covers are the point of the preview. Its scroll events then re-place the strip.
+  // Quick size changes cut one smooth scroll short with the next, so once the pane comes to rest after a scroll of
+  // ours, the room is checked again.
+  const scrolling = useRef(false)
   const makeRoom = useCallback(() => {
     const panel = panelRef.current
     const row = panel?.parentElement
@@ -198,6 +225,7 @@ function CoverSizePreviewPanel({ scale, open }: { scale: number; open: boolean }
     const delta = Math.ceil(Math.min(short, canScroll, headroom))
     if (delta <= 0) return
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+    scrolling.current = true
     pane.scrollBy?.({ top: delta, behavior: reduced ? 'auto' : 'smooth' })
   }, [scale])
   useLayoutEffect(() => {
@@ -206,13 +234,20 @@ function CoverSizePreviewPanel({ scale, open }: { scale: number; open: boolean }
   }, [place, makeRoom])
   useEffect(() => {
     const pane = panelRef.current?.closest('.settings__content')
+    const rested = (): void => {
+      if (!scrolling.current) return
+      scrolling.current = false
+      makeRoom()
+    }
     pane?.addEventListener('scroll', place, { passive: true })
+    pane?.addEventListener('scrollend', rested)
     window.addEventListener('resize', place)
     return () => {
       pane?.removeEventListener('scroll', place)
+      pane?.removeEventListener('scrollend', rested)
       window.removeEventListener('resize', place)
     }
-  }, [place])
+  }, [place, makeRoom])
 
   const side = placement?.side ?? 'below'
   return (
@@ -231,7 +266,7 @@ function CoverSizePreviewPanel({ scale, open }: { scale: number; open: boolean }
         } as CSSProperties
       }
       role="img"
-      aria-label={t('settingsLibrary.coverSize.preview', { n: Math.round(scale * 100) })}
+      aria-label={t('settingsLibrary.coverSize.preview', { count: columns })}
       data-testid="cover-size-preview"
     >
       <div className="cover-size-preview__covers" aria-hidden="true">

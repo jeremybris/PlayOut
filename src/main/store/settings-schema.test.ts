@@ -293,12 +293,16 @@ describe('normalizeSettings', () => {
   it('keeps the Library cover size on a step: default 1, old files 1, others snapped or clamped', () => {
     expect(defaultSettings().ui.libraryCoverScale).toBe(1)
     expect(normalizeSettings({ version: 2, ui: {} })!.ui.libraryCoverScale).toBe(1)
-    expect(normalizeSettings({ ui: { libraryCoverScale: 1.3 } })!.ui.libraryCoverScale).toBe(1.3)
-    expect(normalizeSettings({ ui: { libraryCoverScale: 0.83 } })!.ui.libraryCoverScale).toBe(0.8)
-    expect(normalizeSettings({ ui: { libraryCoverScale: 5 } })!.ui.libraryCoverScale).toBe(1.6)
+    expect(normalizeSettings({ ui: { libraryCoverScale: 1.2 } })!.ui.libraryCoverScale).toBe(1.2)
+    expect(normalizeSettings({ ui: { libraryCoverScale: 0.83 } })!.ui.libraryCoverScale).toBe(0.86)
+    // sizes saved by the older nine-step slider land on the nearest of today's steps
+    expect(normalizeSettings({ ui: { libraryCoverScale: 1.3 } })!.ui.libraryCoverScale).toBe(1.2)
+    expect(normalizeSettings({ ui: { libraryCoverScale: 0.7 } })!.ui.libraryCoverScale).toBe(0.67)
+    expect(normalizeSettings({ ui: { libraryCoverScale: 1.6 } })!.ui.libraryCoverScale).toBe(1.5)
+    expect(normalizeSettings({ ui: { libraryCoverScale: 5 } })!.ui.libraryCoverScale).toBe(1.5)
     expect(normalizeSettings({ ui: { libraryCoverScale: 0 } })!.ui.libraryCoverScale).toBe(0.6)
     expect(normalizeSettings({ ui: { libraryCoverScale: 'big' } })!.ui.libraryCoverScale).toBe(1)
-    expect(parseSettingsPatch({ ui: { libraryCoverScale: 1.16 } }).ui?.libraryCoverScale).toBe(1.15)
+    expect(parseSettingsPatch({ ui: { libraryCoverScale: 1.16 } }).ui?.libraryCoverScale).toBe(1.2)
     expect(() => parseSettingsPatch({ ui: { libraryCoverScale: 'x' } })).toThrow()
   })
 

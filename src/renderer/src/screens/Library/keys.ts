@@ -33,9 +33,6 @@ export function tabFocusKey(tabId: string): string {
   return `library:tab:${tabId}`
 }
 
-/** Most columns the grid uses at today's cover size (six 240u cards fit a 1920u canvas); more for smaller covers. */
-export const MAX_COLUMNS = 6
-
 /** Grid rows rendered beyond each edge of the visible range (and around the focused row). */
 export const ROW_OVERSCAN = 1
 

@@ -8,7 +8,12 @@ import {
   type PointerEvent,
   type ReactElement
 } from 'react'
-import { COVER_SCALE_STEPS, coverScaleIndex, stepCoverScale } from '@shared/cover-scale'
+import {
+  COVER_SCALE_STEPS,
+  coverScaleIndex,
+  libraryLayout,
+  stepCoverScale
+} from '@shared/cover-scale'
 import { useFocusableControl } from '../../hooks/useFocusableControl'
 import { setFocus } from '../../input/focus'
 import { useT } from '../../i18n'
@@ -27,6 +32,11 @@ export interface CoverSizeSliderProps {
   /** The track's focus key; − and + take coverSizeButtonKeys(focusKey). */
   focusKey: string
   /**
+   * The covers per row of each step (COVER_SCALE_STEPS order) at the Library's width, shown as the value. Left out:
+   * the counts of a 16:9 screen (10 down to 4).
+   */
+  perRow?: readonly number[]
+  /**
    * The player is at the control: one of its parts has the focus, the pointer is over it or the diamond is being
    * dragged. Called on every change of that (the cover preview shows while it is true). `focusLeft` is true when it
    * ended because the focus moved off the control (to another row), rather than only the pointer leaving it.
@@ -36,15 +46,16 @@ export interface CoverSizeSliderProps {
 
 /**
  * The Library cover-size slider (Settings > Library): "−" on the left, a track whose diamond marks the step, "+" on
- * the right, and the size as text. The left end is the smallest size. Drag the diamond (it snaps to the steps), tap
- * the track, turn the wheel over it or press − / +; with a controller, left / right on the focused track change the
- * size (and never move focus off it), on − / + they move the focus to the track and change the size there, and up /
- * down go to the neighbouring settings rows as usual.
+ * the right, and the covers per row the step gives as text. The left end is the smallest size. Drag the diamond (it
+ * snaps to the steps), tap the track, turn the wheel over it or press − / +; with a controller, left / right on the
+ * focused track change the size (and never move focus off it), on − / + they move the focus to the track and change
+ * the size there, and up / down go to the neighbouring settings rows as usual.
  */
 export const CoverSizeSlider = memo(function CoverSizeSlider({
   value,
   onChange,
   focusKey,
+  perRow,
   onEngagedChange
 }: CoverSizeSliderProps): ReactElement {
   const t = useT()
@@ -189,7 +200,10 @@ export const CoverSizeSlider = memo(function CoverSizeSlider({
     if (engaged) wasFocused.current = focused
   }, [engaged, focused])
 
-  const percent = Math.round(COVER_SCALE_STEPS[index]! * 100)
+  const columns =
+    perRow?.[index] ??
+    libraryLayout({ width: 0, unit: 1, gap: 0, scale: COVER_SCALE_STEPS[index]! }).columns
+  const valueText = t('settingsLibrary.coverSize.perRow', { count: columns })
   const position = `${(index / last) * 100}%`
   return (
     <div
@@ -219,10 +233,10 @@ export const CoverSizeSlider = memo(function CoverSizeSlider({
         role="slider"
         aria-label={t('settingsLibrary.coverSize.label')}
         aria-orientation="horizontal"
-        aria-valuemin={Math.round(COVER_SCALE_STEPS[0] * 100)}
-        aria-valuemax={Math.round(COVER_SCALE_STEPS[last]! * 100)}
-        aria-valuenow={percent}
-        aria-valuetext={t('settingsLibrary.coverSize.value', { n: percent })}
+        aria-valuemin={1}
+        aria-valuemax={COVER_SCALE_STEPS.length}
+        aria-valuenow={index + 1}
+        aria-valuetext={valueText}
         {...track.props}
         onPointerDown={onPointerDown}
         onPointerMove={(event) => {
@@ -256,7 +270,7 @@ export const CoverSizeSlider = memo(function CoverSizeSlider({
         <Plus aria-hidden="true" />
       </button>
       <span className="cover-size__value" aria-hidden="true">
-        {t('settingsLibrary.coverSize.percent', { n: percent })}
+        {valueText}
       </span>
     </div>
   )

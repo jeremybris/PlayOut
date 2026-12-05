@@ -71,12 +71,13 @@
   "coverSize": {
     "title": "Portadas",
     "label": "Tamaño de las portadas",
-    "description": "El tamaño de las portadas en todas las pestañas de la Biblioteca: las portadas más pequeñas caben más juegos por fila, las más grandes menos. Mientras lo ajustas, una vista previa muestra tus portadas al tamaño elegido.",
+    "description": "Cuántas portadas caben en una fila en todas las pestañas de la Biblioteca: con portadas más pequeñas caben más juegos por fila, con las más grandes menos, y las portadas siempre llenan el ancho de la fila. Mientras lo ajustas, una vista previa muestra tus portadas al tamaño elegido.",
     "smaller": "Portadas más pequeñas",
     "larger": "Portadas más grandes",
-    "value": "Tamaño de las portadas {n}%",
-    "percent": "{n} %",
-    "preview": "Vista previa de las portadas al {n} %"
+    "perRow_one": "{count} por fila",
+    "perRow_other": "{count} por fila",
+    "preview_one": "Vista previa de las portadas, {count} por fila",
+    "preview_other": "Vista previa de las portadas, {count} por fila"
   },
   "visibility": {
     "title": "Visibilidad",

@@ -755,8 +755,9 @@
   }
 }
 
-/* the cover size (Settings > Library > Cover size): LibraryGrid.tsx sets --library-cover-scale on the viewport, a step of
-   shared/cover-scale.ts; the cards (and the probe below) follow it. The store badge and its count follow it only
+/* the cover size (Settings > Library > Cover size): LibraryGrid.tsx sets --library-cover-scale on the viewport, the
+   fitted cover's width over 240u (shared/cover-scale.ts libraryLayout: the step's columns fill the row); the cards (and
+   the probe below) follow it. The store badge and its count follow it only
    between 80% and 130%, so they stay readable on small covers and do not grow huge on big ones. */
 .library__viewport {
   --library-badge-scale: clamp(0.8, var(--library-cover-scale, 1), 1.3);
@@ -764,6 +765,13 @@
   --card-h: calc(360 * var(--u) * var(--library-cover-scale, 1));
   --badge-size: calc(36 * var(--u) * var(--library-badge-scale));
   --badge-inset: calc(12 * var(--u) * var(--library-badge-scale));
+  /* the room above the first row: at least 17u, more for tall covers, so a focused card's 1.08 growth (half of it
+     upward) and its ring stay inside the viewport's top edge at scrollTop 0 */
+  --library-grid-pad-top-fit: max(
+    var(--library-grid-pad-top),
+    calc((var(--library-card-scale) - 1) / 2 * var(--card-h) + var(--ring-w) * 1.08 + 4 * var(--u))
+  );
+  padding-top: var(--library-grid-pad-top-fit);
 }
 
 /* cards without cover art on smaller covers: the placeholder's padding, title and "sign in for covers" chip shrink
@@ -911,14 +919,16 @@
 }
 
 /* ---- section rail: A–Z (or the sort's sections) in the right gutter beside the grid ---------------------
-   Outside the scrolling viewport (whose edge mask and tab slide would fade or move it); centred in the gap
-   between the grid's right edge and the screen edge. A click jumps; a controller uses the D-pad instead. */
+   Outside the scrolling viewport (whose edge mask and tab slide would fade or move it); 16u from the screen's right
+   edge, with 28u of air between it and the grid (tokens.css --library-grid-inset-x), room for a focused card's
+   1.08 scale and ring. A click jumps; a controller uses the D-pad instead. */
 
 .library__rail {
   position: absolute;
+  /* the base 17u room: the rail sits outside the viewport, where the cover size (and so the fitted room) is unknown */
   top: calc(var(--library-grid-top) - var(--library-band-h) + var(--library-grid-pad-top));
   bottom: calc(32 * var(--u));
-  right: calc(var(--library-grid-inset-x) / 2 - var(--library-rail-w) / 2);
+  right: var(--library-rail-edge);
   width: var(--library-rail-w);
   z-index: 2;
   display: flex;
@@ -928,7 +938,6 @@
   padding: calc(8 * var(--u)) 0;
   border-radius: calc(var(--library-rail-w) / 2);
   background: rgba(255, 255, 255, 0.04);
-  --library-rail-w: calc(44 * var(--u));
 }
 
 .library__rail-entry {

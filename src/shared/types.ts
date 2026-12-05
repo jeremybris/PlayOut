@@ -1522,7 +1522,8 @@ export interface Settings {
     libraryScroll: Record<string, LibraryScrollPosition>
     /**
      * Size of the Library's covers, every tab alike (Settings > Library > Cover size): a step of COVER_SCALE_STEPS
-     * (shared/cover-scale.ts) times the original 240x360u. Default 1 (the original size).
+     * (shared/cover-scale.ts), which picks the covers per row (six at 1); the covers are then sized to fill the row
+     * (libraryLayout). Default 1.
      */
     libraryCoverScale: number
     /**

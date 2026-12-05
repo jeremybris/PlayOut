@@ -11,7 +11,7 @@ import {
   type ReactElement,
   type ReactNode
 } from 'react'
-import { maxColumnsFor } from '@shared/cover-scale'
+import { COVER_WIDTH_U, libraryLayout, type LibraryLayout } from '@shared/cover-scale'
 import { GameCard } from '../../components/GameCard'
 import { useActionHandlers } from '../../hooks/useActionHandlers'
 import {
@@ -32,7 +32,7 @@ import {
   scrollTopFor,
   visibleRows
 } from '../../lib/libraryScroll'
-import { gridColumns, type LibrarySort } from '../../lib/libraryView'
+import type { LibrarySort } from '../../lib/libraryView'
 import {
   cardWindow,
   gridRowLayout,
@@ -42,7 +42,7 @@ import {
 } from '../../lib/windowing'
 import { registerCardFocuser } from '../../lib/popupOpeners'
 import { copiesFor } from '../../state/favorite'
-import { GRID_KEY, INITIAL_ROWS, LIBRARY_ROW, MAX_COLUMNS, ROW_OVERSCAN } from './keys'
+import { GRID_KEY, INITIAL_ROWS, LIBRARY_ROW, ROW_OVERSCAN } from './keys'
 
 export interface LibraryGridProps {
   games: Game[]
@@ -70,7 +70,7 @@ export interface LibraryGridProps {
   initialScroll?: LibraryScrollPosition | null
   /** The grid was scrolled (by the user, a wheel, or a focus move): where to now; null = the top. */
   onScrollChange?: (position: LibraryScrollPosition | null) => void
-  /** Cover size, every tab alike (settings.ui.libraryCoverScale, set in Settings > Library): 1 = the original 240x360u. */
+  /** Cover size, every tab alike (settings.ui.libraryCoverScale, set in Settings > Library): a step of covers per row. */
   coverScale?: number
 }
 
@@ -84,10 +84,11 @@ interface Metrics {
 }
 
 /**
- * The cover grid: a CSS grid of GameCards, six columns (fewer when the width does not fit six), inside a
- * vertical scroll viewport. Windowed: only the rows near the viewport (plus ROW_OVERSCAN on each side and
- * the focused card's row) are mounted; omitted runs are spacers spanning exactly that many grid rows, so
- * scrollIntoView and the scrollbar position stay right with thousands of games. A Norigin container that
+ * The cover grid: a CSS grid of GameCards inside a vertical scroll viewport. The cover-size step picks the number
+ * of columns (six at today's size on a 16:9 screen) and the covers are sized so the row fills the width between the
+ * side insets (shared/cover-scale.ts libraryLayout). Windowed: only the rows near the viewport (plus ROW_OVERSCAN
+ * on each side and the focused card's row) are mounted; omitted runs are spacers spanning exactly that many grid
+ * rows, so scrollIntoView and the scrollbar position stay right with thousands of games. A Norigin container that
  * remembers its last focused card. Re-keyed per tab by the parent, so a tab switch starts from the top
  * with the tab's remembered card focused.
  */
@@ -146,53 +147,82 @@ export const LibraryGrid = memo(function LibraryGrid({
   // The rail marks the section at the top of the viewport (it follows a wheel scroll, not only the focus).
   const [topIndex, setTopIndex] = useState(0)
 
-  // ---- measurements: columns from the viewport width, row stride from a probe sized like a card -------
+  // ---- measurements: columns and card size from the viewport width, the gap and --u from a probe card ------
+  // The probe is sized like a card at the scale applied now (--library-cover-scale on the viewport), so one --u in
+  // px is its width over 240 times that scale; its left margin is the gap. The fitted card (libraryLayout) then gives
+  // the columns, the scale the viewport gets (so the cards, the probe, badges and text follow) and the row stride.
   const [metrics, setMetrics] = useState<Metrics | null>(null)
-  const maxColumns = maxColumnsFor(coverScale, MAX_COLUMNS)
-  const [columns, setColumns] = useState(maxColumns)
-  const measureMetrics = useCallback(() => {
+  const [layout, setLayout] = useState(() =>
+    libraryLayout({ width: 0, unit: 1, gap: 0, scale: coverScale })
+  )
+  const columns = layout.columns
+  // The layout and metrics last measured, so a measurement can tell whether anything changed.
+  const measured = useRef<{ layout: LibraryLayout; metrics: Metrics } | null>(null)
+  /** Measures again; true when the columns, the card size, the gap or the top room changed. */
+  const measureMetrics = useCallback((): boolean => {
     const probe = probeRef.current
     const viewport = viewportRef.current
-    if (!probe || !viewport) return
-    const gap = parseFloat(getComputedStyle(probe).marginLeft) || 0
-    const cardWidth = probe.offsetWidth
-    const cardHeight = probe.offsetHeight
-    if (!(cardWidth > 0) || !(cardHeight > 0)) return
+    if (!probe || !viewport) return false
+    const probeStyle = getComputedStyle(probe)
+    const gap = parseFloat(probeStyle.marginLeft) || 0
+    // The computed width keeps the fraction of a px that offsetWidth rounds away.
+    const probeWidth = parseFloat(probeStyle.width) || probe.offsetWidth
+    if (!(probeWidth > 0)) return false
+    const applied = parseFloat(viewport.style.getPropertyValue('--library-cover-scale')) || 1
+    const unit = probeWidth / (COVER_WIDTH_U * applied)
     const style = getComputedStyle(viewport)
     const paddingTop = parseFloat(style.paddingTop) || 0
-    setMetrics((previous) =>
-      previous &&
-      previous.cardWidth === cardWidth &&
-      previous.gap === gap &&
-      previous.rowStride === cardHeight + gap &&
-      previous.paddingTop === paddingTop
-        ? previous
-        : { cardWidth, gap, rowStride: cardHeight + gap, paddingTop }
-    )
     const inset = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0)
-    setColumns(gridColumns(viewport.clientWidth - inset, cardWidth, gap, maxColumns))
-  }, [maxColumns])
+    const next = libraryLayout({
+      width: viewport.clientWidth - inset,
+      unit,
+      gap,
+      scale: coverScale
+    })
+    const cardWidth = next.cardWidth
+    const nextMetrics: Metrics = { cardWidth, gap, rowStride: next.cardHeight + gap, paddingTop }
+    const last = measured.current
+    const layoutSame =
+      last !== null && last.layout.columns === next.columns && last.layout.cardWidth === cardWidth
+    const metricsSame =
+      last !== null &&
+      last.metrics.cardWidth === cardWidth &&
+      last.metrics.gap === gap &&
+      last.metrics.rowStride === nextMetrics.rowStride &&
+      last.metrics.paddingTop === paddingTop
+    if (layoutSame && metricsSame) return false
+    measured.current = {
+      layout: layoutSame ? last.layout : next,
+      metrics: metricsSame ? last.metrics : nextMetrics
+    }
+    if (!layoutSame) setLayout(next)
+    if (!metricsSame) setMetrics(nextMetrics)
+    return true
+  }, [coverScale])
 
+  // ---- cover size: measured again for the new step, the remembered card kept in view ----
+  // A step change that moves the cards marks the size change the scroll effect below consumes. A step that gives the
+  // same layout (several small steps can share a count on a narrow window) changes nothing, so it marks nothing: a
+  // left-over mark would re-centre the remembered card on the next unrelated resize. A new fitted size is measured
+  // again once applied too: the room above the first row follows the card height (library.css).
+  const shownScale = useRef(coverScale)
+  const rescaled = useRef(false)
+  const appliedScale = layout.effectiveScale
   useLayoutEffect(() => {
-    measureMetrics()
-  }, [measureMetrics])
+    const changed = measureMetrics()
+    if (shownScale.current === coverScale) return
+    shownScale.current = coverScale
+    rescaled.current = changed
+  }, [coverScale, appliedScale, measureMetrics])
   useEffect(() => {
     const viewport = viewportRef.current
     if (!viewport || typeof ResizeObserver !== 'function') return undefined
-    const observer = new ResizeObserver(measureMetrics)
+    const observer = new ResizeObserver(() => {
+      measureMetrics()
+    })
     observer.observe(viewport)
     return () => observer.disconnect()
   }, [measureMetrics])
-
-  // ---- cover size: measured again (the probe follows --library-cover-scale), the remembered card kept in view ----
-  const shownScale = useRef(coverScale)
-  const rescaled = useRef(false)
-  useLayoutEffect(() => {
-    if (shownScale.current === coverScale) return
-    shownScale.current = coverScale
-    rescaled.current = true
-    measureMetrics()
-  }, [coverScale, measureMetrics])
 
   // ---- the window of mounted rows ----------------------------------------------------------------------
   const rowCount = Math.ceil(count / columns)
@@ -274,7 +304,9 @@ export const LibraryGrid = memo(function LibraryGrid({
     if (!rescaled.current || !metrics || !viewport) return
     rescaled.current = false
     const row = Math.floor(pinnedIndex / columns)
-    const top = metrics.paddingTop + row * metrics.rowStride
+    // the room above the first row as drawn now (the measured one can trail the new size by a render)
+    const paddingTop = parseFloat(getComputedStyle(viewport).paddingTop) || metrics.paddingTop
+    const top = paddingTop + row * metrics.rowStride
     const room = viewport.clientHeight - (metrics.rowStride - metrics.gap)
     viewport.scrollTop = Math.max(0, top - Math.max(0, room) / 2)
     measureWindow()
@@ -436,7 +468,7 @@ export const LibraryGrid = memo(function LibraryGrid({
           direction === 1 && 'library__viewport--from-right',
           direction === -1 && 'library__viewport--from-left'
         )}
-        style={{ '--library-cover-scale': coverScale } as CSSProperties}
+        style={{ '--library-cover-scale': layout.effectiveScale } as CSSProperties}
       >
         <div ref={probeRef} className="library__probe" aria-hidden="true" />
         <div

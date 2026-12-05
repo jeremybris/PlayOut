@@ -596,9 +596,3 @@ function sortedBy(
   const unknown = games.filter((g) => valueOf(g) === undefined)
   return [...known.sort((a, b) => compare(b, a)), ...unknown.sort(compareByTitle)]
 }
-
-/** The number of grid columns that fit `width` (px, the viewport minus its side insets): at most `max`, at least 1. */
-export function gridColumns(width: number, cardWidth: number, gap: number, max = 6): number {
-  if (!(cardWidth > 0) || !(width > 0)) return max
-  return Math.max(1, Math.min(max, Math.floor((width + gap) / (cardWidth + gap))))
-}

@@ -929,8 +929,10 @@
   transition: background var(--dur-instant) var(--ease-linear);
 }
 
+/* wide enough for the longest count ("10 per row", "10 por fila"), so the slider does not shift as the count changes */
 .cover-size__value {
-  min-width: 6.4rem;
+  min-width: 5.4em;
+  white-space: nowrap;
   text-align: right;
   font-variant-numeric: tabular-nums;
   color: var(--color-text-secondary);

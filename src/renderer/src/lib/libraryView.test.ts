@@ -14,7 +14,6 @@ import {
   MAX_PLATFORM_TABS,
   activePlayersOf,
   filterLibrary,
-  gridColumns,
   isPlayable,
   libraryGenres,
   libraryTabs,
@@ -118,13 +117,7 @@ describe('libraryTabs', () => {
       'epic',
       'snes'
     ])
-    expect(tabs.map((t) => t.label)).toEqual([
-      'Settings',
-      'All',
-      'Steam',
-      'Epic',
-      'Nintendo SNES'
-    ])
+    expect(tabs.map((t) => t.label)).toEqual(['Settings', 'All', 'Steam', 'Epic', 'Nintendo SNES'])
     expect(tabs[0]?.platform).toBeUndefined()
     expect(tabs[2]?.platform?.id).toBe('steam')
     // An empty library still has the two fixed tabs.
@@ -961,18 +954,6 @@ describe('sortLibrary by install size', () => {
       'unmeasurable',
       'nothing'
     ])
-  })
-})
-
-describe('gridColumns', () => {
-  it('fits six columns at 1080p and five at 1280x800 (inside the 150u side insets)', () => {
-    expect(gridColumns(1920 - 300, 240, 36)).toBe(6)
-    expect(gridColumns(1280 - 222, 177.8, 26.7)).toBe(5)
-  })
-
-  it('never returns fewer than one column and falls back to the maximum when unmeasured', () => {
-    expect(gridColumns(100, 240, 36)).toBe(1)
-    expect(gridColumns(0, 240, 36)).toBe(6)
   })
 })
 

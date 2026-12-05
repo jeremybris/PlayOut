@@ -5,7 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 /**
  * The Library grid follows the cover size (settings.ui.libraryCoverScale, set in Settings > Library): more columns for
- * smaller covers, fewer for bigger ones, the same in every tab.
+ * smaller covers, fewer for bigger ones, the same in every tab, the covers sized so the row fills the width.
  */
 
 vi.mock('../../api/client', () => ({
@@ -121,7 +121,8 @@ describe('LibraryGrid cover size', () => {
     )
 
   beforeEach(() => {
-    // A 1620px-wide viewport (1920 minus the side insets); the probe is a 240x360 card times the size.
+    // A 1440px-wide viewport with no gap (jsdom does not read the CSS), at 1u = 1px: six 240px covers fill it at
+    // today's size. The probe is a 240x360 card times the scale the viewport has.
     stub(HTMLElement.prototype, 'offsetWidth', function () {
       return this.classList.contains('library__probe') ? 240 * scaleOf(this) : 0
     })
@@ -129,7 +130,7 @@ describe('LibraryGrid cover size', () => {
       return this.classList.contains('library__probe') ? 360 * scaleOf(this) : 0
     })
     stub(Element.prototype, 'clientWidth', function () {
-      return this.classList.contains('library__viewport') ? 1620 : 0
+      return this.classList.contains('library__viewport') ? 1440 : 0
     })
     stub(Element.prototype, 'clientHeight', function () {
       return this.classList.contains('library__viewport') ? 900 : 0
@@ -158,7 +159,7 @@ describe('LibraryGrid cover size', () => {
     // no cover-size control in the Library any more (it is in Settings > Library)
     expect(host.querySelector('[role="slider"]')).toBeNull()
 
-    // 60%: ten 144px columns fit (capped at ten)
+    // the smallest step: ten 144px columns fill the width
     setScale(0.6)
     await settle()
     expect(viewportScale()).toBe('0.6')
@@ -170,10 +171,90 @@ describe('LibraryGrid cover size', () => {
     expect(viewportScale()).toBe('0.6')
     expect(cols()).toBe('10')
 
-    // the biggest step: four 384px columns
-    setScale(COVER_SCALE_STEPS[8])
+    // the biggest step: four 360px columns
+    setScale(COVER_SCALE_STEPS[6])
     await settle()
-    expect(viewportScale()).toBe('1.6')
+    expect(viewportScale()).toBe('1.5')
     expect(cols()).toBe('4')
+
+    // a step between: seven columns stretched to fill the row (1440 / 7 = 205.7px, 0.857 of 240px)
+    setScale(0.86)
+    await settle()
+    expect(cols()).toBe('7')
+    expect(parseFloat(viewportScale())).toBeCloseTo(6 / 7, 6)
+
+    // a narrower window: fewer columns at the same step, the row still filled
+    saved.push([
+      Element.prototype,
+      'clientWidth',
+      Object.getOwnPropertyDescriptor(Element.prototype, 'clientWidth')
+    ])
+    Object.defineProperty(Element.prototype, 'clientWidth', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.classList.contains('library__viewport') ? 960 : 0
+      }
+    })
+    // (960px fits four 240px covers, so today's step keeps four at 240px; the next bigger step takes three, and the
+    // biggest stays at three too, as two would be wider than 450px)
+    setScale(1)
+    await settle()
+    expect(cols()).toBe('4')
+    expect(viewportScale()).toBe('1')
+    setScale(1.2)
+    await settle()
+    expect(cols()).toBe('3')
+    setScale(1.5)
+    await settle()
+    expect(cols()).toBe('3')
+  })
+
+  it('keeps the scroll on a later resize after a step that changed nothing', async () => {
+    // A 400px viewport: steps 0.6 and 0.67 both give four columns (the 96px floor), so a change between them moves
+    // nothing. A resize after it must not re-centre the remembered card as if the size had just changed.
+    let width = 400
+    stub(Element.prototype, 'clientWidth', function () {
+      return this.classList.contains('library__viewport') ? width : 0
+    })
+    const observers: (() => void)[] = []
+    const savedObserver = globalThis.ResizeObserver
+    globalThis.ResizeObserver = class {
+      constructor(callback: () => void) {
+        observers.push(callback)
+      }
+      observe = (): void => undefined
+      unobserve = (): void => undefined
+      disconnect = (): void => undefined
+    } as unknown as typeof ResizeObserver
+    try {
+      useSettingsStore.setState({ settings: defaultSettings() })
+      setScale(0.6)
+      act(() => root.render(<GridHarness tab="a" />))
+      await settle()
+      expect(cols()).toBe('4')
+      const viewport = host.querySelector<HTMLElement>('.library__viewport')!
+      let scrollTop = 450
+      Object.defineProperty(viewport, 'scrollTop', {
+        configurable: true,
+        get: () => scrollTop,
+        set: (value: number) => {
+          scrollTop = value
+        }
+      })
+
+      setScale(0.67)
+      await settle()
+      expect(cols()).toBe('4')
+      expect(scrollTop).toBe(450)
+
+      // narrower: three columns at 0.67 now, measured by the resize observer
+      width = 380
+      act(() => observers.forEach((callback) => callback()))
+      await settle()
+      expect(cols()).toBe('3')
+      expect(scrollTop).toBe(450)
+    } finally {
+      globalThis.ResizeObserver = savedObserver
+    }
   })
 })

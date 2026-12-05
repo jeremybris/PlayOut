@@ -341,7 +341,11 @@
     169.5 * var(--u)
   ); /* scroll viewport top; the first card sits 17u lower */
   --library-grid-gap: calc(36 * var(--u));
-  --library-grid-inset-x: calc(150 * var(--u)); /* side insets the columns must fit between */
+  /* the A-Z rail's gap to the screen's right edge, and its width */
+  --library-rail-edge: calc(16 * var(--u) + var(--safe-x));
+  --library-rail-w: calc(44 * var(--u));
+  /* side insets the columns fill: the rail, its gap to the edge and 28u of air beside it, the same on the left */
+  --library-grid-inset-x: calc(var(--library-rail-edge) + var(--library-rail-w) + 28 * var(--u));
   --library-grid-pad-top: calc(17 * var(--u));
   --library-card-scale: 1.08;
 
