@@ -16,10 +16,10 @@ import { matchesCreators } from './libraryTabs'
 import { activePlayersOf, filterLibrary, LIBRARY_ALL_TAB } from './libraryView'
 import { LAN_PARTY, matchesLocalMultiplayer } from './localMultiplayer'
 import { matchesOnlineMultiplayer } from './onlineMultiplayer'
-import { matchesPlatformFilter } from './platformFilters'
+import { ALL_ROM_PLATFORMS, matchesPlatformFilter } from './platformFilters'
 import { releaseEraOf, releaseTime, releaseYear } from './releaseEras'
 import { reviewBandOf, reviewScoreOf, reviewValueOf, type ReviewValue } from './reviews'
-import { matchesStoreFilter, platformKindOf, type PlatformKindOf } from './storeFilters'
+import { ALL_STORES, matchesStoreFilter, platformKindOf, type PlatformKindOf } from './storeFilters'
 import { collapseWithRemote, hostGamesShown, withRemoteGames } from './streaming'
 
 /**
@@ -82,6 +82,17 @@ export function hasCoop(group: Group): boolean {
 }
 
 /**
+ * Filters > Platform with both "All Platforms" (every emulation game) and "All Stores" (every PC game) on: the two
+ * sides of the line would each keep only their own half and so, together, no game; picked together they mean every
+ * game instead, as if neither were on (one card per game). The other filters still apply as usual.
+ */
+export function everyPlatformAndStore(
+  filters: Pick<TabCardFilters, 'platforms' | 'stores'>
+): boolean {
+  return filters.platforms.includes(ALL_ROM_PLATFORMS) && filters.stores.includes(ALL_STORES)
+}
+
+/**
  * Filters > Platform's systems and stores narrow the games before the same game's copies collapse into one card (lib/copies.ts), so
  * an Epic tab shows the Epic copy of a game owned on Epic and Steam.
  */
@@ -91,6 +102,7 @@ export function tabPoolOf(
   kindOf: PlatformKindOf
 ): Game[] {
   if (filters.platforms.length === 0 && filters.stores.length === 0) return pool as Game[]
+  if (everyPlatformAndStore(filters)) return pool as Game[]
   const onPlatforms = new Set(filters.platforms)
   const inStores = new Set(filters.stores)
   return pool.filter(
@@ -105,7 +117,9 @@ export function tabPoolOf(
 export function everyCopyOf(
   filters: Pick<TabCardFilters, 'query' | 'platforms' | 'stores'>
 ): boolean {
-  return filters.query.trim() !== '' || filters.platforms.length > 0 || filters.stores.length > 0
+  if (filters.query.trim() !== '') return true
+  if (everyPlatformAndStore(filters)) return false
+  return filters.platforms.length > 0 || filters.stores.length > 0
 }
 
 /** The cards of a tab's games (tabPoolOf), before the other filters. */

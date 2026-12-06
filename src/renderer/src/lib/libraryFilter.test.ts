@@ -1,7 +1,12 @@
 import type { Game, Platform } from '@shared/types'
 import { describe, expect, it } from 'vitest'
+import { ALL_ROM_PLATFORMS } from './platformFilters'
+import { ALL_STORES } from './storeFilters'
 import {
+  everyCopyOf,
+  everyPlatformAndStore,
   filterTabGroups,
+  tabPoolOf,
   tabShowsGame,
   type LibrarySources,
   type TabCardFilters
@@ -423,5 +428,32 @@ describe('Filters > Custom', () => {
       customFilters: filters
     })
     expect(result.kept.map((g) => g.game.id)).toEqual(['steam-copy'])
+  })
+})
+
+describe('Filters > Platform with All Platforms and All Stores both on', () => {
+  const portal = game('portal', { metadata: { developers: ['Valve'] } })
+  const okami = game('okami', { source: 'rom', platformId: 'ps2' })
+  const both = { ...NONE, platforms: [ALL_ROM_PLATFORMS], stores: [ALL_STORES] }
+
+  it('shows every game, PC and emulation alike (each alone still keeps only its half)', () => {
+    const all = sources([portal, okami])
+    expect(tabShowsGame('portal', all, both)).toBe(true)
+    expect(tabShowsGame('okami', all, both)).toBe(true)
+    expect(tabShowsGame('portal', all, { ...NONE, platforms: [ALL_ROM_PLATFORMS] })).toBe(false)
+    expect(tabShowsGame('okami', all, { ...NONE, stores: [ALL_STORES] })).toBe(false)
+  })
+
+  it('keeps the other filters working as usual', () => {
+    const all = sources([portal, okami])
+    expect(tabShowsGame('portal', all, { ...both, developers: ['Valve'] })).toBe(true)
+    expect(tabShowsGame('okami', all, { ...both, developers: ['Valve'] })).toBe(false)
+  })
+
+  it('is one card per game, as with no Platform filter', () => {
+    expect(everyPlatformAndStore(both)).toBe(true)
+    expect(everyCopyOf(both)).toBe(false)
+    expect(everyCopyOf({ ...NONE, stores: [ALL_STORES] })).toBe(true)
+    expect(tabPoolOf([portal, okami], both, () => undefined)).toHaveLength(2)
   })
 })
