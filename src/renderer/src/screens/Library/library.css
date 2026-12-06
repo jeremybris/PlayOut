@@ -293,6 +293,8 @@
  * 40u icon box is scaled to 32.5u (1.25 x 26u) as a whole, keeping each icon's own proportions and colours.
  */
 .library__tab-icons {
+  /* the one gap between any two bubbles of a tab, whether one filter's choices or two filters' */
+  --library-tab-icon-gap: calc(4 * var(--u));
   display: inline-flex;
   align-items: center;
   height: calc(var(--library-tab-fs) * var(--lh-tight));
@@ -335,12 +337,12 @@
 .library__tab-filter {
   display: inline-flex;
   align-items: center;
-  gap: calc(4 * var(--u));
+  gap: var(--library-tab-icon-gap);
 }
 
-/* the next filter: a wider gap */
+/* the next filter, both sides icons: the same thin gap, so every bubble in a tab sits evenly spaced */
 .library__tab-filter--gap {
-  margin-left: calc(14 * var(--u));
+  margin-left: var(--library-tab-icon-gap);
 }
 
 .library__tab-choice {

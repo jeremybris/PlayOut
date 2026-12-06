@@ -134,8 +134,12 @@ describe('TabStrip "Icons for tabs"', () => {
     expect(pc.textContent).toBe('')
     expect(pc.getAttribute('aria-label')).toBe(labelOf('pc'))
     expect(pc.getAttribute('title')).toBe(labelOf('pc'))
-    // Two filters, both drawn: a wider gap instead of a dot.
+    // Two filters, both drawn: no dot, and the same gap as between one filter's choices.
     expect(pc.querySelector('.library__tab-filter--gap')).not.toBeNull()
+    expect(libraryCss).toMatch(/\.library__tab-filter\s*\{[^}]*gap:\s*var\(--library-tab-icon-gap\)/)
+    expect(libraryCss).toMatch(
+      /\.library__tab-filter--gap\s*\{[^}]*margin-left:\s*var\(--library-tab-icon-gap\)/
+    )
     expect(pc.querySelector('.library__tab-sep')).toBeNull()
   })
 

@@ -282,7 +282,7 @@ interface DrawnPart {
 
 /**
  * A tab's choices as icons (lib/filterChoiceIcons.ts tabPartIcon: the Filters sub-menus' icons): a filter's choices a
- * thin gap apart, filters a wider gap apart, with a "·" between filters and a "+" between choices of one filter
+ * thin gap apart, and filters the same thin gap apart (every bubble evenly spaced), with a "·" between filters and a "+" between choices of one filter
  * wherever a choice without an icon keeps its words, as the tab's name joins them. At most MAX_TAB_ICONS icons, then
  * "+N".
  */
@@ -296,7 +296,7 @@ const TabIcons = memo(function TabIcons({
     <span className="library__tab-icons" aria-hidden="true">
       {drawn.groups.map((group, g) => {
         const prev = drawn.groups[g - 1]
-        // A "·" between two filters where either side is words; between two icons the wider gap says it.
+        // A "·" between two filters where either side is words; between two icons the same thin gap.
         const dot = !!prev && (!prev[prev.length - 1]!.icon || !group[0]!.icon)
         return (
           <Fragment key={`${group[0]!.part.kind}:${g}`}>
