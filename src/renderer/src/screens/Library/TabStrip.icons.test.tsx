@@ -136,7 +136,9 @@ describe('TabStrip "Icons for tabs"', () => {
     expect(pc.getAttribute('title')).toBe(labelOf('pc'))
     // Two filters, both drawn: no dot, and the same gap as between one filter's choices.
     expect(pc.querySelector('.library__tab-filter--gap')).not.toBeNull()
-    expect(libraryCss).toMatch(/\.library__tab-filter\s*\{[^}]*gap:\s*var\(--library-tab-icon-gap\)/)
+    expect(libraryCss).toMatch(
+      /\.library__tab-filter\s*\{[^}]*gap:\s*var\(--library-tab-icon-gap\)/
+    )
     expect(libraryCss).toMatch(
       /\.library__tab-filter--gap\s*\{[^}]*margin-left:\s*var\(--library-tab-icon-gap\)/
     )
@@ -174,6 +176,12 @@ describe('TabStrip "Icons for tabs"', () => {
       el.classList.contains('library__tab-sep') ? el.textContent : el.getAttribute('data-choice')
     )
     expect(row).toEqual(['platform:snes', '+', 'platform:no-such-system', '+', 'platform:psx'])
+  })
+
+  it('draws a dash between neighbouring tabs, never before the "+"', () => {
+    expect(libraryCss).toMatch(
+      /\.library-page--tab-icons\s+\.library__tabs-strip\s+>\s+\.library__tab:not\(\.library__tab--add\)\s+\+\s+\.library__tab:not\(\.library__tab--add\)::before\s*\{[^}]*content:\s*''/
+    )
   })
 
   it('draws the icons in silver bubbles, the band taller to fit, and darkens the pale tinted ones', () => {

@@ -735,6 +735,33 @@
   translate: 0 -50%;
 }
 
+/*
+ * Icons for tabs: a short dash in the gap between two tabs, so one tab's bubbles read apart from the next tab's (a
+ * tab's own bubbles sit a thin gap apart). Drawn in the gap, centred, never between the last tab and the "+".
+ */
+.library-page--tab-icons
+  .library__tabs-strip
+  > .library__tab:not(.library__tab--add)
+  + .library__tab:not(.library__tab--add) {
+  position: relative;
+}
+
+.library-page--tab-icons
+  .library__tabs-strip
+  > .library__tab:not(.library__tab--add)
+  + .library__tab:not(.library__tab--add)::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: calc(100% + var(--library-tab-gap) / 2);
+  width: calc(16 * var(--u));
+  height: calc(4 * var(--u));
+  translate: 50% -50%;
+  border-radius: calc(2 * var(--u));
+  background: rgba(255, 255, 255, 0.55);
+  pointer-events: none;
+}
+
 /* the "+" after the last tab */
 .library__tab--add {
   display: grid;

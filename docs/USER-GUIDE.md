@@ -2083,8 +2083,8 @@ The controller rumbles briefly on activation when _Vibration_ is on and the cont
   _All_. Change a tab's filters or sort and its name follows. With Settings → Library → **Icons for tabs** on (the
   default), a tab shows its choices as the icons the Filters menu draws for them (a store's badge, a console's
   picture, a genre's icon, a size pie, a stopwatch, a star, a custom filter's icon, the heart of Favorites...) instead
-  of its name: the choices of one filter close together, the filters a little further apart, at most five icons,
-  then "+N". A choice without an icon (a developer, a publisher, _All Stores_, a system or genre without a picture)
+  of its name: all of a tab's icons evenly spaced, close together, and a short dash between one tab and the next; at most
+  five icons, then "+N". A choice without an icon (a developer, a publisher, _All Stores_, a system or genre without a picture)
   keeps its words, with a "+" or "·" beside it as in the name. _All_, and a tab none of whose choices has an icon,
   keep their names, and pointing at a tab shows its full name. Turn it off for names everywhere. Every tab keeps its own filters, sort, search
   and the card you were on, and PlayOut reopens on the tab you used last, all between sessions. The **+** after the
