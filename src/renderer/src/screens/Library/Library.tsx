@@ -1,6 +1,6 @@
 import type { Game, LibraryScrollPosition } from '@shared/types'
 import { withSortIcons } from '../../components/SortIcon'
-import { Download, FolderOpen, Gamepad2, Power, X } from 'lucide-react'
+import { Download, FolderOpen, Gamepad2, ListOrdered, Power, X } from 'lucide-react'
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { ButtonHints, type Hint } from '../../components/ButtonHints'
 import { SelectField } from '../../components/SelectField'
@@ -63,8 +63,7 @@ import { api } from '../../api/client'
 import { filterFolders, missingFoldersMessage } from '../../lib/libraryFolders'
 import { useStreamingStore } from '../../state/streaming'
 import { useModalOpen, useUiStore } from '../../state/ui'
-import { HeroBackdrop } from './HeroBackdrop'
-import { useHeroGame } from './useHeroGame'
+import { useInstallQueue } from '../../state/installQueue'
 import { SettingsTab } from './SettingsTab'
 import { FiltersPill } from './FiltersPill'
 import { libraryPlatformFilters, type PlatformFilter } from '../../lib/platformFilters'
@@ -82,6 +81,7 @@ import {
   LIBRARY_ROW,
   PLAYABLE_KEY,
   POWER_KEY,
+  QUEUE_KEY,
   FOLDERS_KEY,
   SEARCH_KEY,
   SORT_KEY,
@@ -116,10 +116,9 @@ function libraryHints(t: Translate, onSettings: boolean): Hint[] {
 
 /**
  * The Library, PlayOut's main (and only full-screen) view (design: the reference library grid). PlayOut opens on it, on
- * the tab the user was on last (state/libraryTabs.ts restoreLibraryTabs). A translucent tab band
- * over the hero art (Settings, All Games + one tab per platform, LB/RB or Q/E switch), the game count
- * header with the live search field, sort and category pills, a windowed six-column cover grid, and a
- * translucent bottom band with Library Import (the Add Games modal, where stores are signed in and out) and the
+ * the tab the user was on last (state/libraryTabs.ts restoreLibraryTabs). A navy tab band (Settings, All Games + one tab per platform, LB/RB or Q/E switch), the game count
+ * header with the live search field, Playable first, the download queue button, sort and category pills, a windowed six-column cover grid, and a
+ * navy bottom band with Library Import (the Add Games modal, where stores are signed in and out) and the
  * button hints. The header's X removes the shown tab and the Power button right of it opens the Quick panel (its power
  * menu: Exit PlayOut, sleep, restart...). The Settings tab swaps the header and grid for the Settings menu
  * (SettingsTab). There is nothing behind the view: B / Escape at its top level does nothing. Filters and the per-tab
@@ -684,7 +683,6 @@ export function LibraryScreen(): ReactElement {
   return (
     <FocusContext.Provider value={focusKey}>
       <div ref={ref} className="library-page">
-        <LibraryBackdrop />
         <div className="library__band">
           <TabStrip
             tabs={tabs}
@@ -982,6 +980,7 @@ const LibraryHeader = memo(function LibraryHeader({
           clearable
         />
         <PlayableFirstButton active={playableFirst} onPress={onPlayableFirst} />
+        <DownloadQueueButton />
         <SelectField
           focusKey={SORT_KEY}
           variant="pill"
@@ -1048,22 +1047,6 @@ const LibraryHeader = memo(function LibraryHeader({
 })
 
 /**
- * The focused game's hero art behind the page, blurred to a flat tone that the translucent top and
- * bottom bands show. Follows the settled hero
- * (useHeroGame: 150 ms after the last focus change) through HeroBackdrop's layered crossfade, so D-pad
- * repeat through a large grid neither thrashes the art nor flashes the bands dark between heroes. Its
- * own component so the focus subscription re-renders only this subtree.
- */
-function LibraryBackdrop(): ReactElement {
-  const game = useHeroGame()
-  return (
-    <div className="library__backdrop" aria-hidden="true">
-      <HeroBackdrop game={game} />
-    </div>
-  )
-}
-
-/**
  * The playable-first button between the search and the Sort pill: on, the games installed on this PC come before the
  * rest, each part in the tab's sort (and direction); the filters decide which games show either way. A round
  * pill-height bubble like the X; it glows in the accent colour while on. Pressing keeps the focus on it.
@@ -1092,6 +1075,43 @@ function PlayableFirstButton({
       {...controlProps}
     >
       <Download aria-hidden="true" />
+    </button>
+  )
+}
+
+/**
+ * The download queue button right of Playable first: opens the Quick panel at its downloads list (the install queue,
+ * state/installQueue.ts). While games wait or download, a badge on it counts them.
+ */
+function DownloadQueueButton(): ReactElement {
+  const t = useT()
+  const count = useInstallQueue().length
+  const press = useCallback(
+    () => useUiStore.getState().openModal({ type: 'quickpanel', focus: 'downloads' }),
+    []
+  )
+  const { ref, props: controlProps } = useFocusableControl<HTMLButtonElement>({
+    focusKey: QUEUE_KEY,
+    onPress: press,
+    scroll: false
+  })
+  const label =
+    count > 0 ? t('library.downloadQueue.count', { count }) : t('library.downloadQueue.empty')
+  return (
+    <button
+      ref={ref}
+      type="button"
+      className="library__playable library__queue"
+      aria-label={label}
+      title={label}
+      {...controlProps}
+    >
+      <ListOrdered aria-hidden="true" />
+      {count > 0 ? (
+        <span className="library__queue-badge" aria-hidden="true">
+          {count > 99 ? '99+' : count}
+        </span>
+      ) : null}
     </button>
   )
 }

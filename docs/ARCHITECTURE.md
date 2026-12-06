@@ -1628,7 +1628,7 @@ AccountStatus`, `importOwned(sources?: StoreSourceId[]): ImportOwnedResult`, `in
   6-column (5 at 1280x800) CSS grid of GameCards inside a vertical scroll viewport, windowed by rows
   (`LibraryGrid.tsx` reuses `lib/windowing.ts`; spacers span the omitted rows as grid tracks and the pinned row
   follows the focused game's id): A opens the detail panel, X favourites, Y focuses and activates the search field.
-  The band tints follow the settled hero (`useHeroGame`) through a blurred `HeroBackdrop`. The bottom band holds
+  Both bands are one fixed navy (`--library-band-bg`, from the Sly 2 cover), not tinted by the focused game; the tabs' filter icons sit on white discs. The header's download queue button (right of Playable first) opens the Quick panel at its downloads (`focus: 'downloads'`) and counts the queue. The bottom band holds
   **Library Import** (opens Add Games) and the button hints. B / Escape at the view's top level does nothing (there
   is no screen behind it); the right stick scrolls what is shown (`input/stickScroll.ts`). The Settings tab remembers its section the way the grid tabs remember their card: the
   section entry's key in `ui.libraryFocus[settings]`, the panel's preferred child when it mounts again. The Library is a Norigin focus boundary; it re-takes focus whenever

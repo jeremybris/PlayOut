@@ -33,6 +33,11 @@
     "on": "Playable first: on",
     "off": "Playable first: off"
   },
+  "downloadQueue": {
+    "empty": "Download queue: empty",
+    "count_one": "Download queue: {count} game",
+    "count_other": "Download queue: {count} games"
+  },
   "folders": {
     "button": "Open the games' folders",
     "none": "No folder on this PC holds these games",

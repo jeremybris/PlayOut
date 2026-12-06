@@ -172,6 +172,13 @@ describe('TabStrip "Icons for tabs"', () => {
     expect(row).toEqual(['platform:snes', '+', 'platform:no-such-system', '+', 'platform:psx'])
   })
 
+  it('draws the icons on white discs and darkens the pale tinted ones so they read on white', () => {
+    expect(libraryCss).toMatch(/\.library__tab-choice\s*\{[^}]*background:\s*#ffffff/)
+    expect(libraryCss).toMatch(
+      /\.library__tab-choice \[style\*='color'\] svg,\s*\.library__tab-choice svg\[style\*='color'\]\s*\{[^}]*filter:\s*brightness\(0\.6\)/
+    )
+  })
+
   it('lets hover reach the tab, so its tooltip is its full name, not a badge’s own title', () => {
     // A store badge keeps its own title; the icon row takes no pointer, so the tab's title is the one shown.
     expect(libraryCss).toMatch(/\.library__tab-icons\s*\{[^}]*pointer-events:\s*none/)
@@ -181,7 +188,7 @@ describe('TabStrip "Icons for tabs"', () => {
     // A child cannot undo its parent's opacity: the row itself must have none.
     expect(libraryCss).not.toMatch(/\.library__tab-icons\s*\{[^}]*opacity/)
     expect(libraryCss).toMatch(
-      /\.library__tab-choice:not\(:has\(\.library__tab-flag\)\)\s*\{[^}]*opacity/
+      /\.library__tab-choice:not\(:has\(\.library__tab-flag\)\)\s*>\s*\*\s*\{[^}]*opacity/
     )
   })
 

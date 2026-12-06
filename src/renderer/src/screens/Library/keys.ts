@@ -15,6 +15,8 @@ export const HEADER_KEY = 'library:header'
 export const SEARCH_KEY = 'library:search'
 /** The playable-first button between the search and the Sort pill. */
 export const PLAYABLE_KEY = 'library:playable'
+/** The download queue button right of Playable first (opens the Quick panel at its downloads). */
+export const QUEUE_KEY = 'library:queue'
 /** The header's folder button (a tab with Platform / PC filters). */
 export const FOLDERS_KEY = 'library:folders'
 export const SORT_KEY = 'library:sort'

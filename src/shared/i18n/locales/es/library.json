@@ -33,6 +33,11 @@
     "on": "Jugables primero: sí",
     "off": "Jugables primero: no"
   },
+  "downloadQueue": {
+    "empty": "Cola de descargas: vacía",
+    "count_one": "Cola de descargas: {count} juego",
+    "count_other": "Cola de descargas: {count} juegos"
+  },
   "folders": {
     "button": "Abrir las carpetas de los juegos",
     "none": "Ninguna carpeta de este PC contiene estos juegos",

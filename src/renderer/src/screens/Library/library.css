@@ -1,6 +1,6 @@
 /*
- * Library view layout (screens/Library): the translucent tab band over the hero art, the game count
- * header, the windowed cover grid and the translucent bottom band. Sizes come from the library tokens in
+ * Library view layout (screens/Library): the navy tab band, the game count header, the windowed cover grid and
+ * the navy bottom band. Sizes come from the library tokens in
  * tokens.css (1u = one 1080p canvas pixel) or are written in rem (1rem = 10u). The view is PlayOut's main
  * screen (there is no Home screen): it fills the window below the modal layer.
  */
@@ -35,60 +35,7 @@
   }
 }
 
-/* ---- hero backdrop (HeroBackdrop.tsx) --------------------------------------------------------------- */
-
-.backdrop {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  background: var(--color-bg);
-  pointer-events: none;
-}
-
-.backdrop__layer {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  transition: opacity var(--dur-hero) var(--ease-linear);
-}
-
-.backdrop__layer--visible {
-  opacity: 1;
-}
-
-.backdrop__art {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: 100% 50%;
-}
-
-/* cover fallback: enlarged past the blur's soft edges */
-.backdrop__art--blur {
-  transform: scale(1.15);
-  filter: blur(32px) saturate(1.15) brightness(0.85);
-}
-
-/* ---- the page's own blurred hero: the bands blur it into one flat tint ------------------------------ */
-
-/* the settled game's hero art, full-bleed and heavily blurred (Library.tsx renders the layered
-   HeroBackdrop inside, so the art crossfades once loaded and never flashes to the page colour); the opaque body covers its middle, so only the two bands show it */
-.library__backdrop {
-  position: absolute;
-  inset: -6rem;
-  z-index: 0;
-  overflow: hidden;
-  filter: blur(60px) saturate(1.05) brightness(0.8);
-  pointer-events: none;
-}
-
-.library__backdrop .backdrop__art {
-  object-position: 50% 50%;
-}
-
-/* ---- translucent bands: the blurred hero art tints them ------------------------------------------- */
+/* ---- the bands: one navy (the Sly 2 cover's night sky) throughout PlayOut, whatever game is focused ---------- */
 
 .library__band,
 .library__bar {
@@ -96,10 +43,7 @@
   left: 0;
   right: 0;
   z-index: 2;
-  /* a flat, slightly darkened, barely lifted tone: no art structure survives the double blur */
-  background: linear-gradient(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.12)) rgba(255, 255, 255, 0.08);
-  -webkit-backdrop-filter: blur(90px) saturate(1.05);
-  backdrop-filter: blur(90px) saturate(1.05);
+  background: var(--library-band-bg);
 }
 
 .library__band {
@@ -222,7 +166,17 @@
  * an inactive tab's icons are a little dimmed, as its words are greyed; words kept as words already take the tab's
  * colour, and Hidden / Favorites / Recompilations stay at full strength, as in the Filters menu
  */
-.library__tab-choice:not(:has(.library__tab-flag)) {
+/*
+ * icons that carry their own colour (lib/filterColors.ts: genres, online, local multiplayer, controls, custom filters,
+ * Hidden) were picked to read on the dark Filters menu, many of them pale; on the white disc they are darkened and
+ * deepened so they still read (the menus keep the light colours)
+ */
+.library__tab-choice [style*='color'] svg,
+.library__tab-choice svg[style*='color'] {
+  filter: brightness(0.6) saturate(1.5);
+}
+
+.library__tab-choice:not(:has(.library__tab-flag)) > * {
   opacity: 0.75;
   transition: opacity var(--dur-focus) var(--ease-linear);
 }
@@ -232,9 +186,9 @@
   opacity: 1;
 }
 
-.library__tab:hover .library__tab-choice,
-.library__tab--active .library__tab-choice,
-.library__tab[data-focused='true'] .library__tab-choice {
+.library__tab:hover .library__tab-choice > *,
+.library__tab--active .library__tab-choice > *,
+.library__tab[data-focused='true'] .library__tab-choice > * {
   opacity: 1;
 }
 
@@ -254,14 +208,15 @@
   display: inline-flex;
   flex: none;
   zoom: 0.8125;
-  /* a grey disc (the Filters menu's own background) behind each icon, so an icon close to the band's colour still
-     reads; tabs only, the Filters menus draw their icons on that grey already */
+  /* a white disc behind each icon, so every icon reads on the navy band; a line icon (drawn in currentColor) takes
+     the band's navy on it. Tabs only: the Filters menus draw their icons on their own grey. */
   align-items: center;
   justify-content: center;
   width: calc(48 * var(--u));
   height: calc(48 * var(--u));
   border-radius: 50%;
-  background: var(--color-surface);
+  background: #ffffff;
+  color: var(--library-band-ink);
 }
 
 /* a "·" between filters where a choice keeps its words, a "+" between two such choices of one filter */
@@ -486,21 +441,22 @@
 }
 
 /* a narrow or portrait window (1u follows the height, so the row is wider than the screen below about 5:4): the search
-   field and the pills give way, down to 12vw each, the pills' text cut with an ellipsis, so the X and the Power button
+   field and the pills give way, down to 8vw each, the pills' text cut with an ellipsis, so the X and the Power button
    stay on screen; the round buttons keep their size */
 @media (max-aspect-ratio: 5/4) {
   .library__search {
-    min-width: 12vw;
+    min-width: 8vw;
   }
 
   .library__select {
     flex: 0 1 auto;
     overflow: hidden;
+    padding: 0 1rem;
   }
 
   .library__select--sort,
   .library__select--category {
-    min-width: 12vw;
+    min-width: 8vw;
   }
 
   .library__select .select__value {
@@ -1040,8 +996,33 @@
 
 /* The folder button where the game count was (a tab with Platform / PC filters): the Playable first button's look,
    without its pull into the search field's gap. */
-.library__folders {
+.library__folders,
+.library__queue {
   margin: 0 -2.2rem 0 0;
+}
+
+/* the download queue button: the Playable first button's look, with a count of the queued games at its top right */
+.library__queue {
+  position: relative;
+}
+
+.library__queue-badge {
+  position: absolute;
+  top: -0.4rem;
+  right: -0.4rem;
+  min-width: 2.2rem;
+  height: 2.2rem;
+  padding: 0 0.5rem;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  color: #ffffff;
+  font-family: var(--font-ui);
+  font-size: 1.3rem;
+  font-weight: var(--fw-semibold);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Filters > Platform: the line between the systems and the stores (not a choice, never focused). */

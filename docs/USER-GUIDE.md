@@ -91,11 +91,12 @@ PlayOut has no separate home screen: it opens straight on the Library, on the ta
 
 - **Tabs** along the top (**LB** / **RB** switch them): each tab is a set of filters and a sort (section 8, _In the
   library_). The **+** after the last tab adds one.
-- **Header**: the search field, the playable-first button, the **Sort** and **Filters** pills, the **X** that deletes
+- **Header**: the search field, the playable-first button, the **download queue** button (it opens the quick panel at its
+  downloads list; a badge counts the games waiting or downloading), the **Sort** and **Filters** pills, the **X** that deletes
   the tab shown, and right of it the **Power** button, which opens the quick panel with the power menu (Exit
   PlayOut, Minimise, Sleep, Restart, Shut down), volume and brightness. The Settings tab keeps the Power button at
   the top right. Section 9.
-- **Grid**: the tab's games as covers, with the focused game's art blurred behind the bands. Cards show the cover,
+- **Grid**: the tab's games as covers. The top and bottom bands are one dark navy whatever game is focused. Cards show the cover,
   the store badge and a focus ring when you navigate with a gamepad or keyboard.
 - **Bottom band**: **Library Import** (adding games, store accounts) and the button hints.
 - **Settings** is the first tab (or **Menu** / **Start** from anywhere); **Search** is **View** or the search field.
@@ -2168,6 +2169,9 @@ The controller rumbles briefly on activation when _Vibration_ is on and the cont
   games show as usual: the button only moves games, it never hides one. The rail and the D-pad jump through the
   installed games' sections first, then the others'; the rail's **Not inst** entry jumps to the first game that is not
   installed (and **Play** back). It is on for every new tab and is kept with each tab; press it to turn it off.
+- **Download queue** (the round button with the numbered list, right of **Playable first**): opens the quick panel at
+  its downloads list, where you can pause, resume, reorder or remove the games waiting to download. While games wait
+  or download, a badge on the button counts them.
 - **Sort** (listed alphabetically, in Spanish too): **A-Z** (the default for a new tab), **Difficulty**, **H.L.T.B.**, **Played - Most**,
   **Played - Recently**, **Popularity**, **Recently Added**, **Release**, **Reviews** and **Size**. Tabs that used the old _Playable First_ order now use **Played - Recently**
   with **Playable first** on, which is the same order (a tab that had it reversed loses the reverse, as
