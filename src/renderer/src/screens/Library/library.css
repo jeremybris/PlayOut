@@ -15,6 +15,25 @@
   animation: library-enter var(--dur-screen) var(--ease-enter);
 }
 
+/* Icons for tabs on: the tab band is 28u taller for the bigger icon bubbles, and the header and grid move down with it */
+.library-page--tab-icons {
+  --library-tab-icons-extra: calc(28 * var(--u));
+  --library-band-h: calc(72.5 * var(--u) + var(--library-tab-icons-extra));
+  --library-header-top: calc(88.5 * var(--u) + var(--library-tab-icons-extra));
+  --library-grid-top: calc(169.5 * var(--u) + var(--library-tab-icons-extra));
+}
+
+/* a store's badge (its brand-coloured coin) fills more of the bubble, leaving a silver ring around it */
+.library__tab-choice .badge {
+  width: calc(42 * var(--u)) !important;
+  height: calc(42 * var(--u)) !important;
+}
+
+/* the row of icon bubbles is as tall as the bubbles (62u), not one text line */
+.library-page--tab-icons .library__tab-icons {
+  height: calc(62 * var(--u));
+}
+
 /* while the settings and the library load (App.tsx StartupScreen): the page colour and a spinner, no tab yet */
 .startup-screen {
   position: absolute;
@@ -168,7 +187,7 @@
  */
 /*
  * icons that carry their own colour (lib/filterColors.ts: genres, online, local multiplayer, controls, custom filters,
- * Hidden) were picked to read on the dark Filters menu, many of them pale; on the white disc they are darkened and
+ * Hidden) were picked to read on the dark Filters menu, many of them pale; on the silver bubble they are darkened and
  * deepened so they still read (the menus keep the light colours)
  */
 .library__tab-choice [style*='color'] svg,
@@ -207,15 +226,22 @@
 .library__tab-choice {
   display: inline-flex;
   flex: none;
-  zoom: 0.8125;
-  /* a white disc behind each icon, so every icon reads on the navy band; a line icon (drawn in currentColor) takes
-     the band's navy on it. Tabs only: the Filters menus draw their icons on their own grey. */
+  /* the Filters sub-menus' 40u icons drawn 1.15x (46u), each in a 54u (62u drawn) silver bubble, so every icon reads
+     on the navy band; a line icon (drawn in currentColor) takes the band's navy on it. Tabs only: the Filters menus
+     draw their icons on their own grey. */
+  zoom: 1.15;
   align-items: center;
   justify-content: center;
-  width: calc(48 * var(--u));
-  height: calc(48 * var(--u));
+  width: calc(54 * var(--u));
+  height: calc(54 * var(--u));
   border-radius: 50%;
-  background: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  background:
+    radial-gradient(circle at 32% 22%, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0) 45%),
+    linear-gradient(160deg, #f3f5f8 0%, #d3d8df 42%, #aeb5bf 58%, #e2e6eb 100%);
+  box-shadow:
+    inset 0 calc(-2 * var(--u)) calc(4 * var(--u)) rgba(70, 80, 100, 0.35),
+    0 calc(2 * var(--u)) calc(5 * var(--u)) rgba(0, 0, 0, 0.45);
   color: var(--library-band-ink);
 }
 

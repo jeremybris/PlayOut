@@ -682,7 +682,7 @@ export function LibraryScreen(): ReactElement {
 
   return (
     <FocusContext.Provider value={focusKey}>
-      <div ref={ref} className="library-page">
+      <div ref={ref} className={cx('library-page', tabIcons && 'library-page--tab-icons')}>
         <div className="library__band">
           <TabStrip
             tabs={tabs}

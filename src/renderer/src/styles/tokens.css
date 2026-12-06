@@ -319,7 +319,7 @@
   --library-grid-gap: calc(36 * var(--u));
   /* the Library's top and bottom bands: one navy from the Sly 2 cover's night sky, a touch bluer to the right */
   --library-band-bg: linear-gradient(90deg, #181a29 0%, #161a2d 50%, #181d36 100%);
-  /* line icons on the tabs' white discs */
+  /* line icons on the tabs' silver bubbles */
   --library-band-ink: #171b2e;
   /* the A-Z rail's gap to the screen's right edge, and its width */
   --library-rail-edge: calc(16 * var(--u) + var(--safe-x));

@@ -172,8 +172,11 @@ describe('TabStrip "Icons for tabs"', () => {
     expect(row).toEqual(['platform:snes', '+', 'platform:no-such-system', '+', 'platform:psx'])
   })
 
-  it('draws the icons on white discs and darkens the pale tinted ones so they read on white', () => {
-    expect(libraryCss).toMatch(/\.library__tab-choice\s*\{[^}]*background:\s*#ffffff/)
+  it('draws the icons in silver bubbles, the band taller to fit, and darkens the pale tinted ones', () => {
+    expect(libraryCss).toMatch(
+      /\.library__tab-choice\s*\{[^}]*zoom:\s*1\.15[^}]*linear-gradient\(160deg/
+    )
+    expect(libraryCss).toMatch(/\.library-page--tab-icons\s*\{[^}]*--library-band-h:/)
     expect(libraryCss).toMatch(
       /\.library__tab-choice \[style\*='color'\] svg,\s*\.library__tab-choice svg\[style\*='color'\]\s*\{[^}]*filter:\s*brightness\(0\.6\)/
     )
