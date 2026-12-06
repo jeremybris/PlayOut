@@ -20,7 +20,7 @@ import type {
   SteamDlcInfo,
   SteamDlcResult,
   EmulatorStatus,
-  Game,
+  GameDetails,
   GameUserPatch,
   ImportOwnedResult,
   ImportResult,
@@ -28,7 +28,7 @@ import type {
   InstallQueueEntry,
   InstallResult,
   LaunchResult,
-  LibrarySnapshot,
+  LibraryGame,
   LocalDeletePlan,
   LocalDeleteOptions,
   Ps3UpdateResult,
@@ -56,7 +56,8 @@ import type {
   CoopPlan,
   DiscoveredHost,
   PairedHost,
-  RemoteLibrary,
+  ScreenLibrarySnapshot,
+  ScreenRemoteLibrary,
   StreamingStatus,
   CoopStatus
 } from './types'
@@ -87,18 +88,27 @@ import type { VrModRelease, VrModsView } from './vr-mods'
 
 export interface PlayOutApi {
   // --- library -------------------------------------------------------------
-  getLibrary(): Promise<LibrarySnapshot>
-  getGame(id: string): Promise<Game | null>
-  updateGame(id: string, patch: GameUserPatch): Promise<Game>
+  getLibrary(): Promise<ScreenLibrarySnapshot>
+  /**
+   * A game as the screens get it (shared/library-game.ts): the library's games leave out the long fields only the
+   * game page shows; getGameDetails has those.
+   */
+  getGame(id: string): Promise<LibraryGame | null>
+  /**
+   * The game page's long fields (description, short description, Steam store screenshots) as shown: the cloud's and
+   * the user's own edit laid over, for this PC's games and a paired host's (`remote:` id). Null for an unknown game.
+   */
+  getGameDetails(id: string): Promise<GameDetails | null>
+  updateGame(id: string, patch: GameUserPatch): Promise<LibraryGame>
   /** A game's metadata layers (scraped, cloud, the user's own edit) for the Edit sheet (shared/metadata-edit.ts). */
   getMetadataLayers(id: string): Promise<MetadataLayers>
   /**
    * Save the user's own corrections: each field given replaces that field of the game's edit; the fields of `clear`
    * lose theirs (one save). Returns the game as shown.
    */
-  setMetadataEdit(id: string, edit: MetadataEdit, clear?: MetadataEditField[]): Promise<Game>
+  setMetadataEdit(id: string, edit: MetadataEdit, clear?: MetadataEditField[]): Promise<LibraryGame>
   /** Remove the user's edit of `fields` (all when absent): they fall back to the cloud, else the scrapers. */
-  clearMetadataEdit(id: string, fields?: MetadataEditField[]): Promise<Game>
+  clearMetadataEdit(id: string, fields?: MetadataEditField[]): Promise<LibraryGame>
   // --- metadata cloud (shared/metadata-cloud.ts; Settings › Metadata › Cloud metadata) ---------------------
   /** Sync state, owner token state (never the token) and queued suggestions. Changes arrive as 'metadata-cloud:status'. */
   getMetadataCloudStatus(): Promise<MetadataCloudStatus>
@@ -167,9 +177,9 @@ export interface PlayOutApi {
     title?: string
     args?: string
     cwd?: string
-  }): Promise<Game>
+  }): Promise<LibraryGame>
   /** Scan a folder for executables that look like games and add them; returns the added games. */
-  addGamesFromFolder(folder: string): Promise<Game[]>
+  addGamesFromFolder(folder: string): Promise<LibraryGame[]>
 
   // --- store accounts / installs (ARCHITECTURE.md §4.8) -----------------------
   /** One status per store, in STORE_SOURCES order. Changes arrive through 'accounts:changed'. */
@@ -262,7 +272,7 @@ export interface PlayOutApi {
    */
   refreshMetadata(ids?: string[], options?: { force?: boolean }): Promise<{ queued: number }>
   searchMetadata(gameId: string, query: string): Promise<MetadataCandidate[]>
-  applyMetadata(gameId: string, candidate: MetadataCandidate): Promise<Game>
+  applyMetadata(gameId: string, candidate: MetadataCandidate): Promise<LibraryGame>
   /** Steam games: the Steam Web API (signed-in account or Settings key). ROMs: RetroAchievements. */
   getAchievements(gameId: string): Promise<AchievementsInfo | null>
   /**
@@ -274,12 +284,12 @@ export interface PlayOutApi {
    * The game panel opened: measure an installed game that has no size yet, or fetch the store's storage requirement
    * for one that is not installed. Resolves with the game afterwards.
    */
-  refreshInstallSize(gameId: string): Promise<Game | null>
+  refreshInstallSize(gameId: string): Promise<LibraryGame | null>
   /**
    * A Steam game's panel is open: read the players online now (Steam's Web API, again after ten minutes) and the
    * all-time peak (SteamCharts, again after a day). Resolves with the game afterwards (null for other games).
    */
-  refreshLivePlayers(gameId: string): Promise<Game | null>
+  refreshLivePlayers(gameId: string): Promise<LibraryGame | null>
   /**
    * The Library shows the Active Players sort: read the latest player count of every Steam game from SteamCharts (one
    * game at a time, skipping counts younger than six hours). Resolves when the run is through; the games arrive as
@@ -299,7 +309,7 @@ export interface PlayOutApi {
     gameId: string,
     kind: 'cover' | 'hero' | 'logo' | 'icon',
     filePath: string | null
-  ): Promise<Game>
+  ): Promise<LibraryGame>
 
   // --- settings --------------------------------------------------------------
   getSettings(): Promise<Settings>
@@ -628,6 +638,17 @@ export interface PlayOutApi {
   findStreamingHosts(): Promise<DiscoveredHost[]>
   /** PlayOut's first start on this PC: the PlayOut hosts found on the network, to offer pairing with one ([] else). */
   firstStartHosts(): Promise<DiscoveredHost[]>
+  /**
+   * The main window's page parking (main/window-park.ts). The page holds it while an editor or a progress dialog is
+   * open (true) and lets it go (false); no-op where there is no main window to park (Android, the mock).
+   */
+  setParkHold(hold: boolean): Promise<void>
+  /** Where the user is (open pages, search), kept in memory while the page is parked. */
+  setParkResumeState(state: import('./types').ParkResumeState): Promise<void>
+  /** On load: where the user was before the page was parked; null when this load is not a return from parking. */
+  takeParkResumeState(): Promise<import('./types').ParkResumeState | null>
+  /** On load: the notices kept while the page was parked (taken once); the page gets events from now on. */
+  takeParkedNotices(): Promise<import('./parked-notices').ParkedNotice[]>
   /** Client: pair with the host at `address` (IP or name, optional :port) using the PIN it shows. */
   pairStreamingHost(address: string, pin: string): Promise<PairedHost>
   /** Client: forget a paired host (also unpairs on the host when it can be reached). */
@@ -635,9 +656,9 @@ export interface PlayOutApi {
   /** A paired host's internet address or name (null forgets it); its games are fetched again from there. */
   setStreamingHostAddress(hostId: string, address: string | null): Promise<StreamingStatus>
   /** Client: the paired hosts' games (host-only games and this PC's games a host also has). */
-  getRemoteLibrary(): Promise<RemoteLibrary>
+  getRemoteLibrary(): Promise<ScreenRemoteLibrary>
   /** Client: ask every paired host for its games again. */
-  refreshRemoteLibrary(): Promise<RemoteLibrary>
+  refreshRemoteLibrary(): Promise<ScreenRemoteLibrary>
   /**
    * Client: stream a game from a host (progress on 'streaming:session'). `gameId` is a `remote:` id, or this PC's
    * game id with `hostId` (a game both PCs have). Resolves once Moonlight started; rejects when it cannot start.
@@ -770,6 +791,7 @@ export interface PlayOutApi {
 export const API_METHODS = [
   'getLibrary',
   'getGame',
+  'getGameDetails',
   'updateGame',
   'getMetadataLayers',
   'setMetadataEdit',
@@ -948,6 +970,10 @@ export const API_METHODS = [
   'removeStreamingClient',
   'findStreamingHosts',
   'firstStartHosts',
+  'setParkHold',
+  'setParkResumeState',
+  'takeParkResumeState',
+  'takeParkedNotices',
   'pairStreamingHost',
   'removeStreamingHost',
   'setStreamingHostAddress',

@@ -16,12 +16,12 @@ import { useT } from '../i18n'
 import { setFocus } from '../input/focus'
 import { Toggle } from '../components/Toggle'
 import { displayTitle } from '../lib/library'
-import { useLibraryStore } from '../state/library'
 import { useSettingsStore } from '../state/settings'
 import { CustomProfileEditor } from './CustomProfileEditor'
 import { DynamicTdpControls } from './DynamicTdpControls'
 import { useOverlayStore } from './overlayStore'
 import { ChoiceCard, OverlayGroup } from './parts'
+import { useRunningGame } from './runningGame'
 import { useRunningGameId } from './shared'
 import {
   dynamicAvailable,
@@ -56,7 +56,7 @@ export function ProfileSection(): ReactElement {
   const settings = useSettingsStore((s) => s.settings)
   const update = useSettingsStore((s) => s.update)
   const gameId = useRunningGameId()
-  const game = useLibraryStore((s) => (gameId ? s.byId.get(gameId) : undefined))
+  const game = useRunningGame()
   const [editing, setEditing] = useState(false)
   const [installing, setInstalling] = useState(false)
   const t = useT()

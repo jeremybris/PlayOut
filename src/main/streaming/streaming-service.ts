@@ -210,6 +210,7 @@ import {
   type UpnpGateway
 } from './upnp'
 import { tMain } from '../i18n'
+import { screenRemoteLibrary } from '../../shared/library-game'
 
 /**
  * Streaming (ARCHITECTURE.md §4.13): the one service that ties the streaming modules together. As a host it runs
@@ -488,6 +489,11 @@ export interface StreamingService {
   scanHosts(): Promise<void>
   streamGame(gameId: string, hostId?: string): Promise<void>
   stopStream(): Promise<void>
+  /**
+   * Whether this PC streams a game from a host right now (Moonlight started, also before the session reads
+   * 'streaming'): the main window's parking (window-park.ts) treats it like a local game.
+   */
+  streamActive?(): boolean
   /**
    * Make a host-only game (`remote:` id) a favourite or not on its host(s) (the favourites sync), then show it. Rejects
    * while the sync is off here, or when none of its hosts takes it (unreachable, or an older PlayOut).
@@ -4195,7 +4201,9 @@ export function createStreamingService(deps: StreamingServiceDeps): StreamingSer
       ...new Set(remote.games.filter((g) => g.source === 'rom').map((g) => g.platformId))
     ]
     if (systems.length) deps.registerSystemPlatforms?.(systems)
-    if (!disposed) events.emit('streaming:library', remote)
+    // The screens get the games without the game page's long fields (shared/library-game.ts; api.getGameDetails has
+    // them); `remote` itself stays whole for main (remoteLibrary, the achievements, the downloads).
+    if (!disposed) events.emit('streaming:library', screenRemoteLibrary(remote))
   }
 
   async function ensureMoonlight(): Promise<void> {
@@ -4912,6 +4920,7 @@ export function createStreamingService(deps: StreamingServiceDeps): StreamingSer
   // =================================================================================================================
 
   return {
+    streamActive: () => stream !== null,
     filesBeingSent: () => server?.filesBeingSent?.() ?? [],
     stopUpdatesFetch: (gameId) => stopUpdatesFetch(gameId, true),
     holdEmulationSync() {

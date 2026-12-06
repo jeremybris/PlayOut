@@ -36,7 +36,9 @@ export class SessionsStore {
           ...(dropped.length ? { dropped } : {})
         }
       },
-      debounceMs: 1000
+      debounceMs: 1000,
+      // Every play session ever, read only by PlayOut: no indentation.
+      compact: true
     })
   }
 

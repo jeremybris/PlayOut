@@ -1,4 +1,4 @@
-import type { Game, GameMetadata, InstallProgress } from '@shared/types'
+import type { Game, GameDetails, InstallProgress } from '@shared/types'
 import type { RecompExecutables } from '@shared/recomp'
 import {
   playableHere,
@@ -28,6 +28,7 @@ import { Modal } from '../../components/Modal'
 import { Pill } from '../../components/Pill'
 import { PlatformBadge, RecompBadge } from '../../components/PlatformBadge'
 import { useActionHandlers } from '../../hooks/useActionHandlers'
+import { useGameDetails } from '../../hooks/useGameDetails'
 import { useFocusableControl } from '../../hooks/useFocusableControl'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
 import { isFocusWithin, setFocus } from '../../input/focus'
@@ -258,8 +259,11 @@ export function GameDetailModal({ gameId, onClose }: GameDetailModalProps): Reac
       .getAchievements(gameIdForAchievements)
       .catch((err) => log.warn('recompilation achievements failed', err))
   }, [achievementsRecomp, gameIdForAchievements])
+  // The description and the Steam store screenshots are not in the library the screens keep: asked for here, for the
+  // game shown (a converted ROM's or a downloaded host game's new id included), and again when it changes.
+  const { details, loaded: detailsLoaded } = useGameDetails(game?.id)
   // The collapsed description is clamped by CSS; "More" appears only while that clamp hides text.
-  const description = game ? describe(game.metadata) : null
+  const description = details ? describe(details) : null
   const descriptionRef = useRef<HTMLParagraphElement | null>(null)
   const [descriptionClamped, setDescriptionClamped] = useState(false)
   useLayoutEffect(() => {
@@ -719,7 +723,15 @@ export function GameDetailModal({ gameId, onClose }: GameDetailModalProps): Reac
           onClose={() => setAchievementsOpen(false)}
         />
       ) : (
-        <div className={cx('gdetail__text', descriptionOpen && 'gdetail__text--expanded')}>
+        // Held unseen for the moment the details take to arrive (the panel's opening), so the chips above the
+        // description do not jump up when it comes.
+        <div
+          className={cx(
+            'gdetail__text',
+            descriptionOpen && 'gdetail__text--expanded',
+            !detailsLoaded && 'gdetail__text--pending'
+          )}
+        >
           <div className="gdetail__chips">
             {/* The genres and the Steam tags (strongest first) add their Genre choice to the Library's current tab
                 (pressed again: off); a genre or tag Filters > Genre does not offer stays plain. The store opens the
@@ -819,7 +831,7 @@ export function GameDetailModal({ gameId, onClose }: GameDetailModalProps): Reac
               />
             ) : null}
           </div>
-          <SteamScreenshots game={game} />
+          <SteamScreenshots game={game} saved={details?.steamScreenshots?.items} />
         </div>
       )}
 
@@ -1051,7 +1063,7 @@ export function GameDetailModal({ gameId, onClose }: GameDetailModalProps): Reac
  * The description to show: the full text (the CSS clamp keeps it to --modal-desc-lines until expanded),
  * falling back to the short one; null when the game has neither.
  */
-function describe(meta: GameMetadata): string | null {
+function describe(meta: GameDetails): string | null {
   const full = meta.description?.trim() ?? ''
   const short = meta.shortDescription?.trim() ?? ''
   return full || short || null

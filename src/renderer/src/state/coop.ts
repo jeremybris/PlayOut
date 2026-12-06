@@ -5,7 +5,7 @@ import { t } from '../i18n'
 import { coopRiskNames } from '../lib/coop'
 import { displayTitle } from '../lib/library'
 import { createLog } from '../lib/log'
-import { useUiStore } from './ui'
+import { showEventToast, useUiStore, type EventToast } from './ui'
 
 const log = createLog('coop')
 
@@ -33,11 +33,17 @@ api.on('coop:progress', (progress) => {
   if (progress.stage !== 'tools' && progress.total === 0) void refreshCoopStatus()
 })
 
+/** A Co-Op session's news: its error, or what it is starting. */
+export function coopSessionToast(event: CoopSessionEvent): EventToast | null {
+  if (event.state === 'error' && event.message)
+    return { text: event.message, kind: 'error', durationMs: 8000 }
+  if (event.state === 'starting' && event.message) return { text: event.message }
+  return null
+}
+
 api.on('coop:session', (event) => {
   useCoopStore.setState((s) => ({ sessions: { ...s.sessions, [event.gameId]: event } }))
-  const toast = useUiStore.getState().toast
-  if (event.state === 'error' && event.message) toast(event.message, 'error', 8000)
-  else if (event.state === 'starting' && event.message) toast(event.message)
+  showEventToast(coopSessionToast(event))
 })
 
 export async function refreshCoopStatus(): Promise<CoopStatus | null> {

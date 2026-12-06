@@ -196,6 +196,13 @@ export interface NativeOpsDeps {
   log: Logger
   /** A runner that has already run NATIVE_INIT (tests); by default a dedicated worker is created and owned. */
   runner?: PsRunner
+  /**
+   * The owned worker's PowerShell host closes after this long unused (ps-worker.ts `idleMs`); unset = kept. Its
+   * first call after that pays the start and the C# compile again (1-3 s).
+   */
+  idleMs?: number
+  /** Keep the owned host however long it rests (a game runs: the overlay, Home button and sleep must be quick). */
+  keepWarm?: () => boolean
 }
 
 /**
@@ -370,7 +377,14 @@ function psQuote(value: string): string {
 export function createNativeOps(deps: NativeOpsDeps): NativeOps {
   const { log } = deps
   let owned: PsWorker | null = null
-  const runner: PsRunner = deps.runner ?? (owned = createPsWorker({ log, init: NATIVE_INIT }))
+  const runner: PsRunner =
+    deps.runner ??
+    (owned = createPsWorker({
+      log,
+      init: NATIVE_INIT,
+      idleMs: deps.idleMs,
+      keepWarm: deps.keepWarm
+    }))
 
   async function activate(hwnd: string): Promise<boolean> {
     if (!isHwnd(hwnd)) throw new Error(`Not a window handle: ${hwnd}`)

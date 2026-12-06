@@ -13,6 +13,11 @@ export interface SystemService {
   /** Start periodic polling; `onStatus` receives every refreshed status. */
   start(onStatus: (status: SystemStatus) => void, intervalMs?: number): void
   stop(): void
+  /**
+   * Stop the poll only: the listener stays (a status() call, e.g. the overlay's battery, still sends 'system:status')
+   * and so does the PowerShell host, which closes on its own once idle. Hidden to the tray. Omitted = stop().
+   */
+  pause?(): void
   setVolume(level: number): Promise<void>
   setMuted(muted: boolean): Promise<void>
   setBrightness(percent: number): Promise<void>

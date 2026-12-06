@@ -25,6 +25,7 @@ import { useLibraryStore } from '../../state/library'
 import { useStreamingStore } from '../../state/streaming'
 import { findGame } from '../../lib/streaming'
 import './customFilter.css'
+import { useParkHold } from '../../hooks/useParkHold'
 
 const KEY = 'custom-filter'
 const key = (part: string): string => `${KEY}:${part}`
@@ -54,6 +55,8 @@ export function CustomFilterDialog({
   onClose
 }: CustomFilterDialogProps): ReactElement {
   const t = useT()
+  // The filter being written lives only on this page: it is kept while the dialog is open.
+  useParkHold()
   const filters = useCustomFilters()
   const editing = filterId ? filters.find((f) => f.id === filterId) : undefined
   const byId = useLibraryStore((s) => s.byId)

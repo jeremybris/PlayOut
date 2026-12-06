@@ -19,7 +19,9 @@ import {
   type TabChoice
 } from '../lib/libraryTabs'
 import { LIBRARY_SETTINGS_TAB, type LibraryTab } from '../lib/libraryView'
+import { api } from '../api/client'
 import { t } from '../i18n'
+import { isOverlayPage } from '../lib/overlayPage'
 import { currentSettings, useSettingsStore } from './settings'
 import { DEFAULT_LIBRARY_FILTERS, useUiStore, type LibraryFilters } from './ui'
 
@@ -406,9 +408,33 @@ export function flushLibraryTabs(): void {
   }
 }
 
+/**
+ * Set by 'window:unloading' (main/window-park.ts), sent only once a park goes ahead, right before the parked page
+ * loads: the saves were written at 'window:parking', and the unload that follows must not write again (its call would
+ * reach main from the parked page, which main refuses). A park called off sends no 'window:unloading', so the page's
+ * next real unload still saves.
+ */
+let unloadingForPark = false
+
+/** The page unloads (beforeunload, pagehide): the pending saves are written, unless a park already wrote them. */
+export function flushOnUnload(): void {
+  if (!unloadingForPark) flushLibraryTabs()
+}
+
+/** 'window:unloading': the parked page loads next; the saves are written now and not again at the unload. */
+export function onWindowUnloading(): void {
+  flushLibraryTabs()
+  unloadingForPark = true
+}
+
 if (typeof window !== 'undefined') {
-  window.addEventListener('beforeunload', flushLibraryTabs)
-  window.addEventListener('pagehide', flushLibraryTabs)
+  window.addEventListener('beforeunload', flushOnUnload)
+  window.addEventListener('pagehide', flushOnUnload)
+  // Only the main window's page is parked; the overlay pages load this module too and ignore it.
+  if (!isOverlayPage()) {
+    api.on('window:parking', () => flushLibraryTabs())
+    api.on('window:unloading', onWindowUnloading)
+  }
 }
 
 // ---- start -----------------------------------------------------------------------------------------------------
@@ -472,6 +498,7 @@ export function resetLibraryTabsForTests(): void {
   tabsTimer = positionsTimer = scrollTimer = null
   pendingTabs = null
   seenTabs = null
+  unloadingForPark = false
 }
 
 /**

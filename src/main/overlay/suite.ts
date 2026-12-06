@@ -61,6 +61,9 @@ import { tMain } from '../i18n'
 /** How often the foreground is checked while the in-game overlay is shown. */
 export const INGAME_FOREGROUND_POLL_MS = 1000
 
+/** The native helpers' PowerShell host closes after this long unused, outside a session only. */
+const NATIVE_IDLE_MS = 10 * 60_000
+
 export interface OverlaySuiteDeps {
   settings: {
     get(): Settings
@@ -183,9 +186,15 @@ export interface OverlaySuite {
 
 export function createOverlaySuite(deps: OverlaySuiteDeps): OverlaySuite {
   const log = deps.log('overlay')
-  const native: NativeOps = createNativeOps({ log: deps.log('native') })
   /** A game PlayOut launched runs: from the session events, else (before the first one) the launcher. */
   let gameRunning: boolean | null = null
+  // Its PowerShell host (with compiled C#) closes after 10 minutes unused, but never during a session: opening the
+  // overlay, the Home button's foreground reads and the sleep freeze must not wait for it to start again.
+  const native: NativeOps = createNativeOps({
+    log: deps.log('native'),
+    idleMs: NATIVE_IDLE_MS,
+    keepWarm: () => inSession()
+  })
   /**
    * A stream PlayOut started (Moonlight, streaming-service.ts) is connecting or playing. It counts as a session for
    * the overlay, the Home button, touch swipe and the Game Bar override: the remote game is PlayOut's own. Power

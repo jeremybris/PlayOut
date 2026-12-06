@@ -223,3 +223,27 @@ describe('the test run after Delete: held images', () => {
     expect(folder.message).not.toContain('game card')
   })
 })
+
+describe('Not now kept for the run', () => {
+  it('survives the page loading again (a return from parking): neither question comes back', async () => {
+    const kept = new Map<string, string>()
+    vi.stubGlobal('sessionStorage', {
+      getItem: (k: string) => kept.get(k) ?? null,
+      setItem: (k: string, v: string) => void kept.set(k, v),
+      removeItem: (k: string) => void kept.delete(k)
+    })
+    try {
+      dismissRecompImageOffer('zelda-iso')
+      dismissRecompHeld({ holdId: 'aaaaaa-000002', decidedAt: '2026-11-18T10:00:03.000Z' })
+      // The page loads again: fresh modules, only sessionStorage is left.
+      vi.resetModules()
+      const reloaded = await import('./recompImage')
+      expect(reloaded.useRecompImageStore.getState().dismissed).toContain('zelda-iso')
+      expect(reloaded.useRecompHeldStore.getState().dismissed).toContain(
+        'aaaaaa-000002@2026-11-18T10:00:03.000Z'
+      )
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+})

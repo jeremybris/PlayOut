@@ -48,6 +48,7 @@ import { useStreamingStore } from '../../state/streaming'
 import { useUiStore } from '../../state/ui'
 import { GenresTagsField, GenresTagsSearch } from './GenresTagsField'
 import { PcSaveFolderRow } from './PcSaveFolderRow'
+import { useParkHold } from '../../hooks/useParkHold'
 
 const log = createLog('game-edit')
 
@@ -209,6 +210,8 @@ export interface GameEditSheetProps {
  */
 export function GameEditSheet({ game, onClose }: GameEditSheetProps): ReactElement {
   const t = useT()
+  // The user's edits live only on this page: it is kept while the sheet is open.
+  useParkHold()
   const toast = useUiStore((s) => s.toast)
   const [layers, setLayers] = useState<MetadataLayers | null>(null)
   const [failed, setFailed] = useState(false)

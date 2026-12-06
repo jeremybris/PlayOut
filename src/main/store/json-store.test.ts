@@ -32,6 +32,38 @@ describe('JsonStore', () => {
     expect(await fs.readdir(dir)).toEqual(['a.json'])
   })
 
+  it('writes indented by default and without indentation when compact', async () => {
+    const pretty = new JsonStore<{ a: { b: number } }>({
+      file: join(dir, 'pretty.json'),
+      defaults: () => ({ a: { b: 1 } })
+    })
+    const compact = new JsonStore<{ a: { b: number } }>({
+      file: join(dir, 'compact.json'),
+      defaults: () => ({ a: { b: 1 } }),
+      compact: true
+    })
+    await Promise.all([pretty.load(), compact.load()])
+    await Promise.all([pretty.flush(), compact.flush()])
+    expect(await fs.readFile(join(dir, 'pretty.json'), 'utf8')).toBe(
+      '{\n  "a": {\n    "b": 1\n  }\n}'
+    )
+    expect(await fs.readFile(join(dir, 'compact.json'), 'utf8')).toBe('{"a":{"b":1}}')
+    const again = new JsonStore<{ a: { b: number } }>({
+      file: join(dir, 'compact.json'),
+      defaults: () => ({ a: { b: 0 } })
+    })
+    expect(await again.load()).toEqual({ a: { b: 1 } })
+  })
+
+  it('removes its temp file when a write fails', async () => {
+    // A folder where the file should be: the temp file is written, the rename over the folder fails.
+    const file = join(dir, 'blocked.json')
+    await fs.mkdir(file)
+    const store = new JsonStore<{ n: number }>({ file, defaults: () => ({ n: 1 }) })
+    expect(await store.tryFlush()).toBe(false)
+    expect((await fs.readdir(dir)).sort()).toEqual(['blocked.json'])
+  })
+
   it('still writes every maxWaitMs while sets keep arriving faster than the debounce', async () => {
     const file = join(dir, 'd.json')
     const store = new JsonStore<{ n: number }>({

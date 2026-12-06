@@ -20,12 +20,16 @@ export function onStoreWriteError(sink: ((file: string, err: unknown) => void) |
   writeErrorSink = sink
 }
 
-/** JSON for a store file; a BigInt (a 64-bit id that slipped into the data) is written as its decimal string. */
-function serialize(data: unknown): string {
+/**
+ * JSON for a store file; a BigInt (a 64-bit id that slipped into the data) is written as its decimal string. Indented
+ * unless `compact` (the big machine-read stores: indentation is about 11 MB of a 55 MB library file, and a 20-35 MB
+ * bigger short-lived string and buffer on every save). Readers do not care: every one goes through JSON.parse.
+ */
+function serialize(data: unknown, compact = false): string {
   return JSON.stringify(
     data,
     (_key, value: unknown) => (typeof value === 'bigint' ? value.toString() : value),
-    2
+    compact ? undefined : 2
   )
 }
 
@@ -46,6 +50,11 @@ export interface JsonStoreOptions<T> {
    * `debounceMs`.
    */
   maxWaitMs?: number
+  /**
+   * Write without indentation. For big stores only a program reads (library, sessions, game database, metadata cloud
+   * cache); small files people may open by hand (settings, accounts ...) stay indented.
+   */
+  compact?: boolean
 }
 
 /**
@@ -229,11 +238,21 @@ export class JsonStore<T> {
     if (traced) trace('start')
     await fs.mkdir(dirname(file), { recursive: true })
     const tmp = `${file}.${process.pid}.tmp`
-    const text = serialize(this.data)
-    if (traced) trace(`serialized ${text.length.toLocaleString('en-US')} chars`)
-    await fs.writeFile(tmp, text, 'utf8')
-    if (traced) trace('temp file written')
-    await fs.rename(tmp, file)
+    try {
+      // Scoped so the (up to 50 MB) text can be collected while the rename waits.
+      {
+        const text = serialize(this.data, this.options.compact)
+        if (traced) trace(`serialized ${text.length.toLocaleString('en-US')} chars`)
+        await fs.writeFile(tmp, text, 'utf8')
+      }
+      if (traced) trace('temp file written')
+      await fs.rename(tmp, file)
+    } catch (err) {
+      // A failed write or rename (a full disk, an antivirus lock) must not leave the temp file behind: one per failed
+      // save piled up. The next write starts a new one anyway.
+      await fs.rm(tmp, { force: true }).catch(() => undefined)
+      throw err
+    }
     const ms = Date.now() - started
     if (traced || ms > 2000) trace(`saved${ms > 2000 ? ' (slow)' : ''}`)
   }

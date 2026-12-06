@@ -4,11 +4,10 @@ import { Chip } from '../components/Chip'
 import { useT } from '../i18n'
 import { formatClock } from '../lib/format'
 import { displayTitle } from '../lib/library'
-import { useLibraryStore } from '../state/library'
 import { useSettingsStore } from '../state/settings'
 import { useSystemStore } from '../state/system'
 import { useOverlayStore } from './overlayStore'
-import { useRunningGameId } from './shared'
+import { useRunningGame } from './runningGame'
 import { fpsChip, fpsChipTitle, profileChip, wattsChip } from './text'
 import { usePolling } from './usePolling'
 
@@ -39,8 +38,7 @@ export function OverlayHeader({ title }: { title: string }): ReactElement {
   const refreshLive = useOverlayStore((s) => s.refreshLive)
   const settings = useSettingsStore((s) => s.settings)
   const battery = useSystemStore((s) => s.status?.battery ?? null)
-  const gameId = useRunningGameId()
-  const game = useLibraryStore((s) => (gameId ? s.byId.get(gameId) : undefined))
+  const game = useRunningGame()
   const clock = useClock(settings?.ui.clock24h ?? false)
   usePolling(refreshLive, LIVE_INTERVAL_MS, open)
   const t = useT()

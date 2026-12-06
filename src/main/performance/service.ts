@@ -211,7 +211,9 @@ export function profileConfig(
 const SID_SCRIPT = '[Security.Principal.WindowsIdentity]::GetCurrent().User.Value'
 
 function defaultIo(deps: PerformanceServiceDeps): PerformanceIo {
-  const worker = createPsWorker({ log: deps.log, init: PERF_NATIVE_INIT })
+  // Its PowerShell host closes after 5 minutes unused (a game's power profile and Dynamic TDP keep it busy, so in
+  // practice while PlayOut rests) and starts again with the next call.
+  const worker = createPsWorker({ log: deps.log, init: PERF_NATIVE_INIT, idleMs: 5 * 60_000 })
   // Resolved like the elevated scripts do (the known folder), never from %ProgramData%; read-only use here.
   let helperDir: Promise<string> | null = null
   const getHelperDir = (): Promise<string> => {

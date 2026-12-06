@@ -23,6 +23,12 @@ const PROGRESS_INTERVAL_MS = 500
 const MIRROR_PARALLEL = 6
 /** The mirror failing this many thumbnails in a row is left alone for the rest of the pass (Steam takes over). */
 const MIRROR_FAILURES_BEFORE_STOP = 10
+/**
+ * The mirror's manifest (about 25 MB parsed) is let go this long after the last pass that used it. Not at the end of
+ * each pass: any library change kicks a pass, and a game whose list keeps failing makes each one a first-time setup
+ * again, so freeing it at once would download the manifest from Drive on every library update.
+ */
+export const MIRROR_RELEASE_AFTER_MS = 5 * 60 * 1000
 
 type Record_ = NonNullable<GameMetadata['steamScreenshots']>
 
@@ -102,6 +108,8 @@ export interface SteamScreenshotsService {
   forGame(gameId: string): Promise<SteamScreenshot[] | null>
   /** Resolves once no pass is running (tests). */
   idle(): Promise<void>
+  /** Let the mirror's manifest go now, unless a pass uses it (the main window parked: main/window-park.ts). */
+  trim(): void
   dispose(): void
 }
 
@@ -117,6 +125,20 @@ export function createSteamScreenshots(deps: SteamScreenshotsDeps): SteamScreens
   /** The current pass's mirror (null: not a first-time setup, or the mirror failed too often). */
   let mirror: ScreenshotMirror | null = null
   let mirrorFailedInRow = 0
+  /** Lets the mirror's manifest go once no pass has used it for a while. */
+  let releaseTimer: ReturnType<typeof setTimeout> | null = null
+  function cancelRelease(): void {
+    if (releaseTimer) clearTimeout(releaseTimer)
+    releaseTimer = null
+  }
+  function releaseLater(used: ScreenshotMirror): void {
+    cancelRelease()
+    releaseTimer = setTimeout(() => {
+      releaseTimer = null
+      used.release?.()
+    }, MIRROR_RELEASE_AFTER_MS)
+    releaseTimer.unref?.()
+  }
 
   async function mirrored(appId: number): Promise<MirrorEntry | null> {
     if (!mirror) return null
@@ -287,7 +309,11 @@ export function createSteamScreenshots(deps: SteamScreenshotsDeps): SteamScreens
     let downloaded = 0
     // A first-time setup (a game never read) takes what it can from the Drive mirror.
     mirror = deps.mirror && due.some((g) => !g.metadata.steamScreenshots) ? deps.mirror : null
+    // The mirror this pass loaded: released after it even when failures switch `mirror` off part-way through.
+    const used = mirror
     mirrorFailedInRow = 0
+    // The manifest this pass needs stays (a pass close behind the last one does not download it again).
+    if (mirror) cancelRelease()
     if (mirror) log.info('Steam screenshots: first-time setup, using the Drive mirror')
     try {
       for (const [index, stale] of due.entries()) {
@@ -313,6 +339,7 @@ export function createSteamScreenshots(deps: SteamScreenshotsDeps): SteamScreens
         }
       }
     } finally {
+      if (used && !disposed) releaseLater(used)
       mirror = null
       if (!disposed) deps.emit({ done: 0, total: 0 })
     }
@@ -358,8 +385,15 @@ export function createSteamScreenshots(deps: SteamScreenshotsDeps): SteamScreens
     async idle() {
       while (running) await running
     },
+    trim() {
+      if (running || !releaseTimer) return
+      cancelRelease()
+      deps.mirror?.release?.()
+    },
     dispose() {
       disposed = true
+      cancelRelease()
+      deps.mirror?.release?.()
     }
   }
 }

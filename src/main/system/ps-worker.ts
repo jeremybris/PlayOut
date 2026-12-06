@@ -42,6 +42,14 @@ export interface PsWorkerOptions {
   init?: string
   /** Executable to spawn; tests use a bogus name to exercise the one-shot fallback. */
   exe?: string
+  /**
+   * End the powershell.exe process after this long with nothing to run (a resting PowerShell host holds 40-90 MB of
+   * system RAM, more with compiled Add-Type code); the next `run` starts a new one (about 1 s, plus the init
+   * script). Not a crash and not `dispose()`: the worker stays usable. Unset = the process is kept until disposed.
+   */
+  idleMs?: number
+  /** While this answers true the idle process is kept anyway (native ops during a game: the overlay must be quick). */
+  keepWarm?: () => boolean
 }
 
 interface Job {
@@ -121,6 +129,8 @@ export function unavailablePsWorker(): PsWorker {
  * with delimited JSON lines. A fresh process costs ~1 s per call on this machine; the warm worker answers most
  * probes in 10-100 ms. The process is restarted when it exits or a command times out; after three restarts within
  * a minute, commands run in one-shot processes (`runPowerShell`) for a minute before the worker is tried again.
+ * With `idleMs` the process is also ended after that long with nothing queued or running (no crash: the next command
+ * just starts a new one).
  */
 export function createPsWorker(options: PsWorkerOptions): PsWorker {
   // Off Windows there is no PowerShell: every script fails at once as 'unavailable' (callers already treat that as
@@ -134,6 +144,7 @@ export function createPsWorker(options: PsWorkerOptions): PsWorker {
   let session: Session | null = null
   let inFlight: Job | null = null
   let timer: NodeJS.Timeout | null = null
+  let idleTimer: NodeJS.Timeout | null = null
   let seq = 0
   let disposed = false
   let cooldownUntil = 0
@@ -148,6 +159,55 @@ export function createPsWorker(options: PsWorkerOptions): PsWorker {
   function clearTimer(): void {
     if (timer) clearTimeout(timer)
     timer = null
+  }
+
+  function clearIdle(): void {
+    if (idleTimer) clearTimeout(idleTimer)
+    idleTimer = null
+  }
+
+  /** Close the session the friendly way (`exit` on stdin, killed after a grace period); never counted as a crash. */
+  function closeSession(s: Session): void {
+    if (s.ended) return
+    s.ended = true
+    if (session === s) session = null
+    try {
+      s.proc.stdin!.end('exit\n')
+    } catch (err) {
+      log.debug(`powershell worker stdin close failed: ${(err as Error).message}`)
+    }
+    const grace = setTimeout(() => {
+      if (s.proc.exitCode === null && s.proc.signalCode === null) s.proc.kill()
+    }, EXIT_GRACE_MS)
+    grace.unref()
+  }
+
+  /**
+   * (Re)start the idle countdown: only with a session, an empty queue and nothing in flight (the init job counts as
+   * in flight), all checked again when it fires. Closing marks the session ended first, so its exit is no crash.
+   */
+  function armIdle(): void {
+    clearIdle()
+    const idleMs = options.idleMs
+    if (!idleMs || disposed || !session || inFlight || queue.length) return
+    idleTimer = setTimeout(() => {
+      idleTimer = null
+      const s = session
+      if (disposed || !s || s.ended || inFlight || queue.length) return
+      let warm = false
+      try {
+        warm = options.keepWarm?.() ?? false
+      } catch {
+        /* a failing check means "not needed" */
+      }
+      if (warm) {
+        armIdle()
+        return
+      }
+      log.debug(`powershell worker idle for ${idleMs / 1000} s; closing it until the next command`)
+      closeSession(s)
+    }, idleMs)
+    idleTimer.unref()
   }
 
   function recordCrash(): void {
@@ -286,6 +346,7 @@ export function createPsWorker(options: PsWorkerOptions): PsWorker {
   }
 
   function send(s: Session, job: Job): void {
+    clearIdle()
     inFlight = job
     job.session = s
     s.proc.stdin!.write(envelope(job.id, job.script) + '\n')
@@ -339,7 +400,11 @@ export function createPsWorker(options: PsWorkerOptions): PsWorker {
       }
       return
     }
-    if (inFlight || queue.length === 0) return
+    if (inFlight) return
+    if (queue.length === 0) {
+      armIdle()
+      return
+    }
     if (!session && !startSession()) {
       pump()
       return
@@ -372,6 +437,7 @@ export function createPsWorker(options: PsWorkerOptions): PsWorker {
       if (disposed) return
       disposed = true
       clearTimer()
+      clearIdle()
       const s = session
       session = null
       if (inFlight) {
@@ -380,18 +446,7 @@ export function createPsWorker(options: PsWorkerOptions): PsWorker {
       }
       for (const job of queue.splice(0))
         settle(job, undefined, new PsError('disposed', 'PowerShell worker disposed'))
-      if (s && !s.ended) {
-        s.ended = true
-        try {
-          s.proc.stdin!.end('exit\n')
-        } catch (err) {
-          log.debug(`powershell worker stdin close failed: ${(err as Error).message}`)
-        }
-        const grace = setTimeout(() => {
-          if (s.proc.exitCode === null && s.proc.signalCode === null) s.proc.kill()
-        }, EXIT_GRACE_MS)
-        grace.unref()
-      }
+      if (s) closeSession(s)
     }
   }
 }

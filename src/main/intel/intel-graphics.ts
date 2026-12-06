@@ -251,7 +251,8 @@ export function createIntelGraphics(deps: { log: Logger; runner?: PsRunner }): I
 
   function getRunner(): PsRunner {
     if (!runner) {
-      worker = createPsWorker({ log, init: INTEL_INIT })
+      // Asked only when the tile shows or a profile changes: the host closes after 2 minutes unused.
+      worker = createPsWorker({ log, init: INTEL_INIT, idleMs: 2 * 60_000 })
       runner = worker
     }
     return runner

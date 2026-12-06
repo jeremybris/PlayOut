@@ -10,7 +10,11 @@ export const WEB_API = 'https://api.steampowered.com'
 const CDN_BASE = 'https://cdn.cloudflare.steamstatic.com/steam/apps'
 const STORE_PAGE = 'https://store.steampowered.com/app'
 const APPDETAILS_TTL_MS = 24 * 60 * 60 * 1000
-const APPDETAILS_CACHE_MAX = 500
+/**
+ * The cache only has to spare a second store read for one game (the screenshot list, then the search and fetch of a
+ * metadata refresh); 500 store pages held 10-20 MB of HTML until the app closed.
+ */
+export const APPDETAILS_CACHE_MAX = 50
 const MAX_SCREENSHOTS = 8
 const HEAD_TIMEOUT_MS = 10_000
 
@@ -51,6 +55,15 @@ export interface SteamAppDetails {
   /** HTML lists; an empty array when the app has none. */
   pc_requirements?: { minimum?: string; recommended?: string } | unknown[]
   background?: string
+  /**
+   * Set on what loadSteamAppDetails hands out (trimAppDetails): the HTML description and requirements are dropped,
+   * `descriptionText` and `storageBytes` stand for them (absent: the page has none).
+   */
+  trimmed?: true
+  /** The description already as text (about_the_game, else detailed_description). */
+  descriptionText?: string
+  /** steamStorageRequirement's figure. */
+  storageBytes?: number
 }
 
 type AppDetailsEnvelope = Record<string, { success?: boolean; data?: SteamAppDetails } | undefined>
@@ -253,7 +266,9 @@ export function steamScreenshotsOf(data: Pick<SteamAppDetails, 'screenshots'>): 
 
 /** Pure mapping of an appdetails `data` block to PlayOut metadata and the canonical CDN art URLs. */
 export function mapSteamAppDetails(appId: number, data: SteamAppDetails): ScrapedResult {
-  const description = htmlToText(data.about_the_game) ?? htmlToText(data.detailed_description)
+  const description = data.trimmed
+    ? data.descriptionText
+    : (htmlToText(data.about_the_game) ?? htmlToText(data.detailed_description))
   const shortDescription = htmlToText(data.short_description)
   const metacritic = data.metacritic?.score
   const website = data.website?.trim()
@@ -295,17 +310,94 @@ export function mapSteamAppDetails(appId: number, data: SteamAppDetails): Scrape
 // HTTP
 // ---------------------------------------------------------------------------
 
-const appDetailsCache = new Map<number, { at: number; data: SteamAppDetails | null }>()
-
-function remember(appId: number, data: SteamAppDetails | null): void {
-  if (appDetailsCache.size >= APPDETAILS_CACHE_MAX) {
-    const oldest = appDetailsCache.keys().next().value
-    if (oldest !== undefined) appDetailsCache.delete(oldest)
+/**
+ * Only what PlayOut reads of a store page (mapSteamAppDetails, the screenshot list, the storage figure, the release
+ * date): a page is 15-30 KB, mostly description and requirements HTML, and this keeps 3-6 KB. The description is kept
+ * as text, never dropped, so a metadata fetch after the screenshot read of the same game still gets it.
+ */
+export function trimAppDetails(data: SteamAppDetails): SteamAppDetails {
+  if (data.trimmed) return data
+  const description = htmlToText(data.about_the_game) ?? htmlToText(data.detailed_description)
+  const storage = steamStorageRequirement(data)
+  const movie = data.movies?.[0]
+  const sizes = (
+    m: { '480'?: string; max?: string } | undefined
+  ): { '480'?: string; max?: string } => ({
+    ...(m?.['480'] ? { '480': m['480'] } : {}),
+    ...(m?.max ? { max: m.max } : {})
+  })
+  return {
+    trimmed: true,
+    ...(data.type !== undefined ? { type: data.type } : {}),
+    ...(data.name !== undefined ? { name: data.name } : {}),
+    ...(data.steam_appid !== undefined ? { steam_appid: data.steam_appid } : {}),
+    ...(description ? { descriptionText: description } : {}),
+    ...(data.short_description ? { short_description: data.short_description } : {}),
+    ...(data.website ? { website: data.website } : {}),
+    ...(data.developers ? { developers: data.developers } : {}),
+    ...(data.publishers ? { publishers: data.publishers } : {}),
+    ...(typeof data.metacritic?.score === 'number'
+      ? { metacritic: { score: data.metacritic.score } }
+      : {}),
+    ...(data.categories
+      ? { categories: data.categories.map((c) => ({ id: c.id, description: c.description })) }
+      : {}),
+    ...(data.genres
+      ? { genres: data.genres.map((g) => ({ id: g.id, description: g.description })) }
+      : {}),
+    ...(data.screenshots
+      ? {
+          screenshots: data.screenshots.map((sh) => ({
+            id: sh.id,
+            ...(sh.path_thumbnail ? { path_thumbnail: sh.path_thumbnail } : {}),
+            ...(sh.path_full ? { path_full: sh.path_full } : {})
+          }))
+        }
+      : {}),
+    ...(movie
+      ? { movies: [{ id: movie.id, mp4: sizes(movie.mp4), webm: sizes(movie.webm) }] }
+      : {}),
+    ...(data.release_date
+      ? {
+          release_date: {
+            ...(data.release_date.coming_soon !== undefined
+              ? { coming_soon: data.release_date.coming_soon }
+              : {}),
+            ...(data.release_date.date !== undefined ? { date: data.release_date.date } : {})
+          }
+        }
+      : {}),
+    ...(storage !== undefined ? { storageBytes: storage } : {})
   }
-  appDetailsCache.set(appId, { at: Date.now(), data })
 }
 
-/** appdetails for one app; null when Steam has no store page for it. Cached for 24 h (Steam serves max-age=3600). */
+const appDetailsCache = new Map<number, { at: number; data: SteamAppDetails | null }>()
+
+/** Kept in the order read: expired entries are swept from the front on every insert, then the oldest past the cap. */
+function remember(appId: number, data: SteamAppDetails | null): void {
+  const at = Date.now()
+  appDetailsCache.delete(appId)
+  for (const [id, entry] of appDetailsCache) {
+    if (at - entry.at < APPDETAILS_TTL_MS) break
+    appDetailsCache.delete(id)
+  }
+  while (appDetailsCache.size >= APPDETAILS_CACHE_MAX) {
+    const oldest = appDetailsCache.keys().next().value
+    if (oldest === undefined) break
+    appDetailsCache.delete(oldest)
+  }
+  appDetailsCache.set(appId, { at, data })
+}
+
+/** Test hook: how many store pages are cached. */
+export function steamCacheSize(): number {
+  return appDetailsCache.size
+}
+
+/**
+ * appdetails for one app, trimmed (trimAppDetails); null when Steam has no store page for it. Cached for 24 h
+ * (Steam serves max-age=3600).
+ */
 export async function loadSteamAppDetails(appId: number): Promise<SteamAppDetails | null> {
   const cached = appDetailsCache.get(appId)
   if (cached && Date.now() - cached.at < APPDETAILS_TTL_MS) return cached.data
@@ -316,7 +408,10 @@ export async function loadSteamAppDetails(appId: number): Promise<SteamAppDetail
     retries: 2
   })
   const entry = envelope?.[String(appId)]
-  const data = entry?.success && entry.data && typeof entry.data === 'object' ? entry.data : null
+  const data =
+    entry?.success && entry.data && typeof entry.data === 'object'
+      ? trimAppDetails(entry.data)
+      : null
   remember(appId, data)
   return data
 }
@@ -558,12 +653,13 @@ export function parseStorageRequirement(html: string | undefined): number | unde
 
 /** Steam's storage requirement for an app: the recommended list's, else the minimum's. */
 export function steamStorageRequirement(data: SteamAppDetails): number | undefined {
+  if (data.trimmed) return data.storageBytes
   const req = data.pc_requirements
   if (!req || Array.isArray(req)) return undefined
   return parseStorageRequirement(req.recommended) ?? parseStorageRequirement(req.minimum)
 }
 
-/** Test hook: forget cached appdetails. */
+/** Forget cached appdetails (tests; the main window parked: main/window-park.ts). */
 export function clearSteamCaches(): void {
   appDetailsCache.clear()
 }

@@ -100,7 +100,9 @@ describe('mock api', () => {
       genres: g?.metadata.genres,
       description: g?.metadata.description
     })
-    const expected = { genres: ['Edited'], description: 'Mine' }
+    // The description is not in the screens' games (as main sends them): getGameDetails has it, edit laid over.
+    const expected = { genres: ['Edited'], description: undefined }
+    expect(await api.getGameDetails(game.id)).toEqual({ description: 'Mine' })
     expect(shown(await api.setCustomMedia(game.id, 'cover', 'C:\\art\\cover.png'))).toEqual(
       expected
     )
@@ -1182,16 +1184,19 @@ describe('mock api', () => {
       const api = createMockApi({ search: '' })
       const libraries: string[] = []
       api.on('streaming:library', (lib) =>
-        libraries.push(lib.games.find((g) => g.source === 'rom')?.metadata.description ?? '')
+        libraries.push(lib.games.find((g) => g.source === 'rom')?.user.titleOverride ?? '')
       )
       const rom = (await api.getRemoteLibrary()).games.find((g) => g.source === 'rom')!
       const before = await api.getMetadataLayers(rom.id)
       expect(before.local).toEqual({})
       expect(before.scraped.title).toBe(rom.title)
       const shown = await api.setMetadataEdit(rom.id, { description: 'Mine', title: 'MMX' })
-      expect(shown).toMatchObject({ id: rom.id, metadata: { description: 'Mine' } })
+      expect(shown.id).toBe(rom.id)
       expect(shown.user.titleOverride).toBe('MMX')
-      expect(libraries.at(-1)).toBe('Mine')
+      expect(libraries.at(-1)).toBe('MMX')
+      // As main: the screens' games leave the description out; the game page reads it with getGameDetails.
+      expect(shown.metadata.description).toBeUndefined()
+      expect(await api.getGameDetails(rom.id)).toMatchObject({ description: 'Mine' })
       expect((await api.getMetadataLayers(rom.id)).local).toEqual({
         title: 'MMX',
         description: 'Mine'
@@ -1202,7 +1207,7 @@ describe('mock api', () => {
       await api.downloadRemoteRom(rom.id)
       await vi.advanceTimersByTimeAsync(ROM_DOWNLOAD_MS + 1_000)
       const local = (await api.getLibrary()).games.find((g) => g.title === rom.title)!
-      expect(local.metadata.description).toBe('Mine')
+      expect((await api.getGameDetails(local.id))?.description).toBe('Mine')
       expect((await api.getMetadataLayers(local.id)).local).toEqual({ description: 'Mine' })
     })
 

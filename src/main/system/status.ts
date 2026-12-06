@@ -67,7 +67,8 @@ export function createSystemService(options: SystemServiceOptions): SystemServic
 
   function ps(): PsRunner {
     if (options.ps) return options.ps
-    if (!worker) worker = createPsWorker({ log, init: WORKER_INIT })
+    // Polled every 15 s while the poll runs; once it stops (hidden to the tray) the host closes after a minute.
+    if (!worker) worker = createPsWorker({ log, init: WORKER_INIT, idleMs: 60_000 })
     return worker
   }
 
@@ -176,6 +177,11 @@ export function createSystemService(options: SystemServiceOptions): SystemServic
       listener = onStatus
       tick()
       timer = setInterval(tick, Math.max(1_000, intervalMs))
+    },
+
+    pause() {
+      if (timer) clearInterval(timer)
+      timer = null
     },
 
     stop() {

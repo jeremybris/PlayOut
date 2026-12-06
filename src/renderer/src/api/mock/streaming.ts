@@ -19,6 +19,8 @@ import type {
   Game,
   GameMetadata,
   GameMedia,
+  GameDetails,
+  LibraryGame,
   PairedComputer,
   PairedHost,
   PlaySession,
@@ -31,6 +33,7 @@ import type {
   StreamingStatus,
   StreamingToolStatus
 } from '@shared/types'
+import { gameDetails, libraryGame, screenRemoteLibrary } from '@shared/library-game'
 import { steamArt } from './art'
 import { ROMS_ROOT, daysAgo, sortTitle } from './data'
 import type { MockEmitter } from './emitter'
@@ -74,8 +77,10 @@ export interface StreamingMock {
    */
   metadata: {
     layers: (gameId: string) => MetadataLayers | null
-    set: (gameId: string, edit: MetadataEdit, clear?: MetadataEditField[]) => Game | null
-    clear: (gameId: string, fields?: MetadataEditField[]) => Game | null
+    set: (gameId: string, edit: MetadataEdit, clear?: MetadataEditField[]) => LibraryGame | null
+    clear: (gameId: string, fields?: MetadataEditField[]) => LibraryGame | null
+    /** The game page's long fields of a host-only game as shown (api.getGameDetails). */
+    details: (gameId: string) => GameDetails | null
   }
   rom: {
     check: (gameId: string) => { title: string; hostName: string }
@@ -466,7 +471,9 @@ export function createStreamingMock(deps: StreamingMockDeps): StreamingMock {
       updatedAt: remoteUpdatedAt
     }
   }
-  const emitLibrary = (): void => emitter.emit('streaming:library', remoteLibrary())
+  // The screens get the games without the game page's long fields, as main sends them (shared/library-game.ts).
+  const emitLibrary = (): void =>
+    emitter.emit('streaming:library', screenRemoteLibrary(remoteLibrary()))
   // A recompilation-only card made or merged: its original on the hosts is matched again (main rebuilds on every
   // library change).
   emitter.on('library:changed', (change) => {
@@ -767,13 +774,13 @@ export function createStreamingMock(deps: StreamingMockDeps): StreamingMock {
       return status()
     },
     async getRemoteLibrary() {
-      return remoteLibrary()
+      return screenRemoteLibrary(remoteLibrary())
     },
     async refreshRemoteLibrary() {
       await sleep(400)
       remoteUpdatedAt = now()
       for (const h of hosts.values()) h.host.lastSeen = remoteUpdatedAt
-      const library = remoteLibrary()
+      const library = screenRemoteLibrary(remoteLibrary())
       emitter.emit('streaming:library', library)
       emitStatus()
       // The play time sync: each host's (one, fixed) session of every game both PCs have, counted once here.
@@ -869,7 +876,8 @@ export function createStreamingMock(deps: StreamingMockDeps): StreamingMock {
       if (Object.keys(next).length) remoteEdits.set(found.game.id, next)
       else remoteEdits.delete(found.game.id)
       emitLibrary()
-      return remoteShown(gameId)
+      const shown = remoteShown(gameId)
+      return shown ? libraryGame(shown) : null
     },
     clear(gameId, fields) {
       const found = gameId.startsWith('remote:') ? findRemote(gameId) : null
@@ -879,7 +887,12 @@ export function createStreamingMock(deps: StreamingMockDeps): StreamingMock {
       if (Object.keys(next).length) remoteEdits.set(found.game.id, next)
       else remoteEdits.delete(found.game.id)
       emitLibrary()
-      return remoteShown(gameId)
+      const shown = remoteShown(gameId)
+      return shown ? libraryGame(shown) : null
+    },
+    details(gameId) {
+      const shown = remoteShown(gameId)
+      return shown ? gameDetails(shown) : null
     }
   }
 

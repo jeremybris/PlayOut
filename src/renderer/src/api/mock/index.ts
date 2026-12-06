@@ -28,6 +28,7 @@ import {
   type EmulatorStatus,
   type Game,
   type GameUserData,
+  type LibraryGame,
   type ImportOwnedResult,
   type InstallProgress,
   type InstallQueueEntry,
@@ -62,6 +63,7 @@ import {
   ownedGames,
   signedOutAccounts
 } from './accounts'
+import { gameDetails, libraryGame } from '@shared/library-game'
 import { fileUrl } from './art'
 import {
   DETECTED_CLIENTS,
@@ -232,7 +234,9 @@ export const HLTB_MOCK_STEP_MS = 800
 const HLTB_MOCK_MISS_RETRY_MS = 30 * 24 * 60 * 60 * 1000
 const clone = <T>(value: T): T => structuredClone(value)
 /** A game as main shows it: the user's metadata edit laid over (the browser mock has no metadata cloud). */
-const view = (game: Game): Game => effectiveGame(clone(game))
+const fullView = (game: Game): Game => effectiveGame(clone(game))
+/** A game as the screens get it from main: without the game page's long fields (getGameDetails has them). */
+const view = (game: Game): LibraryGame => libraryGame(fullView(game))
 const now = (): string => new Date().toISOString()
 const log = (...args: unknown[]): void => console.info('[mock]', ...args)
 const reportError = (err: unknown): void => console.error('[mock] background job failed', err)
@@ -1460,6 +1464,11 @@ export function createMockApi(options: MockOptions = {}): PlayOutApi {
       const game = games.get(id)
       return game ? view(game) : null
     },
+    async getGameDetails(id) {
+      if (id.startsWith('remote:')) return streaming.metadata.details(id)
+      const game = games.get(id)
+      return game ? gameDetails(fullView(game)) : null
+    },
     async getMetadataLayers(id) {
       // A paired host's game: the streaming mock keeps its edit (main: remote-edits.ts).
       if (id.startsWith('remote:')) {
@@ -1720,6 +1729,19 @@ export function createMockApi(options: MockOptions = {}): PlayOutApi {
     },
     async getEmulationFolderOffer() {
       return null
+    },
+    // The main window's parking (main/window-park.ts): there is no main window to park here.
+    async setParkHold() {
+      await sleep(0)
+    },
+    async setParkResumeState() {
+      await sleep(0)
+    },
+    async takeParkResumeState() {
+      return null
+    },
+    async takeParkedNotices() {
+      return []
     },
     async answerEmulationFolderOffer() {
       await sleep(0)

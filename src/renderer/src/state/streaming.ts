@@ -1,5 +1,6 @@
 import type {
   Game,
+  PlayOutEvents,
   RemoteGameInfo,
   RemoteLibrary,
   RomDownloadProgress,
@@ -9,6 +10,7 @@ import type {
 import { useMemo } from 'react'
 import { create } from 'zustand'
 import { api } from '../api/client'
+import { isOverlayPage } from '../lib/overlayPage'
 import { t, useLanguageStore } from '../i18n'
 import { formatBytes } from '../lib/format'
 import { displayTitle } from '../lib/library'
@@ -17,7 +19,7 @@ import { createLog } from '../lib/log'
 import { ipcErrorMessage } from './coop'
 import { romDownloadToastText } from './installQueue'
 import { useSettingsStore } from './settings'
-import { useUiStore, type ToastKind } from './ui'
+import { showEventToast, useUiStore, type EventToast, type ToastKind } from './ui'
 
 const log = createLog('streaming')
 
@@ -71,9 +73,10 @@ export const useStreamingStore = create<StreamingState>()((set, get) => ({
   },
 
   async load() {
+    // The overlay pages show no host games: they never hold a paired host's library (only the main window does).
     const [status, remote] = await Promise.allSettled([
       api.getStreamingStatus(),
-      api.getRemoteLibrary()
+      isOverlayPage() ? Promise.resolve(null) : api.getRemoteLibrary()
     ])
     if (status.status === 'fulfilled') set({ status: status.value })
     else log.warn('getStreamingStatus failed', status.reason)
@@ -183,24 +186,35 @@ function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T
 }
 
 // A paired host's logins filled the ones this PC had none of (main/streaming/host-logins.ts).
-api.on('streaming:logins', ({ hostName, services }) =>
-  useUiStore
-    .getState()
-    .toast(
-      t('state.streaming.logins', { host: hostName, services: services.join(', ') }),
-      'success'
-    )
-)
+export function streamingLoginsToast({
+  hostName,
+  services
+}: PlayOutEvents['streaming:logins']): EventToast {
+  return {
+    text: t('state.streaming.logins', { host: hostName, services: services.join(', ') }),
+    kind: 'success'
+  }
+}
+api.on('streaming:logins', (event) => showEventToast(streamingLoginsToast(event)))
 
 // A paired PC's IGDB login replaced this PC's (it works, or it is the newest: main/streaming/igdb-login-sync.ts).
-api.on('streaming:igdb-login', ({ pcName }) =>
-  useUiStore.getState().toast(t('state.streaming.igdbLogin', { pc: pcName }), 'success')
-)
+export function streamingIgdbLoginToast({
+  pcName
+}: PlayOutEvents['streaming:igdb-login']): EventToast {
+  return { text: t('state.streaming.igdbLogin', { pc: pcName }), kind: 'success' }
+}
+api.on('streaming:igdb-login', (event) => showEventToast(streamingIgdbLoginToast(event)))
 
 // A game already on this PC got its missing updates and DLC from a host (main/streaming: the background catch-up).
-api.on('streaming:updates', ({ title, hostName, files, bytes, error }) =>
-  useUiStore.getState().toast(
-    error
+export function streamingUpdatesToast({
+  title,
+  hostName,
+  files,
+  bytes,
+  error
+}: PlayOutEvents['streaming:updates']): EventToast {
+  return {
+    text: error
       ? t('state.streaming.updatesFailed', { title, host: hostName, error })
       : t('state.streaming.updatesFetched', {
           title,
@@ -208,9 +222,10 @@ api.on('streaming:updates', ({ title, hostName, files, bytes, error }) =>
           count: files,
           size: formatBytes(bytes)
         }),
-    error ? 'error' : 'success'
-  )
-)
+    kind: error ? 'error' : 'success'
+  }
+}
+api.on('streaming:updates', (event) => showEventToast(streamingUpdatesToast(event)))
 
 api.on('streaming:status', (status) => {
   const before = useStreamingStore.getState().status
@@ -221,17 +236,44 @@ api.on('streaming:status', (status) => {
   for (const c of status.host.clients)
     if (!known.has(c.id)) toast(t('state.streaming.paired', { name: c.name }), 'success')
 })
-api.on('streaming:library', (remote) => useStreamingStore.setState({ remote }))
+// Not on the overlay pages (the overlay window, the in-game page): this module loads there too, and a paired host's
+// whole library would otherwise be kept again in each of them.
+api.on('streaming:library', (remote) => {
+  if (isOverlayPage()) return
+  useStreamingStore.setState({ remote })
+})
+
+/** A stream that failed on this PC. */
+export function streamingSessionToast(session: StreamSession): EventToast | null {
+  if (session.state !== 'error') return null
+  return {
+    text: session.message || t('state.streaming.sessionFailed', { host: session.hostName }),
+    kind: 'error',
+    durationMs: 8000
+  }
+}
 
 api.on('streaming:session', (session) => {
   useStreamingStore.setState({ session })
-  if (session.state === 'error')
-    toast(
-      session.message || t('state.streaming.sessionFailed', { host: session.hostName }),
-      'error',
-      8000
-    )
+  showEventToast(streamingSessionToast(session))
 })
+
+/** A ROM download from a host that ended, or waits for its host. */
+export function streamingDownloadToast(progress: RomDownloadProgress): EventToast | null {
+  // A host that went offline mid-download keeps its turn in the install queue ("Waiting for <host>…", retried when
+  // it is back): said as news, not as an error.
+  const offline = hostOfflineWait(progress)
+  if (offline) return { text: offline, kind: 'info' }
+  if (progress.state === 'failed')
+    return {
+      text: progress.message || t('state.streaming.hostDownloadFailed'),
+      kind: 'error',
+      durationMs: 8000
+    }
+  if (progress.state === 'done')
+    return { text: progress.message || t('state.streaming.downloaded'), kind: 'success' }
+  return null
+}
 
 api.on('streaming:download', (progress) => {
   // A paused one (pauseInstall) stays with what it reached, said by the queue (no toast): it continues when resumed.
@@ -242,14 +284,7 @@ api.on('streaming:download', (progress) => {
         ? withoutKey(s.downloads, progress.gameId)
         : { ...s.downloads, [progress.gameId]: progress }
   }))
-  // A host that went offline mid-download keeps its turn in the install queue ("Waiting for <host>…", retried when
-  // it is back): said as news, not as an error.
-  const offline = hostOfflineWait(progress)
-  if (offline) toast(offline, 'info')
-  else if (progress.state === 'failed')
-    toast(progress.message || t('state.streaming.hostDownloadFailed'), 'error', 8000)
-  else if (progress.state === 'done')
-    toast(progress.message || t('state.streaming.downloaded'), 'success')
+  showEventToast(streamingDownloadToast(progress))
 })
 
 api.on('installs:queue', (entries) => {

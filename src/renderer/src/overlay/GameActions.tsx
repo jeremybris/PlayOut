@@ -5,10 +5,10 @@ import { Button } from '../components/Button'
 import { useT } from '../i18n'
 import { createLog } from '../lib/log'
 import { displayTitle } from '../lib/library'
-import { useLibraryStore } from '../state/library'
 import { useSystemStore } from '../state/system'
 import { useUiStore } from '../state/ui'
 import { useOverlayStore } from './overlayStore'
+import { useRunningGame } from './runningGame'
 import { closeOverlay } from './shared'
 
 const log = createLog('overlay-actions')
@@ -17,7 +17,9 @@ const log = createLog('overlay-actions')
 export function GameActions({ focusKey }: { focusKey: string }): ReactElement {
   const running = useSystemStore((s) => s.running)
   const overGame = useOverlayStore((s) => !!s.gameId || !!s.program)
-  const game = useLibraryStore((s) => (running ? s.byId.get(running.gameId) : undefined))
+  // The overlay's one game (overlay/runningGame.ts): only while the session's game is the one it holds.
+  const runningGame = useRunningGame()
+  const game = running && runningGame?.id === running.gameId ? runningGame : undefined
   const openModal = useUiStore((s) => s.openModal)
   const toast = useUiStore((s) => s.toast)
   const t = useT()

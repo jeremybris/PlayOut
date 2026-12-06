@@ -19,8 +19,16 @@ const screenshotFocusKey = (index: number): string => `detail:shot:${index}`
  * from Steam's store the first time (and after a month). ROM games: the screenshots their metadata brought (IGDB,
  * ScreenScraper, TheGamesDB), saved on this PC with the game (Refresh metadata fetches them again). A screenshot
  * pressed (A, Enter, click) opens the full-size viewer. Nothing shows for another game, or one without screenshots.
+ * `saved`: the list saved with the game (the game page's details, api.getGameDetails: the library the screens keep has
+ * no screenshot lists), shown until main's own answer is in.
  */
-export function SteamScreenshots({ game }: { game: Game }): ReactElement | null {
+export function SteamScreenshots({
+  game,
+  saved
+}: {
+  game: Game
+  saved?: SteamScreenshot[]
+}): ReactElement | null {
   const t = useT()
   const steam = game.source === 'steam' && !game.remote
   const rom = game.source === 'rom' && !game.remote
@@ -57,7 +65,7 @@ export function SteamScreenshots({ game }: { game: Game }): ReactElement | null 
     ? screenshotUrls(game).map((url) => ({ thumbnail: url, full: url }))
     : fetched?.gameId === game.id
       ? fetched.items
-      : (game.metadata.steamScreenshots?.items ?? [])
+      : (saved ?? [])
   const shown = items
     .filter((s) => !failed.has(s.thumbnail))
     .map((s) => (s.local && localFailed.has(s.local) ? { ...s, local: undefined } : s))

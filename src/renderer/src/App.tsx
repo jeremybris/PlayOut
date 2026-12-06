@@ -16,8 +16,8 @@ import { t, useT } from './i18n'
 import { initInput, setGamepadNeedsFocus } from './input'
 import { setInputFrozen } from './input/actions'
 import { pauseGamepadWhileOverlayOpen } from './input/overlayPause'
-import { formatPlaytime } from './lib/format'
-import { displayTitle, gamesByPlatform, recentGames, visibleGames } from './lib/library'
+
+import { gamesByPlatform, recentGames, visibleGames } from './lib/library'
 import { LIBRARY_ALL_TAB, LIBRARY_SETTINGS_TAB, libraryTabs, sortLibrary } from './lib/libraryView'
 import { createLog } from './lib/log'
 import { isolatedStep } from './lib/startup'
@@ -49,6 +49,7 @@ import {
   nextRecompHeld,
   nextRecompImageOffer,
   onRecompHeldNote,
+  recompHeldNoteToast,
   useRecompHeldStore,
   useRecompImageStore
 } from './state/recompImage'
@@ -56,8 +57,26 @@ import { activateTab, restoreLibraryTabs } from './state/libraryTabs'
 import { useSettingsStore } from './state/settings'
 import { useStreamingStore } from './state/streaming'
 import { useSystemStore } from './state/system'
-import { useUiStore, type OpenModal } from './state/ui'
+import {
+  releaseEventToasts,
+  showEventToast,
+  showForNoticeEvent,
+  useUiStore,
+  type OpenModal
+} from './state/ui'
 import { startUpgradeProgress } from './state/upgrades'
+import {
+  installEndToast,
+  replayParkedNotices,
+  sessionEndedToast,
+  titleOf
+} from './state/eventToasts'
+import { markShownWhenClosed, resumeParkedPlace } from './state/parkResume'
+import { shownThisRun } from './lib/runFlags'
+
+/** Once-a-run offers (lib/runFlags.ts). */
+const FIRST_START_KEY = 'first-start-hosts'
+const EMULATION_OFFER_KEY = 'emulation-folder-offer'
 
 const log = createLog('app')
 
@@ -163,10 +182,7 @@ export default function App(): ReactElement {
     if (offer) openModal({ type: 'recomp-image', offer })
   }, [heldItems, heldDismissed, imageOffers, imageDismissed, askingImage, openModal])
   // The check passed: the image went to the Recycle Bin.
-  useEffect(
-    () => onRecompHeldNote((note) => toast(note.message, note.ok ? 'success' : 'error')),
-    [toast]
-  )
+  useEffect(() => onRecompHeldNote((note) => showEventToast(recompHeldNoteToast({ note }))), [])
 
   useEffect(() => {
     // Upgrade toasts from the start, not only once an Upgrade menu was opened: Compress games automatically runs
@@ -182,6 +198,21 @@ export default function App(): ReactElement {
     // Each step is isolated (lib/startup): one that fails is logged and the later ones still run.
     const step = <T,>(label: string, run: () => T | Promise<T>): Promise<T | undefined> =>
       isolatedStep(label, run, (failed, err) => log.error(`initial load: ${failed} failed`, err))
+    // Asked first, before any state below: main keeps the notice events as notices until this call (it sent this
+    // page no events while it was parked, main/window-park.ts), so none is lost while the page's listeners were not
+    // there yet. Shown once the library is there (their toasts name games).
+    const parkedNotices = api
+      .takeParkedNotices()
+      .catch((err: unknown) => {
+        log.warn('takeParkedNotices failed', err)
+        return []
+      })
+      .then((notices) => {
+        // The event toasts held since the page's first line (main.tsx): main kept none (not a return from parking),
+        // so they are shown; else they are among the notices, shown below.
+        releaseEventToasts(notices.length === 0)
+        return notices
+      })
     step('settings', loadSettings)
       // The paired hosts' games (Streaming) join the library pools once they arrive.
       .then(() =>
@@ -195,27 +226,42 @@ export default function App(): ReactElement {
           step('igdb login', () => useIgdbLoginStore.getState().load())
         ])
       )
+      // What happened while the page was parked: the last few notices, as toasts.
+      .then(() => parkedNotices)
+      .then((notices) => replayParkedNotices(notices))
       // "Delete the original disc image?" questions left from before (asked one at a time below).
       .then(() => step('disc image questions', loadRecompImageOffers))
       // A disc image still kept aside from a check PlayOut did not finish (it closed) is asked about again.
       .then(() => step('held disc images', loadRecompHeldImages))
-      // PlayOut's first start on this PC: a PlayOut host on the network is offered for pairing.
-      .then(() => step('first-start hosts', () => api.firstStartHosts()))
+      // PlayOut's first start on this PC: a PlayOut host on the network is offered for pairing. Once a run (also
+      // after a return from parking, or a reload), counted once it is answered or closed: a park that unloaded it
+      // open (or before the chain got here) asks again on the return.
+      .then(() =>
+        shownThisRun(FIRST_START_KEY)
+          ? undefined
+          : step('first-start hosts', () => api.firstStartHosts())
+      )
       .then((hosts) => {
-        if (hosts?.length) openModal({ type: 'first-start-hosts', hosts })
+        if (!hosts?.length) return
+        markShownWhenClosed(openModal({ type: 'first-start-hosts', hosts }), FIRST_START_KEY)
       })
       // An Emulation folder inside PlayOut's install folder (an older setup): offered once to move it to Documents.
-      .then(() => step('emulation folder offer', () => api.getEmulationFolderOffer()))
+      .then(() =>
+        shownThisRun(EMULATION_OFFER_KEY)
+          ? undefined
+          : step('emulation folder offer', () => api.getEmulationFolderOffer())
+      )
       .then((offer) => {
-        if (offer)
-          openModal({
-            type: 'emulation-move',
-            request: { kind: 'default' },
-            offer: true,
-            // The ROM folder followed: its games are found again under the new path.
-            onDone: () =>
-              void api.scanSources(['rom']).catch((err) => log.error('rom rescan failed', err))
-          })
+        if (!offer) return
+        const id = openModal({
+          type: 'emulation-move',
+          request: { kind: 'default' },
+          offer: true,
+          // The ROM folder followed: its games are found again under the new path.
+          onDone: () =>
+            void api.scanSources(['rom']).catch((err) => log.error('rom rescan failed', err))
+        })
+        markShownWhenClosed(id, EMULATION_OFFER_KEY)
       })
       .catch((err) => log.error('initial load failed', err))
     return () => {
@@ -226,32 +272,20 @@ export default function App(): ReactElement {
   }, [loadSettings, refreshLibrary, refreshSystem, refreshInstalls, openModal])
 
   useEffect(() => {
-    const titleOf = (gameId: string): string => {
-      const game = useLibraryStore.getState().byId.get(gameId)
-      return game ? displayTitle(game) : t('app.unknownGame')
-    }
-    // The toasts' text is built when each event arrives (t() reads the language shown at that moment).
+    // The toasts' text is built when each event arrives (t() reads the language shown at that moment), by the same
+    // formatters that show the notices kept while the page was parked (state/eventToasts.ts).
     const unsubscribe = [
       api.on('launch:error', ({ gameId, error }) => {
         log.warn(`launch failed for ${gameId}: ${error.kind} ${error.message}`)
-        openModal({ type: 'launch-error', gameId, error })
+        // Kept as a notice too when it came while the page loaded back from parking: then its toast says it.
+        showForNoticeEvent(() => openModal({ type: 'launch-error', gameId, error }))
       }),
       api.on('session:started', ({ gameId }) => {
         toast(t('app.sessionStarted', { title: titleOf(gameId) }), 'success')
       }),
-      api.on('session:ended', ({ gameId, minutes }) => {
-        toast(t('app.sessionEnded', { title: titleOf(gameId), time: formatPlaytime(minutes) }))
-      }),
+      api.on('session:ended', (event) => showEventToast(sessionEndedToast(event))),
       // Background installs (§4.8): the end of a tracked install, good or bad, next to the session toasts.
-      api.on('install:progress', (progress) => {
-        if (progress.state === 'done')
-          toast(t('app.installDone', { title: titleOf(progress.gameId) }), 'success')
-        else if (progress.state === 'failed')
-          toast(
-            progress.message ?? t('app.installFailed', { title: titleOf(progress.gameId) }),
-            'error'
-          )
-      })
+      api.on('install:progress', (progress) => showEventToast(installEndToast(progress)))
     ]
     return () => {
       for (const off of unsubscribe) off()
@@ -272,6 +306,7 @@ export default function App(): ReactElement {
   })
 
   useRestoreLibraryTabs()
+  useParkResume()
   useStartScreen()
   const libraryShown = useLibraryShown()
 
@@ -317,6 +352,23 @@ function useRestoreLibraryTabs(): void {
       save: !settingsFailed
     })
   }, [loaded, settingsLoaded, libraryFailed, settingsFailed])
+}
+
+/**
+ * After a return from parking (main/window-park.ts): once the Library's tab is restored, the pages that were open
+ * open again and the search comes back. Only from then on is the place kept current in main (state/parkResume.ts).
+ */
+function useParkResume(): void {
+  const loaded = useLibraryStore((s) => s.loaded)
+  const settingsLoaded = useSettingsStore((s) => s.loaded)
+  const applied = useRef(false)
+  const stop = useRef<(() => void) | null>(null)
+  useEffect(() => () => stop.current?.(), [])
+  useEffect(() => {
+    if (applied.current || !loaded || !settingsLoaded) return
+    applied.current = true
+    stop.current = resumeParkedPlace()
+  }, [loaded, settingsLoaded])
 }
 
 /** Open the modal (or view) named by ?screen= once the data it needs is loaded. */

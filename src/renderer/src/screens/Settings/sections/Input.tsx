@@ -44,6 +44,7 @@ import { useUiStore } from '../../../state/ui'
 import { host } from '../../../lib/host'
 import { fk, log, type SectionProps } from '../common'
 import './homeButton.css'
+import { useParkHold } from '../../../hooks/useParkHold'
 
 const SECTION = 'input'
 
@@ -258,6 +259,8 @@ function ComboCaptureDialog({
   onCancel: (notice?: string) => void
 }): ReactElement {
   const t = useT()
+  // The capture reports to this page: it is kept while the capture runs.
+  useParkHold()
   const [held, setHeld] = useState<PadButton[]>([])
   /** The most buttons held at once during this capture (0: nothing was pressed). */
   const mostHeld = useRef(0)

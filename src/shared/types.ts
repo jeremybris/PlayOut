@@ -622,6 +622,40 @@ export interface LibrarySnapshot {
   generatedAt: string
 }
 
+/**
+ * The game page's long fields: the screens' library leaves them out (every game's description and Steam screenshot
+ * list, kept in each window's store, came to tens of MB) and the game page reads them with api.getGameDetails.
+ */
+export type GameDetailKey = 'description' | 'shortDescription' | 'steamScreenshots'
+/** The scrapers' own bookkeeping, which no screen reads: left out of the screens' library too. */
+export type GameBookkeepingKey =
+  | 'nameMatchRules'
+  | 'nameMatchChecked'
+  | 'rematch'
+  | 'rematchTried'
+  | 'scrapeMissed'
+  | 'coverMissing'
+
+/**
+ * A game as the screens get it (shared/library-game.ts libraryGame): the stored game as shown, without the game
+ * page's long fields and the scrapers' bookkeeping. The left-out fields are typed `never`, so a full Game cannot be
+ * given where a LibraryGame is due (tsc finds a reply that forgot libraryGame), while a LibraryGame still goes
+ * wherever a Game is read.
+ */
+export type LibraryGame = Omit<Game, 'metadata'> & {
+  metadata: Omit<GameMetadata, GameDetailKey | GameBookkeepingKey> & {
+    [K in GameDetailKey | GameBookkeepingKey]?: never
+  }
+}
+
+/** A game's long fields as shown (cloud and the user's own edit laid over): api.getGameDetails. */
+export type GameDetails = Pick<GameMetadata, GameDetailKey>
+
+/** The library as the screens get it (api.getLibrary). */
+export interface ScreenLibrarySnapshot extends Omit<LibrarySnapshot, 'games'> {
+  games: LibraryGame[]
+}
+
 // ---------------------------------------------------------------------------
 // Scanning
 // ---------------------------------------------------------------------------
@@ -1866,6 +1900,11 @@ export interface RemoteLibrary {
   updatedAt: string
 }
 
+/** The remote library as the screens get it: its games as LibraryGames (api.getGameDetails has the long fields). */
+export interface ScreenRemoteLibrary extends Omit<RemoteLibrary, 'games'> {
+  games: LibraryGame[]
+}
+
 export interface StreamSession {
   /** The game the user picked (this PC's game id or a `remote:` id). */
   gameId: string
@@ -1971,6 +2010,26 @@ export interface UpdateStatus {
 // ---------------------------------------------------------------------------
 // Events (main -> renderer)
 // ---------------------------------------------------------------------------
+
+/**
+ * Where the user was in the main window, kept in main's memory (never on disk) while its page is unloaded to save
+ * memory (main/window-park.ts) and opened again when it loads back. The Library's tab, card and scroll are in
+ * settings.ui already.
+ */
+export interface ParkResumeState {
+  /** The open pages, bottom first (only those that can be opened again from their ids). */
+  modals: ParkResumeModal[]
+  /** The Library's search text. */
+  search: string
+}
+
+export type ParkResumeModal =
+  | { type: 'detail'; gameId: string }
+  | { type: 'settings'; section?: string }
+  | { type: 'recomp'; gameId: string; recompId?: string }
+  | { type: 'recomp-browser' }
+  | { type: 'vr-browser' }
+  | { type: 'quickpanel' }
 
 export interface PlayOutEvents {
   'library:changed': {
@@ -2126,10 +2185,20 @@ export interface PlayOutEvents {
   /** The RetroAchievements account's state changed (a check, a sync, a sign-out). */
   'retroachievements:status': RetroAchievementsStatus
   'window:focus': { focused: boolean }
+  /**
+   * The main window's page is about to be unloaded to save memory (main/window-park.ts): it saves what it has pending
+   * now. Only the main window acts on it.
+   */
+  'window:parking': Record<string, never>
+  /**
+   * The parked page loads right after this (the park was not called off): the page's unload must not save again.
+   * Only the main window acts on it.
+   */
+  'window:unloading': Record<string, never>
   /** Any change of the host or client side of Streaming (tool downloads, port forwarding, pairing, hosts online). */
   'streaming:status': StreamingStatus
   /** The paired hosts' games changed (refresh, host online/offline, a client game added or removed). */
-  'streaming:library': RemoteLibrary
+  'streaming:library': ScreenRemoteLibrary
   /** A stream starting, running or ending on this PC (client). */
   'streaming:session': StreamSession
   /** A ROM download from a host, at most a few times a second. */

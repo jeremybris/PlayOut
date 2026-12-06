@@ -114,6 +114,31 @@ describe('screenshot mirror', () => {
     expect(t.fetchText).toHaveBeenCalledTimes(2)
   })
 
+  it('reads the folder and manifest again after release(), and keeps a failed read waiting', async () => {
+    const t = setup(folder(ROOT))
+    await t.mirror.forApp(620)
+    await t.mirror.forApp(620)
+    expect(t.fetchText).toHaveBeenCalledTimes(2)
+    t.mirror.release!()
+    expect((await t.mirror.forApp(620))?.list).toHaveLength(2)
+    expect(t.fetchText).toHaveBeenCalledTimes(4)
+    // A release while a read is in flight: its callers are served, but it is not kept.
+    t.mirror.release!()
+    const inFlight = t.mirror.forApp(620)
+    t.mirror.release!()
+    expect((await inFlight)?.list).toHaveLength(2)
+    await t.mirror.forApp(620)
+    expect(t.fetchText).toHaveBeenCalledTimes(8)
+    // The wait after a failed read is not cut short by a release.
+    const failing = setup(() => {
+      throw new Error('offline')
+    })
+    expect(await failing.mirror.forApp(620)).toBeNull()
+    failing.mirror.release!()
+    expect(await failing.mirror.forApp(620)).toBeNull()
+    expect(failing.fetchText).toHaveBeenCalledTimes(1)
+  })
+
   it("hands out copies, so a caller's change never reaches the manifest", async () => {
     const t = setup(folder(ROOT))
     const first = (await t.mirror.forApp(620))!

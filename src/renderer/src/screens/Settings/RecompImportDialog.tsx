@@ -32,6 +32,7 @@ import {
   searchImportCatalog,
   SKIP
 } from './recompImportText'
+import { useParkHold } from '../../hooks/useParkHold'
 
 const log = createLog('recomp-import')
 const KEY = 'recompimport'
@@ -52,6 +53,8 @@ type Step =
  */
 export function RecompImportDialog({ onClose }: { onClose: () => void }): ReactElement {
   const t = useT()
+  // The picks and the import's progress are on this page: it is kept while the dialog is open.
+  useParkHold()
   const toast = useUiStore((s) => s.toast)
   const [step, setStep] = useState<Step>({ kind: 'scanning' })
   /** The user's choice per folder: a recompilation id, or SKIP. */

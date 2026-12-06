@@ -3,7 +3,7 @@
 import type { UpgradeProgress } from '@shared/upgrades'
 import { create } from 'zustand'
 import { api } from '../api/client'
-import { useUiStore } from './ui'
+import { showEventToast, type EventToast } from './ui'
 
 interface UpgradesState {
   /** The latest progress per game (kept after it ends, so a reopened menu shows the outcome line). */
@@ -20,9 +20,15 @@ export function startUpgradeProgress(): void {
   started = true
   api.on('upgrades:progress', (p) => {
     useUpgradesStore.setState((s) => ({ progress: { ...s.progress, [p.gameId]: p } }))
-    if (p.state === 'done') useUiStore.getState().toast(p.message, 'success')
-    else if (p.state === 'failed') useUiStore.getState().toast(p.message, 'error')
+    showEventToast(upgradeToast(p))
   })
+}
+
+/** An upgrade that finished or failed. */
+export function upgradeToast(p: UpgradeProgress): EventToast | null {
+  if (p.state === 'done') return { text: p.message, kind: 'success' }
+  if (p.state === 'failed') return { text: p.message, kind: 'error' }
+  return null
 }
 
 /** The game's latest upgrade progress, if any. */

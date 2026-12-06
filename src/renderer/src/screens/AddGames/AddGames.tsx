@@ -27,6 +27,7 @@ import { useUiStore } from '../../state/ui'
 import { RomFolderStep } from './RomFolderStep'
 import { accountFocusKey } from './keys'
 import { SourceCard } from './SourceCard'
+import { useParkHold } from '../../hooks/useParkHold'
 
 const log = createLog('addgames')
 
@@ -57,6 +58,8 @@ export interface AddGamesModalProps {
  */
 export function AddGamesModal({ onClose }: AddGamesModalProps): ReactElement {
   const t = useT()
+  // A scan's progress and the sign-ins started here are on this page: it is kept while Add games is open.
+  useParkHold()
   const toast = useUiStore((s) => s.toast)
   const platforms = useLibraryStore((s) => s.platforms)
   const games = useLibraryStore((s) => s.games)

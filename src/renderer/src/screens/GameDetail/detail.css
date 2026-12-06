@@ -1716,3 +1716,9 @@ html[data-animations='off'] .gdetail__feature--busy > svg {
 .upgrademenu__gpu {
   opacity: 0.7;
 }
+
+/* the details (description, Steam screenshots) are on their way: the text block waits unseen, a moment at most
+   (hooks/useGameDetails.ts GAME_DETAILS_WAIT_MS), instead of moving up when they arrive */
+.gdetail__text--pending {
+  visibility: hidden;
+}

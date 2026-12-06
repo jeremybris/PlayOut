@@ -58,31 +58,41 @@ export type BroadcastTargets =
 /**
  * The windows to send to: the windows `targets` names, or `all()` when it names none (the bus starts before the
  * main window exists). A named window that is destroyed is skipped, never a reason to fall back to every window, so
- * the store sign-in windows still get no app events while the app is shutting down.
+ * the store sign-in windows still get no app events while the app is shutting down. `excluded` (the parked main
+ * window: window-park.ts) still counts as named, so leaving it out never falls back to every window either.
  */
 export function broadcastWindows(
   targets: BroadcastTargets,
-  all: () => readonly BroadcastTarget[]
+  all: () => readonly BroadcastTarget[],
+  excluded?: BroadcastTarget | null
 ): BroadcastTarget[] {
   const list: readonly (BroadcastTarget | null | undefined)[] = Array.isArray(targets)
     ? targets
     : [targets as BroadcastTarget | null | undefined]
   const named = list.filter((w): w is BroadcastTarget => !!w)
   const chosen = named.length ? named : all()
-  return [...new Set(chosen)].filter((w) => !w.isDestroyed())
+  return [...new Set(chosen)].filter((w) => !w.isDestroyed() && w !== excluded)
 }
 
 /**
  * Broadcast to the app's own windows: the main window and the overlay (ARCHITECTURE.md §4.8: the store sign-in
  * windows have no preload and must not receive app events). `target` is read on every emit because the windows are
  * created after the bus, and may return one window or a list. Until it returns any, and without a target, every
- * window receives the event (the pre-accounts behaviour). Loaded lazily so this module can be imported without
+ * window receives the event (the pre-accounts behaviour). `excluded` names a window left out for now (the parked main
+ * window). Loaded lazily so this module can be imported without
  * Electron.
  */
-export async function createRendererBroadcast(target?: () => BroadcastTargets): Promise<Broadcast> {
+export async function createRendererBroadcast(
+  target?: () => BroadcastTargets,
+  excluded?: () => BroadcastTarget | null | undefined
+): Promise<Broadcast> {
   const { BrowserWindow } = await import('electron')
   return (channel, message) => {
-    for (const win of broadcastWindows(target?.(), () => BrowserWindow.getAllWindows())) {
+    for (const win of broadcastWindows(
+      target?.(),
+      () => BrowserWindow.getAllWindows(),
+      excluded?.()
+    )) {
       try {
         win.webContents.send(channel, message)
       } catch {

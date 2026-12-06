@@ -1,3 +1,4 @@
+import type { ConvertStatus } from '@shared/convert'
 import type { PlayOutEvents } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -9,13 +10,18 @@ const { listeners, api } = vi.hoisted(() => {
       listeners.set(event, listener)
       return () => listeners.delete(event)
     }),
-    getConvertStatus: vi.fn()
+    getConvertStatus: vi.fn(),
+    startConvert: vi.fn()
   }
   return { listeners, api }
 })
 vi.mock('../api/client', () => ({ api }))
+const { holds } = vi.hoisted(() => ({ holds: new Set<string>() }))
+vi.mock('../hooks/useParkHold', () => ({
+  setParkHoldFor: (key: string, on: boolean) => (on ? holds.add(key) : holds.delete(key))
+}))
 
-const { trimStartedText, trimSkippedText } = await import('./convert')
+const { startWatchedConversion, trimStartedText, trimSkippedText } = await import('./convert')
 const { useUiStore } = await import('./ui')
 
 function emit<E extends keyof PlayOutEvents>(event: E, payload: PlayOutEvents[E]): void {
@@ -46,5 +52,45 @@ describe('Trim Games toasts', () => {
       'Trim Games left 3 games as they are: no Wii key'
     )
     expect(trimSkippedText('A', 'no Wii key')).toBe('Trim Games left A as it is: no Wii key')
+  })
+})
+
+describe('a conversion started from the Play menu', () => {
+  const request = { platformId: 'ps2', pairId: 'iso-chd', reversed: false, paths: ['C:/g.iso'] }
+  const status = (running: boolean, state: string): ConvertStatus =>
+    ({
+      tool: null,
+      downloading: null,
+      running,
+      items: [{ path: 'C:/g.iso', state }]
+    }) as unknown as ConvertStatus
+
+  it('holds the page from before the start, and lets it go when the run ended before main answered', async () => {
+    holds.clear()
+    useUiStore.setState({ toasts: [] })
+    api.startConvert.mockImplementationOnce(async () => {
+      // Held while main checks the paths; the run's end is reported before the answer.
+      expect(holds.has('conversion')).toBe(true)
+      emit('convert:progress', status(false, 'stopped'))
+      return status(false, 'stopped')
+    })
+    await startWatchedConversion(request, 'C:/g.iso', 'Game', 'CHD')
+    expect(holds.has('conversion')).toBe(false)
+    expect(toasts()).toEqual(['info:Converting Game was stopped'])
+  })
+
+  it('keeps the hold for a running conversion until its end, and lets it go when the start fails', async () => {
+    holds.clear()
+    useUiStore.setState({ toasts: [] })
+    api.startConvert.mockResolvedValueOnce(status(true, 'running'))
+    await startWatchedConversion(request, 'C:/g.iso', 'Game', 'CHD')
+    expect(holds.has('conversion')).toBe(true)
+    emit('convert:progress', status(false, 'done'))
+    expect(holds.has('conversion')).toBe(false)
+    expect(toasts()).toHaveLength(1)
+
+    api.startConvert.mockRejectedValueOnce(new Error('no'))
+    await expect(startWatchedConversion(request, 'C:/g.iso', 'Game', 'CHD')).rejects.toThrow('no')
+    expect(holds.has('conversion')).toBe(false)
   })
 })

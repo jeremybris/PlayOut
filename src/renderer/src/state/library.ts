@@ -3,6 +3,7 @@ import type {
   EmulatorSetupProgress,
   Game,
   HltbProgress,
+  LibraryGame,
   MetadataProgress,
   Platform,
   PlayersProgress,
@@ -13,9 +14,17 @@ import { create } from 'zustand'
 import { api } from '../api/client'
 import { createChangeCoalescer } from '../lib/changeCoalescer'
 import { createLog } from '../lib/log'
+import { isOverlayPage } from '../lib/overlayPage'
 import { useInstallsStore } from './installs'
 
 const log = createLog('library')
+
+/**
+ * The overlay's page (its window and the in-game offscreen page) imports this module too (through shared code), but
+ * must never hold the library: it keeps only the running game (overlay/runningGame.ts). There `refresh` loads nothing
+ * and 'library:changed' patches nothing, so a scan's full-library event never sends the overlay a second copy.
+ */
+const overlayPage = isOverlayPage()
 
 /** Quiet time after a 'library:changed' before a refresh, and the longest an event waits for one. */
 const CHANGE_DEBOUNCE_MS = 150
@@ -99,6 +108,10 @@ export const useLibraryStore = create<LibraryState>()((set, get) => ({
   playersScan: { stage: 'reading', done: 0, total: 0 },
   artScan: { stage: 'cover', done: 0, total: 0 },
   refresh() {
+    if (overlayPage) {
+      log.warn('refresh() in the overlay page ignored: the overlay keeps only the running game')
+      return Promise.resolve()
+    }
     if (inFlight) {
       dirty = true
       return inFlight
@@ -169,7 +182,7 @@ const changes = createChangeCoalescer({
     if (!state.loaded) return
     Promise.all(ids.map((id) => api.getGame(id)))
       .then((games) => {
-        const found = games.filter((g): g is Game => g !== null)
+        const found = games.filter((g): g is LibraryGame => g !== null)
         const gone = ids.filter((_id, i) => games[i] === null)
         useLibraryStore.getState().applyGames(found, gone)
         // A game back under an id it moved away from (a recompilation's own card made again) is that game again.
@@ -191,6 +204,8 @@ const changes = createChangeCoalescer({
   }
 })
 api.on('library:changed', (payload) => {
+  // Both paths (the full refresh and the per-game fetches) stay off in the overlay; see `overlayPage`.
+  if (overlayPage) return
   if (payload.movedTo && Object.keys(payload.movedTo).length)
     useLibraryStore.setState((s) => {
       const movedTo = { ...s.movedTo, ...payload.movedTo }

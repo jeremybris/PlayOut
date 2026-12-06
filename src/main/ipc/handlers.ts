@@ -1,4 +1,5 @@
-import { app, BrowserWindow, dialog, shell } from 'electron'
+import { app, BrowserWindow, shell } from 'electron'
+import { showOpenDialog } from '../open-dialogs'
 import { DYNAMIC_FPS, POWER_CHOICES, type PowerChoice } from '../../shared/overlay'
 import type { Ps3UpdateService } from '../emulation/ps3-update-service'
 import { FRAME_LIMIT_MAX, type PerfOverlayLevel } from '../../shared/overlay-extras'
@@ -52,6 +53,13 @@ import type { PcSavesService } from '../pc-saves/service'
 import type { VrModsService } from '../vr-mods/service'
 import type { StreamingService } from '../streaming/streaming-service'
 import { parseRemoteGameId } from '../streaming/remote-library'
+import {
+  gameDetails,
+  libraryGame,
+  libraryGames,
+  screenRemoteLibrary,
+  screenSnapshot
+} from '../../shared/library-game'
 import type { LocalDeleteService } from '../services/local-delete'
 import type { SteamDlcService } from '../steam-dlc/service'
 import type { UpgradesService } from '../upgrades/service'
@@ -143,6 +151,14 @@ export interface AppServices {
   }
   /** The app's own Exit: hides to the tray while Minimize to tray is on, quits otherwise (main/tray.ts). */
   exitApp(): void
+  /**
+   * The main window's page parking (main/window-park.ts): the renderer's hold, its resume state and the notices kept
+   * while parked. Absent where there is no main window to park (Android): the calls do nothing.
+   */
+  windowPark?: Pick<
+    import('../window-park').WindowPark,
+    'setHold' | 'setResumeState' | 'takeResumeState' | 'takeNotices'
+  >
   /** Shows the Windows touch keyboard; implemented in index.ts. */
   showTouchKeyboard(): Promise<void>
 }
@@ -153,6 +169,26 @@ const POWER_MODES = ['efficiency', 'balanced', 'performance'] as const
 const SETTINGS_PAGES = ['bluetooth', 'wifi', 'sound', 'display', 'power', 'gamepad'] as const
 
 const idSchema = z.string().min(1).max(500)
+/** The main window's resume state (shared/types.ts ParkResumeState): only pages that open again from their ids. */
+const parkResumeSchema = z.object({
+  modals: z
+    .array(
+      z.discriminatedUnion('type', [
+        z.object({ type: z.literal('detail'), gameId: idSchema }),
+        z.object({ type: z.literal('settings'), section: z.string().max(100).optional() }),
+        z.object({
+          type: z.literal('recomp'),
+          gameId: idSchema,
+          recompId: z.string().max(500).optional()
+        }),
+        z.object({ type: z.literal('recomp-browser') }),
+        z.object({ type: z.literal('vr-browser') }),
+        z.object({ type: z.literal('quickpanel') })
+      ])
+    )
+    .max(20),
+  search: z.string().max(500)
+})
 /** Steam DLC app ids to turn off (setSteamDlc). */
 const steamDlcIdsSchema = z.array(z.number().int().positive()).max(2000)
 /** An Upgrade menu action (src/shared/upgrades.ts UpgradeAction). */
@@ -298,16 +334,28 @@ export function createHandlers(s: AppServices): ApiHandlers {
 
   return {
     // --- library -------------------------------------------------------------
+    // Every game sent to the screens goes through libraryGame (shared/library-game.ts): the long fields only the game
+    // page shows stay here and come with getGameDetails. LibraryService itself keeps giving main the full games.
     async getLibrary() {
-      return s.library.snapshot()
+      return screenSnapshot(s.library.snapshot())
     },
     async getGame(id) {
-      return s.library.getGameView(idSchema.parse(id)) ?? null
+      const game = s.library.getGameView(idSchema.parse(id))
+      return game ? libraryGame(game) : null
+    },
+    async getGameDetails(id) {
+      const gameId = idSchema.parse(id)
+      // A paired host's game: the host's fields with this PC's cloud and the user's own edit laid over (viewRemote).
+      const remote = await remoteGame(gameId).catch(() => null)
+      const game = remote ? s.library.viewRemote(remote) : s.library.getGameView(gameId)
+      return game ? gameDetails(game) : null
     },
     async updateGame(id, patch) {
       // The renderer's patch is the user's own: a favourite turned on or off is stamped for the favourites sync.
-      return s.library.view(
-        s.library.updateGame(idSchema.parse(id), userPatchSchema.parse(patch), { byUser: true })
+      return libraryGame(
+        s.library.view(
+          s.library.updateGame(idSchema.parse(id), userPatchSchema.parse(patch), { byUser: true })
+        )
       )
     },
     // The game page's Edit sheet (shared/metadata-edit.ts): the user's own metadata corrections. A paired host's game
@@ -322,17 +370,21 @@ export function createHandlers(s: AppServices): ApiHandlers {
       const parsed = parseMetadataEdit(edit)
       const fields = clear == null ? undefined : metadataEditFieldsSchema.parse(clear)
       const remote = await remoteGame(gameId)
-      return remote
-        ? s.library.setRemoteMetadataEdit(remote, parsed, fields)
-        : s.library.setMetadataEdit(gameId, parsed, fields)
+      return libraryGame(
+        remote
+          ? s.library.setRemoteMetadataEdit(remote, parsed, fields)
+          : s.library.setMetadataEdit(gameId, parsed, fields)
+      )
     },
     async clearMetadataEdit(id, fields) {
       const gameId = idSchema.parse(id)
       const parsed = fields == null ? undefined : metadataEditFieldsSchema.parse(fields)
       const remote = await remoteGame(gameId)
-      return remote
-        ? s.library.clearRemoteMetadataEdit(remote, parsed)
-        : s.library.clearMetadataEdit(gameId, parsed)
+      return libraryGame(
+        remote
+          ? s.library.clearRemoteMetadataEdit(remote, parsed)
+          : s.library.clearMetadataEdit(gameId, parsed)
+      )
     },
     // --- metadata cloud (main/metadata-cloud) -----------------------------------------------------
     async getMetadataCloudStatus() {
@@ -403,7 +455,7 @@ export function createHandlers(s: AppServices): ApiHandlers {
     },
     async generateFolders(kind) {
       const which = z.enum(['roms', 'emulation']).parse(kind)
-      const picked = await dialog.showOpenDialog(win()!, {
+      const picked = await showOpenDialog(win()!, {
         title:
           which === 'roms'
             ? tMain('mainDialogs.romsFolder.title')
@@ -469,7 +521,7 @@ export function createHandlers(s: AppServices): ApiHandlers {
         if (url) s.library.setMedia(item.gameId, item.kind, url)
       }
       if (s.settings.get().scrapers.autoScrape) s.metadata.enqueue([game.id])
-      return s.library.view(game)
+      return libraryGame(s.library.view(game))
     },
     async addGamesFromFolder(folder) {
       const scanned = await s.providers.manual.scanFolder(pathSchema.parse(folder))
@@ -484,7 +536,7 @@ export function createHandlers(s: AppServices): ApiHandlers {
       }
       if (merge.newGameIds.length && s.settings.get().scrapers.autoScrape)
         s.metadata.enqueue(merge.newGameIds)
-      return games.map((g) => s.library.view(g))
+      return libraryGames(games.map((g) => s.library.view(g)))
     },
 
     // --- store accounts / installs (ARCHITECTURE.md §4.8) -----------------------
@@ -733,7 +785,7 @@ export function createHandlers(s: AppServices): ApiHandlers {
       // A match the user picked is the game's Refresh for its IGDB review score too (the old one may be of the game it
       // was wrongly matched to before).
       s.ratings?.refreshIgdb([id])
-      return s.library.view(applied)
+      return libraryGame(s.library.view(applied))
     },
     async getAchievements(gameId) {
       const id = streamIdSchema.parse(gameId)
@@ -760,7 +812,7 @@ export function createHandlers(s: AppServices): ApiHandlers {
         s.library.setMedia(id, k, null)
         await s.imageCache.remove(id, k, { custom: true })
         s.metadata.enqueue([id], { force: true })
-        return s.library.view(s.library.requireGame(id))
+        return libraryGame(s.library.view(s.library.requireGame(id)))
       }
       const file = pathSchema.parse(filePath)
       // `custom-<kind>.<ext>`: a cover-lane download in flight for this game writes `<kind>.<ext>` and cannot
@@ -771,7 +823,7 @@ export function createHandlers(s: AppServices): ApiHandlers {
         user: { customMedia: { ...(game.user.customMedia ?? {}), [k]: file } }
       })
       s.library.setMedia(id, k, url)
-      return s.library.view(s.library.requireGame(id))
+      return libraryGame(s.library.view(s.library.requireGame(id)))
     },
 
     // --- settings --------------------------------------------------------------
@@ -829,12 +881,13 @@ export function createHandlers(s: AppServices): ApiHandlers {
     },
     async refreshInstallSize(gameId) {
       const game = await s.installSizes.refresh(idSchema.parse(gameId))
-      return game ? s.library.view(game) : null
+      return game ? libraryGame(s.library.view(game)) : null
     },
     async refreshLivePlayers(gameId) {
       const id = idSchema.parse(gameId)
       await s.metadata.refreshLive(id)
-      return s.library.getGameView(id) ?? null
+      const game = s.library.getGameView(id)
+      return game ? libraryGame(game) : null
     },
     async refreshActivePlayers() {
       await s.metadata.refreshActivePlayers()
@@ -861,14 +914,14 @@ export function createHandlers(s: AppServices): ApiHandlers {
 
     // --- dialogs ---------------------------------------------------------------
     async chooseFolder(title) {
-      const result = await dialog.showOpenDialog(win()!, {
+      const result = await showOpenDialog(win()!, {
         title: title ?? tMain('mainDialogs.chooseFolder'),
         properties: ['openDirectory']
       })
       return result.canceled || !result.filePaths[0] ? null : result.filePaths[0]
     },
     async chooseFile(options) {
-      const result = await dialog.showOpenDialog(win()!, {
+      const result = await showOpenDialog(win()!, {
         title: options?.title ?? tMain('mainDialogs.chooseFile'),
         // A Linux program has no .exe to filter on (most have no extension at all): every file is offered.
         filters:
@@ -939,7 +992,7 @@ export function createHandlers(s: AppServices): ApiHandlers {
       const formats = pair ? directionFormats(pair, parsed.reversed) : null
       if (!formats) return []
       const { from } = formats
-      const picked = await dialog.showOpenDialog(win()!, {
+      const picked = await showOpenDialog(win()!, {
         title: from.folder
           ? tMain('mainDialogs.convert.chooseFolders', { format: from.label })
           : tMain('mainDialogs.convert.chooseFiles', { format: from.label }),
@@ -1290,6 +1343,18 @@ export function createHandlers(s: AppServices): ApiHandlers {
     firstStartHosts() {
       return s.streaming.firstStartHosts()
     },
+    async setParkHold(hold) {
+      s.windowPark?.setHold(z.boolean().parse(hold))
+    },
+    async setParkResumeState(state) {
+      s.windowPark?.setResumeState(parkResumeSchema.parse(state))
+    },
+    async takeParkResumeState() {
+      return s.windowPark?.takeResumeState() ?? null
+    },
+    async takeParkedNotices() {
+      return s.windowPark?.takeNotices() ?? []
+    },
     pairStreamingHost(address, pin) {
       return s.streaming.pairHost(addressSchema.parse(address), pinSchema.parse(pin))
     },
@@ -1302,11 +1367,11 @@ export function createHandlers(s: AppServices): ApiHandlers {
         address === null ? null : addressSchema.parse(address)
       )
     },
-    getRemoteLibrary() {
-      return s.streaming.remoteLibrary()
+    async getRemoteLibrary() {
+      return screenRemoteLibrary(await s.streaming.remoteLibrary())
     },
-    refreshRemoteLibrary() {
-      return s.streaming.refreshRemoteLibrary()
+    async refreshRemoteLibrary() {
+      return screenRemoteLibrary(await s.streaming.refreshRemoteLibrary())
     },
     streamGame(gameId, hostId) {
       return s.streaming.streamGame(
@@ -1543,9 +1608,7 @@ export function createHandlers(s: AppServices): ApiHandlers {
         title: tMain('mainDialogs.music.chooseFolder'),
         properties: ['openDirectory' as const]
       }
-      const picked = owner
-        ? await dialog.showOpenDialog(owner, options)
-        : await dialog.showOpenDialog(options)
+      const picked = owner ? await showOpenDialog(owner, options) : await showOpenDialog(options)
       return picked.canceled || !picked.filePaths[0] ? null : picked.filePaths[0]
     },
     async getSteamFriends(options) {

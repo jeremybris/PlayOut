@@ -18,6 +18,7 @@ import {
   LAUNCHBOX_INDEX_FILE,
   LAUNCHBOX_INDEX_TTL_MS,
   launchBoxPlatforms,
+  LOOKUP_IDLE_MS,
   localPlayersRecord,
   matchLaunchBox,
   parseGenres,
@@ -289,6 +290,35 @@ describe('matchLaunchBox', () => {
     expect(launchBoxPlatforms('megadrive')).toEqual(['Sega Genesis'])
   })
 
+  it('keeps slim entries: no names, only Steam apps off the platforms, one array per genre list', () => {
+    const slim = createLookup(
+      [
+        ...games,
+        { id: 7, name: 'Tetris', platform: 'Nintendo Game Boy', genres: ['Puzzle'] },
+        { id: 8, name: 'Lumines', platform: 'Windows', genres: ['Puzzle'], steam: 8 }
+      ],
+      new Set(['Windows'])
+    )
+    const portal = slim.bySteam.get(620)![0]!
+    expect(portal).toEqual({ id: 914, max: 2, coop: true, year: 2011 })
+    // Off the library's platforms and no Steam app: not kept anywhere.
+    const kept = new Set([...slim.byName.values(), ...slim.bySteam.values()].flat())
+    expect([...kept].map((e) => e.id)).not.toContain(7)
+    expect([...kept].map((e) => e.id)).not.toContain(5)
+    expect(slim.byName.has('chrono trigger|Super Nintendo Entertainment System')).toBe(false)
+    // The Windows entry of a Steam app still comes first, whatever the platforms.
+    const shared = createLookup([
+      { id: 20, name: 'X', platform: 'Microsoft Xbox 360', max: 4, steam: 30 },
+      { id: 21, name: 'X', platform: 'Windows', steam: 30, genres: ['Action'] }
+    ])
+    expect(shared.bySteam.get(30)!.map((e) => e.id)).toEqual([21, 20])
+    const twin = createLookup([
+      { id: 30, name: 'A', platform: 'Windows', genres: ['Action', 'Puzzle'] },
+      { id: 31, name: 'B', platform: 'Windows', genres: ['Action', 'Puzzle'] }
+    ])
+    expect(twin.byName.get('a|Windows')![0]!.genres).toBe(twin.byName.get('b|Windows')![0]!.genres)
+  })
+
   it('records the count, or a miss', () => {
     expect(localPlayersRecord(games[0]!, 'T')).toEqual({
       max: 2,
@@ -460,6 +490,57 @@ describe('createLocalPlayers', () => {
     expect(download).toHaveBeenCalledTimes(1)
     expect(portal.metadata.localPlayers).toBeUndefined()
     await expect(stat(join(dir, 'launchbox-metadata.zip.part'))).rejects.toThrow()
+  })
+
+  it('keeps the lookup while kicks come, and lets it go after a quiet spell', async () => {
+    const portal = makeGame('portal', { title: 'Portal 2', externalId: '620' })
+    const lib = library([portal])
+    await writeFile(
+      join(dir, LAUNCHBOX_INDEX_FILE),
+      JSON.stringify({
+        version: 2,
+        builtAt: new Date(NOW).toISOString(),
+        games: [{ id: 914, name: 'Portal 2', platform: 'Windows', max: 2, steam: 620 }]
+      })
+    )
+    const info = vi.fn()
+    const loads = (): number =>
+      info.mock.calls.filter((c) => String(c[0]).includes('in the index from')).length
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const svc = createLocalPlayers({
+        library: lib,
+        dataDir: dir,
+        log: { ...log, info },
+        now: () => NOW,
+        download: vi.fn()
+      })
+      svc.kick()
+      await svc.idle()
+      svc.kick()
+      await svc.idle()
+      // A burst of library changes reuses the lookup: the index file is read once.
+      expect(loads()).toBe(1)
+      expect(portal.metadata.localPlayers).toMatchObject({ max: 2 })
+      // A kick resets the wait.
+      vi.advanceTimersByTime(LOOKUP_IDLE_MS - 1000)
+      svc.kick()
+      await svc.idle()
+      vi.advanceTimersByTime(LOOKUP_IDLE_MS - 1000)
+      svc.kick()
+      await svc.idle()
+      expect(loads()).toBe(1)
+      // Quiet for the whole wait: let go, read again by the next kick.
+      vi.advanceTimersByTime(LOOKUP_IDLE_MS)
+      svc.kick()
+      await svc.idle()
+      expect(loads()).toBe(2)
+      expect(portal.metadata.localPlayers).toMatchObject({ max: 2, launchboxId: 914 })
+      svc.dispose()
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('clears a count a game no longer matches', async () => {

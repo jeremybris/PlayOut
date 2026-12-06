@@ -101,6 +101,64 @@ export type OpenModal = Modal & { id: number }
 
 export type ToastKind = 'info' | 'success' | 'warning' | 'error'
 
+/** A toast a main event makes (state/eventToasts.ts): its text, kind and how long it stays. */
+export interface EventToast {
+  text: string
+  kind?: ToastKind
+  durationMs?: number
+}
+
+/** The longest the main window's page holds its event toasts back (a main that never answers for its notices). */
+export const EVENT_TOAST_HOLD_MAX_MS = 15_000
+
+/** Event toasts (and dialogs) held back while the page waits for its parked notices (holdEventToasts), or null. */
+let heldEventToasts: (() => void)[] | null = null
+let holdTimer: ReturnType<typeof setTimeout> | null = null
+
+/**
+ * The main window's page, from its first line until its parked notices arrived (main/window-park.ts): main keeps the
+ * notice events (shared/parked-notices.ts) as notices until the page asks for them and may also send them live, so
+ * their live toasts wait here and releaseEventToasts decides. Every showEventToast caller is a notice event's listener
+ * (state/eventToasts.ts NOTICE_TOASTS).
+ */
+export function holdEventToasts(maxMs = EVENT_TOAST_HOLD_MAX_MS): void {
+  if (heldEventToasts) return
+  heldEventToasts = []
+  holdTimer = setTimeout(() => releaseEventToasts(true), maxMs)
+}
+
+/**
+ * The page's notices arrived: the toasts held meanwhile are shown (`showHeld`, when main kept no notices: a page not
+ * loaded by a return from parking) or dropped (they are among the notices, shown from those). Once; later calls do
+ * nothing.
+ */
+export function releaseEventToasts(showHeld: boolean): void {
+  const held = heldEventToasts
+  heldEventToasts = null
+  if (holdTimer) clearTimeout(holdTimer)
+  holdTimer = null
+  if (showHeld && held) for (const show of held) show()
+}
+
+/**
+ * Show what a notice event makes in the main window (a toast, the launch error's dialog) now, or once the page's
+ * parked notices arrived when main may have kept the event as one of them (holdEventToasts).
+ */
+export function showForNoticeEvent(show: () => void): void {
+  if (heldEventToasts) heldEventToasts.push(show)
+  else show()
+}
+
+/** Show an event's toast at once, held back or not (the parked notices' replay). */
+export function showEventToastNow(notice: EventToast | null | undefined): void {
+  if (notice) useUiStore.getState().toast(notice.text, notice.kind, notice.durationMs)
+}
+
+/** Show an event's toast, if it makes one (held back while the page waits for its parked notices). */
+export function showEventToast(notice: EventToast | null | undefined): void {
+  if (notice) showForNoticeEvent(() => showEventToastNow(notice))
+}
+
 export interface Toast {
   id: number
   text: string

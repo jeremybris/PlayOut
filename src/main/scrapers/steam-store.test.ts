@@ -18,8 +18,10 @@ vi.mock('./http', async (importOriginal) => {
 
 import type { Game } from '../../shared/types'
 import {
+  APPDETAILS_CACHE_MAX,
   clearSteamCaches,
   decodeHtmlEntities,
+  loadSteamAppDetails,
   htmlToText,
   mapSteamAppDetails,
   parseSteamReleaseDate,
@@ -28,7 +30,10 @@ import {
   steamAppIdOf,
   steamCurrentPlayers,
   steamScreenshotsOf,
+  steamCacheSize,
+  steamStorageRequirement,
   steamStoreScraper,
+  trimAppDetails,
   type SteamAppDetails
 } from './steam-store'
 
@@ -362,6 +367,82 @@ describe('steamStoreScraper', () => {
     expect(result.media.logo).toBe(`${CDN}logo.png`)
     expect(stub.calls.filter((c) => c.url.startsWith(APPDETAILS))).toHaveLength(1)
     expect(stub.calls.filter((c) => c.method === 'HEAD')).toHaveLength(3)
+  })
+})
+
+describe('the appdetails cache', () => {
+  it('keeps only the fields PlayOut reads, the description as text and the storage figure', () => {
+    const trimmed = trimAppDetails({
+      ...PORTAL_2,
+      pc_requirements: { minimum: '<strong>Storage:</strong> 8 GB available space' }
+    })
+    expect(trimmed.about_the_game).toBeUndefined()
+    expect(trimmed.detailed_description).toBeUndefined()
+    expect(trimmed.pc_requirements).toBeUndefined()
+    expect(trimmed.background).toBeUndefined()
+    expect(trimmed.header_image).toBeUndefined()
+    expect(steamStorageRequirement(trimmed)).toBe(8 * 1024 ** 3)
+    // Mapping the trimmed page gives what mapping the whole page gives.
+    expect(mapSteamAppDetails(620, trimmed)).toEqual(mapSteamAppDetails(620, PORTAL_2))
+    expect(steamScreenshotsOf(trimmed)).toEqual(steamScreenshotsOf(PORTAL_2))
+    expect(trimAppDetails(trimmed)).toBe(trimmed)
+    // Only the fallback description: kept as text all the same.
+    const fallback = trimAppDetails({ ...PORTAL_2, about_the_game: undefined })
+    expect(mapSteamAppDetails(620, fallback).metadata.description).toBe('Fallback text')
+  })
+
+  it('serves a metadata fetch after a screenshot read whole: description, rating, website and video', async () => {
+    const stub = stubFetch({
+      [APPDETAILS]: { status: 200, body: { '620': { success: true, data: PORTAL_2 } } },
+      [`HEAD ${CDN}`]: { status: 200 }
+    })
+    // The screenshot pass reads the page first (steam-screenshots.ts).
+    const page = await loadSteamAppDetails(620)
+    expect(steamScreenshotsOf(page!)).toHaveLength(2)
+    const result = await steamStoreScraper.fetch(
+      game(),
+      { scraper: 'steam', externalId: '620', title: 'Portal 2' },
+      {} as never
+    )
+    expect(stub.calls.filter((c) => c.url.startsWith(APPDETAILS))).toHaveLength(1)
+    expect(result.metadata.description).toContain('Portal 2 draws')
+    expect(result.metadata.description).toContain('• Complete two-person co-op')
+    expect(result.metadata.rating).toBe(95)
+    expect(result.metadata.links?.website).toBe('http://www.thinkwithportals.com/')
+    expect(result.media.video).toBe(
+      'https://video.akamai.steamstatic.com/store_trailers/620/movie_max.mp4'
+    )
+    expect(result.metadata.genres).toEqual(['Action', 'Adventure'])
+    expect(result.metadata.releaseDate).toBe('2011-04-18')
+  })
+
+  it(`holds at most ${APPDETAILS_CACHE_MAX} pages and sweeps expired ones on the next read`, async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(Date.parse('2026-12-01T00:00:00Z'))
+      const fetchMock = vi.fn(async (input: string | URL) => {
+        const id = new URL(String(input)).searchParams.get('appids')!
+        return new Response(JSON.stringify({ [id]: { success: true, data: { name: id } } }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' }
+        })
+      })
+      vi.stubGlobal('fetch', fetchMock)
+      for (let id = 1; id <= APPDETAILS_CACHE_MAX + 10; id++) await loadSteamAppDetails(id)
+      expect(steamCacheSize()).toBe(APPDETAILS_CACHE_MAX)
+      // The newest pages stay cached; the oldest were let go.
+      fetchMock.mockClear()
+      await loadSteamAppDetails(APPDETAILS_CACHE_MAX + 10)
+      expect(fetchMock).not.toHaveBeenCalled()
+      await loadSteamAppDetails(1)
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      // A day later every page has expired: the next read leaves only itself.
+      vi.setSystemTime(Date.parse('2026-12-02T00:00:01Z'))
+      await loadSteamAppDetails(9999)
+      expect(steamCacheSize()).toBe(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

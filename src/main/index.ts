@@ -14,7 +14,8 @@ import {
   protocol,
   screen,
   shell,
-  Tray
+  Tray,
+  webContents
 } from 'electron'
 import { autoUpdater } from 'electron-updater'
 import { existsSync, promises as fs } from 'fs'
@@ -63,6 +64,9 @@ import { createVrModsService } from './vr-mods/service'
 import { VR_MODS_FOLDER } from '../shared/vr-mods'
 import { createPs3UpdateService } from './emulation/ps3-update-service'
 import { createDiagLog } from './diag-log'
+import { rendererLabels, startMemoryLog } from './memory-log'
+import { isAppUrl } from './util/app-origin'
+import { sweepOrphanTmpFiles } from './store/tmp-sweep'
 import { createLogger, initLogger, logFilePath, mirrorLogTo } from './logger'
 import { compressedPowerShellArgs, runElevated, runProcess } from './emulator-setup/run'
 import { createHostFirewall } from './streaming/firewall'
@@ -87,7 +91,7 @@ import {
 } from './scrapers/review-scores'
 import { IGDB_LOGIN_FILE, igdbLogin, whenCredentialsSettle } from './scrapers/igdb-login'
 import { createSteamScreenshots } from './scrapers/steam-screenshots'
-import { steamAppIdOf } from './scrapers/steam-store'
+import { clearSteamCaches, steamAppIdOf } from './scrapers/steam-store'
 import { createScreenshotMirror } from './scrapers/screenshot-mirror'
 import { createSteamTags } from './scrapers/steam-tags'
 import { runArtBench } from './scrapers/art-bench'
@@ -158,6 +162,15 @@ import { createUpdateService } from './updates'
 import { pathExists } from './util/fs'
 import { createCloseToTray, type TrayActions, type TrayIcon } from './tray'
 import { createMainWindow } from './window'
+import {
+  createWindowPark,
+  followOverlayForStatusPoll,
+  statusPollAfterWake,
+  prepareMainPageUnload,
+  type WindowPark
+} from './window-park'
+import { openDialogCount, showOpenDialog } from './open-dialogs'
+import { fullGc } from './full-gc'
 import { registerMusicProtocol } from './media/music-protocol'
 import { hwndOf } from './native-host/native-ops'
 import { createOverlaySuite, type OverlaySuite } from './overlay/suite'
@@ -206,6 +219,8 @@ const FATAL_SAVE_TIMEOUT_MS = 3000
 /** How long closing waits for one service to stop, and for one store file to be saved. */
 const CLOSE_STEP_TIMEOUT_MS = 15_000
 const CLOSE_SAVE_TIMEOUT_MS = 10_000
+/** The longest PlayOut waits for the closing saves before it quits anyway (one step 30 s + the final save pass). */
+const CLOSE_BACKSTOP_MS = 60_000
 
 /**
  * The stores `fatal` saves before it exits (settings, library, sessions; set by main() once they are loaded):
@@ -327,6 +342,30 @@ async function main(cli: CliOptions): Promise<void> {
     if (late > 2000) diag.line(`main process was frozen for ${(late / 1000).toFixed(1)} s`)
     lastTick = now
   }, 1000).unref()
+  // Temp files earlier runs left mid-write (one per store per close cut short; the library's up to 55 MB each):
+  // removed once, a little after the start so it never slows it. Never the running pid's.
+  setTimeout(() => {
+    void sweepOrphanTmpFiles(userData).then(({ removed, bytes }) => {
+      if (removed)
+        diag.line(
+          `removed ${removed} leftover temp files (${(bytes / (1024 * 1024)).toFixed(1)} MB)`
+        )
+    })
+  }, 20_000).unref()
+  // logs/memory.log: PlayOut's own processes' memory every 5 minutes and when a game starts or ends (memory-log.ts).
+  const memoryLog = startMemoryLog({
+    log: createDiagLog(join(userData, 'logs', 'memory.log')),
+    metrics: () => app.getAppMetrics(),
+    usage: () => process.memoryUsage(),
+    labels: () =>
+      rendererLabels(
+        webContents
+          .getAllWebContents()
+          .filter((wc) => !wc.isDestroyed())
+          .map((wc) => ({ pid: wc.getOSProcessId(), url: wc.getURL(), type: wc.getType() })),
+        (url) => isAppUrl(url)
+      )
+  })
 
   // --- stores ---------------------------------------------------------------
   // PlayOut's first start on this PC: no settings file yet (it offers to pair with a host found on the network).
@@ -359,13 +398,18 @@ async function main(cli: CliOptions): Promise<void> {
   // windows are created further down, so the broadcast looks them up on every emit.
   let mainWindow: ReturnType<typeof createMainWindow> | null = null
   let overlaySuite: OverlaySuite | null = null
+  // The main window parked (window-park.ts): its page is unloaded, so it gets no events until the page is back.
+  let windowPark: WindowPark | null = null
   const events = new EventBus(
-    await createRendererBroadcast(() => [
-      mainWindow?.get() ?? null,
-      overlaySuite?.overlayWindow() ?? null,
-      // The in-game overlay's offscreen page (index.html?overlay=1&ingame=1) follows the same events.
-      overlaySuite?.ingameWindow() ?? null
-    ])
+    await createRendererBroadcast(
+      () => [
+        mainWindow?.get() ?? null,
+        overlaySuite?.overlayWindow() ?? null,
+        // The in-game overlay's offscreen page (index.html?overlay=1&ingame=1) follows the same events.
+        overlaySuite?.ingameWindow() ?? null
+      ],
+      () => (windowPark?.excluded() ? (mainWindow?.get() ?? null) : null)
+    )
   )
   const library = new LibraryService(libraryStore, sessionsStore, events)
   // The metadata cloud's corrections, laid over the scraped metadata of every game shown (shared/metadata-edit.ts).
@@ -685,6 +729,8 @@ async function main(cli: CliOptions): Promise<void> {
     log: createLogger('web-viewer')
   })
   events.on('session:started', () => webViewer.close())
+  events.on('session:started', () => memoryLog.note('game started'))
+  events.on('session:ended', () => memoryLog.note('game ended'))
 
   // Settings > System > Minimize to tray (main/tray.ts). Never during a screenshot run, which must quit by itself.
   const closeToTray = createCloseToTray({
@@ -881,9 +927,7 @@ async function main(cli: CliOptions): Promise<void> {
   // check of installed recompilations runs right after, then the ones set to update automatically are updated.
   const recompDialog = async (options: Electron.OpenDialogOptions): Promise<string | null> => {
     const owner = window.get()
-    const picked = owner
-      ? await dialog.showOpenDialog(owner, options)
-      : await dialog.showOpenDialog(options)
+    const picked = owner ? await showOpenDialog(owner, options) : await showOpenDialog(options)
     return picked.canceled || !picked.filePaths[0] ? null : picked.filePaths[0]
   }
   // Xbox / Xbox 360 conversions (Convert, Trim Games): PlayOut's own helper, unpacked beside the app (resources\xbox).
@@ -971,9 +1015,7 @@ async function main(cli: CliOptions): Promise<void> {
           title,
           properties: ['openDirectory', 'multiSelections']
         }
-        const picked = owner
-          ? await dialog.showOpenDialog(owner, options)
-          : await dialog.showOpenDialog(options)
+        const picked = owner ? await showOpenDialog(owner, options) : await showOpenDialog(options)
         return picked.canceled ? [] : picked.filePaths
       }
     },
@@ -1329,7 +1371,8 @@ async function main(cli: CliOptions): Promise<void> {
     log: upgradesLog,
     ...(signal ? { signal } : {})
   })
-  const upgradesPs = createPsWorker({ log: upgradesLog })
+  // The quick checks run when the Upgrade menu opens: the host closes after 2 minutes unused.
+  const upgradesPs = createPsWorker({ log: upgradesLog, idleMs: 2 * 60_000 })
   // Folder measures each get a PowerShell of their own (up to three at once), so one huge game never makes another
   // game's measure wait behind it.
   const upgradesMeasurePs = createPsPool({
@@ -1764,13 +1807,171 @@ async function main(cli: CliOptions): Promise<void> {
       log: createLogger('ipc'),
       window,
       exitApp: () => closeToTray.exit(),
-      showTouchKeyboard
+      showTouchKeyboard,
+      // Created further down (it needs the system poll); absent in screenshot and scan runs.
+      windowPark: {
+        setHold: (hold) => windowPark?.setHold(hold),
+        setResumeState: (state) => windowPark?.setResumeState(state),
+        takeResumeState: () => windowPark?.takeResumeState() ?? null,
+        takeNotices: () => windowPark?.takeNotices() ?? []
+      }
     })
   )
 
   const startSystemPolling = (): void =>
     system.start((status) => events.emit('system:status', status))
   startSystemPolling()
+  // Hidden to the tray nothing on the main window shows the status: the poll pauses (its PowerShell host closes on
+  // its own once idle, a minute later, without dropping a probe or volume change still running) and starts again,
+  // with a fresh status at once, when the window shows. A status() call meanwhile (the overlay's battery) still
+  // answers and still reaches the overlay, starting the host for that moment.
+  const pauseSystemPolling = (): void => (system.pause ? system.pause() : system.stop())
+  mainBrowserWindow?.on('hide', () => {
+    if (!overlay.overlayState().open) pauseSystemPolling()
+  })
+  mainBrowserWindow?.on('show', () => startSystemPolling())
+  // The main window's page unloaded (parked, below) or hidden to the tray: the poll is paused, but it runs while the
+  // overlay is open (its tiles show the status) and pauses again when the overlay closes.
+  events.on(
+    'overlay:state',
+    followOverlayForStatusPoll({
+      mainPageAway: () => windowPark?.state() === 'parked' || !window.isVisible(),
+      start: startSystemPolling,
+      pause: pauseSystemPolling
+    })
+  )
+
+  // Main window parking (window-park.ts, ARCHITECTURE.md "Main window parking"): out of sight for a game (minimised at
+  // its start, or by the user while it runs) or hidden to the tray, the main window's page is unloaded after a grace
+  // delay, freeing its renderer and GPU memory; it loads again when the window comes back. Never in screenshot or
+  // scan runs, which must keep their page.
+  let appQuitting = false
+  app.on('before-quit', () => {
+    appQuitting = true
+  })
+  const parkTimers: ReturnType<typeof setTimeout>[] = []
+  const cancelParkTimers = (): void => {
+    for (const timer of parkTimers.splice(0)) clearTimeout(timer)
+  }
+  const gameActive = (): boolean => !!launcher.running() || !!streaming.streamActive?.()
+  let parkedFromPid = 0
+  let resumeStartedAt = 0
+  windowPark =
+    cli.screenshot || cli.scanReport || !mainBrowserWindow
+      ? null
+      : createWindowPark({
+          outOfSight: () => window.isMinimized() || !window.isVisible(),
+          hiddenToTray: () => closeToTray.isHidden(),
+          gameActive,
+          blocked: () => {
+            const w = window.get()
+            if (!w) return 'no window'
+            if (appQuitting) return 'quitting'
+            if (openDialogCount() > 0) return 'a file dialog is open'
+            // A store sign-in window (accounts/auth-window.ts) is the main window's child and reports to its page.
+            if (w.getChildWindows().some((c) => !c.isDestroyed() && c.isVisible()))
+              return 'a sign-in window is open'
+            if (w.webContents.isDevToolsOpened()) return 'devtools are open'
+            return null
+          },
+          beforePark: () =>
+            prepareMainPageUnload({
+              announce: () => events.emit('window:parking', {}),
+              closeWebViewer: () => webViewer.close(),
+              stopCapture: () => overlay.stopCapture(),
+              stopHltbTimes: () => metadata.stopHltbTimes()
+            }),
+          // The page's last event before the unload: its unload saves are skipped (main refuses the parked page's).
+          beforeUnload: () => events.emit('window:unloading', {}),
+          loadParked: () => {
+            parkedFromPid = window.get()?.webContents.getOSProcessId() ?? 0
+            return window.park()
+          },
+          loadApp: () => window.unpark(),
+          afterParked: () => {
+            // No way "back" to the app page from the parked one, nor a cached copy of it kept.
+            window.get()?.webContents.navigationHistory.clear()
+            // The status poll's PowerShell host closes once idle. Not while the overlay is open: its tiles show the
+            // status (it pauses when the overlay closes, above).
+            if (!overlay.overlayState().open) pauseSystemPolling()
+            // The caches that are otherwise let go after a quiet spell go now.
+            localPlayers.trim()
+            steamScreenshots.trim()
+            clearSteamCaches()
+            cancelParkTimers()
+            // A full collection returns their pages; skipped while the overlay is open (a pause could show in it).
+            const collect = (): void => {
+              if (!overlay.overlayState().open) fullGc()
+            }
+            parkTimers.push(
+              setTimeout(collect, 1_500),
+              setTimeout(collect, 3_500),
+              setTimeout(() => {
+                const pid = window.get()?.webContents.getOSProcessId() ?? 0
+                memoryLog.note(
+                  pid && pid === parkedFromPid
+                    ? 'main window parked, same renderer process'
+                    : 'main window parked'
+                )
+              }, 15_000)
+            )
+            for (const timer of parkTimers) timer.unref?.()
+          },
+          onResume: () => {
+            cancelParkTimers()
+            resumeStartedAt = Date.now()
+            window.setBackgroundThrottling(false)
+            startSystemPolling()
+          },
+          afterResumed: () => {
+            window.get()?.webContents.navigationHistory.clear()
+            memoryLog.note(`main window back (page loaded in ${Date.now() - resumeStartedAt} ms)`)
+          },
+          on: (event, listener) => events.on(event, listener),
+          log: createLogger('window-park')
+        })
+  if (windowPark && mainBrowserWindow) {
+    const park = windowPark
+    const away = (): void => {
+      park.away()
+      // Out of sight for a game or the tray: Chromium may throttle the page and drop its tiles until it is parked
+      // (or held). Checked a moment later: the tray marks itself hidden only after the window hid.
+      setImmediate(() => {
+        if (window.isMinimized() || !window.isVisible())
+          if (closeToTray.isHidden() || gameActive()) window.setBackgroundThrottling(true)
+      })
+    }
+    const back = (): void => {
+      window.setBackgroundThrottling(false)
+      park.back()
+    }
+    mainBrowserWindow.on('minimize', away)
+    mainBrowserWindow.on('hide', away)
+    mainBrowserWindow.on('restore', back)
+    mainBrowserWindow.on('show', back)
+    // A minimised window can be activated without being restored (a launcher's window closing): only a focus on a
+    // window that is shown counts as a return.
+    mainBrowserWindow.on('focus', () => {
+      if (!window.isMinimized() && window.isVisible()) back()
+    })
+    // A game started from the overlay while PlayOut was already away.
+    events.on('session:started', () => {
+      if (window.isMinimized() || !window.isVisible()) away()
+    })
+    // A hold the page set goes with the page (a reload, a crash, our own park).
+    mainBrowserWindow.webContents.on('did-start-navigation', (details) => {
+      if (details.isMainFrame && !details.isSameDocument) park.pageReset()
+    })
+    mainBrowserWindow.webContents.on('render-process-gone', () => park.pageReset())
+    // The resumed app page committed: events reach it again from here (not only once App asks for its notices).
+    mainBrowserWindow.webContents.on('did-navigate', (_event, url) => {
+      if (isAppUrl(url)) park.appCommitted()
+    })
+    app.on('will-quit', () => {
+      cancelParkTimers()
+      park.dispose()
+    })
+  }
   // No PowerShell probes while the machine sleeps; a fresh status right after it wakes up. Install watches pause
   // too, without the sleep counting towards their timeout.
   // The game freezes first: Windows gives the suspend notification only a moment. On Modern Standby PCs the power
@@ -1787,7 +1988,20 @@ async function main(cli: CliOptions): Promise<void> {
   })
   powerMonitor.on('resume', () => {
     void sleepWake.onWake()
-    startSystemPolling()
+    // Only while the status shows: not while hidden to the tray, minimised or parked for a game (a minimised window
+    // still counts as visible), unless the overlay is open. The window showing, the return from parking or the
+    // overlay opening starts it otherwise.
+    const noWindow = !mainBrowserWindow || mainBrowserWindow.isDestroyed()
+    if (
+      statusPollAfterWake({
+        noWindow,
+        parked: windowPark?.state() === 'parked',
+        visible: !noWindow && mainBrowserWindow.isVisible(),
+        minimized: !noWindow && mainBrowserWindow.isMinimized(),
+        overlayOpen: overlay.overlayState().open
+      })
+    )
+      startSystemPolling()
     installs.resume()
     streaming.resume()
     // The controller reader starts again and the power limits are written again (sleep resets them).
@@ -1804,12 +2018,27 @@ async function main(cli: CliOptions): Promise<void> {
   app.on('will-quit', () => closeToTray.dispose())
 
   let quitting = false
+  /** Set just before the closing saves' own app.quit(): only that quit, or one after it, may end PlayOut. */
+  let closingSavesDone = false
   app.on('before-quit', (event) => {
     // A real quit (tray Quit, an update install, Exit with Minimize to tray off): the window closes from now on.
     closeToTray.markQuitting()
+    if (closingSavesDone) return
+    // Every quit request while the closing saves run is held back, not only the first: the overlay window closing
+    // below ('window-all-closed', the main window's 'closed') asks again, and letting that one through ended
+    // PlayOut mid-write (the saves lost, a temp file left per store).
+    event.preventDefault()
     if (quitting) return
     quitting = true
-    event.preventDefault()
+    // A backstop: should a service below throw while stopping (the saves' chain then never starts) or the chain never
+    // settle, PlayOut still quits instead of holding back every later quit for good. Longer than the slowest step
+    // (30 s) plus the last save pass, so it never cuts real saves short.
+    setTimeout(() => {
+      if (closingSavesDone) return
+      log.error('closing: the closing saves did not finish; quitting anyway')
+      closingSavesDone = true
+      app.quit()
+    }, CLOSE_BACKSTOP_MS)
     launcher.dispose()
     // The queue first: the watch and the download ending below must not move it on, so the next run resumes them.
     const queueSaved = installQueue.dispose()
@@ -1907,7 +2136,10 @@ async function main(cli: CliOptions): Promise<void> {
       // Last, and awaited: whatever the services above changed while stopping (a session ended, a setting put back).
       .then(() => saveStores(' (after the services stopped)'))
       .catch((err) => log.error('flush failed', err))
-      .finally(() => app.quit())
+      .finally(() => {
+        closingSavesDone = true
+        app.quit()
+      })
   })
 
   await window.whenLoaded()

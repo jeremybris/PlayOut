@@ -189,6 +189,57 @@ See `src/shared/types.ts`. Key points:
   `--windowed` skips fullscreen; Electron's own `--user-data-dir=<dir>` points stores, media cache and logs at another
   folder (used by the smoke tests so the real library is never touched).
 - `powerMonitor` suspend/resume stops and restarts the system status polling so no PowerShell probe runs during sleep.
+  The poll also stops while the main window is hidden to the tray (`hide`) and restarts, with a fresh status at once,
+  on `show` (a resume while hidden does not restart it).
+- Closing: `before-quit` calls `preventDefault()` on **every** quit request until the closing saves finish (a
+  `closingSavesDone` flag set just before their own `app.quit()`). Only the first one starts the disposals and saves;
+  the overlay window closing meanwhile ('window-all-closed', the main window's 'closed') asks again, and letting that
+  through used to end PlayOut mid-write (the saves lost, one temp file left per store).
+- 20 s after the start, `store/tmp-sweep.ts` removes temp files earlier runs left behind under userData (and its
+  folders, two levels; Chromium's folders, `media`, `Emulators`, `tools` and `logs` skipped): the exact anchored
+  names `<file>.<pid>.tmp`, `<file>.<pid>.<n>.tmp` and `<file>.playout-<pid>.tmp`, never the running pid's and only
+  when older than 5 minutes (old copies of `accounts.json` included). Logged to `logs/install-size.log`. On Android
+  the shimmed pid is always 1, so one temp name per file is reused and nothing piles up.
+- `logs/memory.log` (`memory-log.ts`): every 5 minutes and on `session:started` / `session:ended`, one line with
+  `app.getAppMetrics()` per process (type, pid, "main window" / "overlay" / "web page" for renderers, working set and
+  private bytes in MB, private bytes Windows-only) and the main process's heap and rss. Diagnostic only (Windows and
+  Linux; Android has no Electron main process).
+- **Main window parking** (`window-park.ts`, wired in `index.ts`): while the main window is out of sight for a game
+  (minimised at a game's or stream's start, or by the user while one runs) or hidden to the tray, its page is swapped
+  after `PARK_GRACE_MS` (8 s) for a tiny dark `data:` page (`PARKED_URL`, titled PlayOut, with a CSS-only copy of the
+  start-up spinner so a return never shows an empty window). The BrowserWindow stays (shown by `ready-to-show` only
+  for its first load: a later load while minimised or in the tray must not pop it up),
+  so the taskbar, tray, `closed` -> quit and every main-side flow are unchanged; the overlay window and the in-game
+  page are untouched. A plain minimise with no game keeps its page. The decision is taken when the delay ends (still
+  out of sight; `launcher.running()` or `streaming.streamActive()` or hidden to the tray; no renderer hold; nothing
+  blocking: a native file picker counted by `open-dialogs.ts`, a sign-in child window, devtools, quitting). States:
+  live -> parking (`window:parking` event: the page writes its Library place; web viewer, home capture and the
+  H.L.T.B. lookups stopped, as an unload runs no effect cleanup; 600 ms; held or blocked by then = tried again
+  `PARK_RETRY_MS` later, like a hold or a block at the delay's end; a park that goes ahead sends `window:unloading`
+  just before the parked page loads, and only then does the page skip its unload save) -> parked -> resuming -> live; every load is awaited and an aborted/failed load never reaches the fatal
+  handler (a failed park resumes, a failed resume retries twice). Unpark on `restore`, `show`, a `focus` while shown,
+  or a 1.5 s safety poll; a park soon after a return waits `PARK_AGAIN_AFTER_MS` (60 s). Parked: the system poll
+  pauses (it runs while the overlay is open, for its tiles, also when hidden to the tray), the LaunchBox lookup, screenshot mirror and appdetails cache are let go, two full GCs run (`full-gc.ts`,
+  only while the overlay is closed), Chromium may throttle the page while away (`setBackgroundThrottling`), and
+  `logs/memory.log` notes "main window parked" (15 s later, "same renderer process" if Chromium kept the pid) and
+  "main window back (page loaded in N ms)"; the parked page's renderer is labelled "parked main window".
+  The broadcast leaves the parked window out (`broadcastWindows` `excluded`: still counted as named, so no fallback
+  to every window) until the resumed app page commits (`did-navigate` to the app URL while resuming), so modules
+  that subscribe at import time miss nothing; the events the main window toasts
+  (`shared/parked-notices.ts`, one list; a renderer test checks every toasting listener is in it or exempt) are kept
+  until the page asks for them (not only until the commit: the preload keeps no buffer, so one sent before its
+  listener exists would be lost; the page holds its live toasts of them, `holdEventToasts` in `state/ui.ts`, until its
+  notices arrive, then drops those if main kept any), 20 at most, and the page takes them (`takeParkedNotices`) and shows the last 3 as toasts through the same formatters as the live listeners
+  (`state/eventToasts.ts`; a launch error becomes a toast, not the dialog). State is fetched again by the normal
+  start. The page pushes its place (`setParkResumeState`: open game page / Settings section / recompilation /
+  browsers / Quick Panel, and the search; main memory only), only from after it reopened the saved place once the
+  Library tabs are restored (`takeParkResumeState`, only for a load that follows a park). Holds (`setParkHold`, `hooks/useParkHold.ts`): the
+  Edit sheet, a custom filter, Add games, the Emulation move and recompilation import dialogs, the home-button
+  capture and a conversion started from the Play menu; reset when the page navigates or its renderer goes, dropped
+  after 2 h (checked again every retry while away). The page loads with `?resume=1`; once-a-run prompts (first-start
+  hosts and Emulation folder offer, counted once answered or closed; IGDB refusal toast) and the recompilation disc
+  image questions closed with Not now use `lib/runFlags.ts` (sessionStorage) so they are not shown again. Android has no main window: the
+  four API methods are no-ops there and in the mock.
 - Services are created once in `index.ts` and passed to the IPC handlers:
   `libraryService`, `settingsStore`, `sessionsStore`, `providers`, `emulation`, `launcher`, `metadataService`, `systemStatus`,
   `accounts` and `installs` (§4.8; created after `scan` and the main window, disposed in `before-quit` next to the
@@ -216,7 +267,10 @@ See `src/shared/types.ts`. Key points:
 - `JsonStore<T>`: `load()`, `get()`, `set(mutator)`, debounced (250 ms) atomic write (`write tmp -> rename`) with a
   maximum wait (`maxWaitMs`, default 8 x the debounce; `library.json` 400 ms / 3 s) so a stream of sets closer
   together than the debounce still lands on disk, schema version + migration hook, zod-validated on load with
-  fallback to defaults and a `.bak` of a corrupt file.
+  fallback to defaults and a `.bak` of a corrupt file. A failed write or rename removes its temp file. Files are
+  indented except with `compact: true`: `library.json` (about 11 MB less file and a smaller save spike),
+  `sessions.json`, the game database's index / queue / sent and the metadata cloud `cache.json`. Settings, accounts
+  and other small files stay indented; every reader goes through `JSON.parse`, so both forms load.
 - `library.json`: `{ version: 1, games: Record<string, Game>, platforms: Platform[] }`.
 - `settings.json`: `Settings` (defaults in `settings-store.ts`, `DEFAULT_SETTINGS` exported for the mock too via `src/shared/defaults.ts`).
   `library.showUninstalled` defaults to **true** (Settings > Library label "Show games that are not installed").
@@ -413,11 +467,26 @@ thegamesdb]` that returns them; art per kind from `settings.scrapers.artPriority
   deleted. The lookup (`createLookup`) indexes Steam apps (the Windows entry first) and names only for the LaunchBox
   platforms the library uses (`launchBoxPlatforms`: platform-ids.json names, which mostly are LaunchBox's, plus a
   table for the others; PC = Windows, MS-DOS, Windows 3.X), so the whole database's ~60 MB of names is not held.
+  It keeps slim entries (`LaunchBoxEntry`: id, count, co-op, genres, year; no names, one shared array per genre
+  list); a game off those platforms with no Steam app is not kept, so the parsed file is let go once it is built.
+  The lookup itself (~30 MB for a big PC library) is freed `LOOKUP_IDLE_MS` (10 min) after the last kick (each kick
+  and `dispose` reset the wait; a running pass puts it off) and read from the file again by the next pass; not after
+  each pass, because a pass that changes games kicks itself again through `library:changed`.
   `matchLaunchBox`: the Steam app (`steamAppFor`), else the title, its edition-less form and the game of a "Game +
   Add-on" title on any of the game's platforms, the release year closest among several. Only changes are written.
   Progress: 'players:progress' (download bytes, then bytes of the XML read). The game page shows the count at the
   top left (`GameDetail.tsx` `PlayersBadge`) only from 1 to 8 (`lib/localPlayers.ts`: LaunchBox's count includes
   online players for some games).
+- `steam-store.ts` `loadSteamAppDetails`: one in-memory appdetails cache for the screenshot pass, the Steam scraper
+  and the install-size lookups (24 h, at most `APPDETAILS_CACHE_MAX` = 50 pages). Each page is cached trimmed
+  (`trimAppDetails`, 3-6 KB of a 15-30 KB page): only the fields PlayOut reads, the description already as text
+  (`descriptionText`; never dropped, so a metadata fetch after the screenshot read still gets it) and the storage
+  requirement as a number (`storageBytes`); `mapSteamAppDetails` and `steamStorageRequirement` read those on a
+  `trimmed` page. Expired pages are swept from the front on every insert (no timer).
+- `screenshot-mirror.ts`: the Drive mirror of Steam screenshot lists (`steam-screenshots.json`, ~25 MB parsed) is
+  read on a first-time screenshot pass and kept until `release()`; `steam-screenshots.ts` calls it
+  `MIRROR_RELEASE_AFTER_MS` (5 min) after the last pass that used the mirror (a new such pass cancels the wait), so
+  passes close together do not download it again, and on `dispose`.
 - `image-cache.ts`: downloads to `userData/media/<gameId>/<kind>.<ext>` (screenshots `screenshot-N.ext`), returns
   `media://<gameId>/<file>?v=<mtime>` URLs, copies local files for `localMedia` / `customMedia`, dedupes concurrent downloads.
   Downloads of API-hosted media (ScreenScraper `mediaJeu.php`) go through the scraper's `MediaPolicy` (gate + rate
@@ -623,6 +692,22 @@ or a larger one still refreshes everything. `library.json` is written by `JsonSt
 **and** a 3 s maximum wait (§4.2), so a run that sets media every 250 ms for minutes still persists every few
 seconds.
 
+**Slim games for the screens** (`shared/library-game.ts`): the main window keeps the whole library (the overlay keeps
+only the running game, §4.15), so the games main sends them leave out the fields only the game page shows —
+`metadata.description`, `shortDescription` and `steamScreenshots` (about 30 MB per window for a 5,500-game library) —
+and the scrapers' bookkeeping no screen reads (`nameMatchRules`, `nameMatchChecked`, `rematch`, `rematchTried`,
+`scrapeMissed`, `coverMissing`); `links`, `sources`, `storage`, tags and the rest stay. The stripping happens at the
+IPC boundary only: every `handlers.ts` reply that returns a game (`getLibrary`, `getGame`, `updateGame`, the Edit
+sheet's saves, `applyMetadata`, `setCustomMedia`, `refreshInstallSize`, `refreshLivePlayers`, `addManualGame`,
+`addGamesFromFolder`) and the remote library (`getRemoteLibrary`, `refreshRemoteLibrary`, the `'streaming:library'`
+event) go through `libraryGame`; `LibraryService.view`/`snapshot` and the streaming service's `remote` stay whole for
+main's own users (the in-game overlay suite, PeerParty, achievements). The API types those replies as `LibraryGame`,
+whose left-out fields are `never`, so tsc rejects a reply that forgot to slim. The game page reads the long fields with
+`getGameDetails(id)` (the view, so cloud and the user's edits apply; a `remote:` id from the host's copy through
+`viewRemote`) in `hooks/useGameDetails.ts`, which asks again on a `'library:changed'` naming the game (or none) and,
+for a host's game, on `'streaming:library'`; the lower text block stays unseen until the first answer (at most
+400 ms) so the chips do not jump. Android inherits all of it through the shared handlers and `API_METHODS`.
+
 **Progress** (`'metadata:progress'`, `MetadataProgress` in `shared/types.ts`): `{ gameId, status, remaining,
 message?, lane, queued, coverLane, fullLane, done }` where `queued` = games accepted and not finished by both lanes,
 `coverLane` / `fullLane` = games each lane still has to look at (waiting + in flight; the full lane's count includes
@@ -687,6 +772,12 @@ cover (steam-cache 36, galaxy-cache 3, steam-cdn 2, xbox-catalog 2; SteamGridDB 
   `listSubkeys`, parsed into `{ values: Record<string, string | number>, subkeys: string[] }`.
 - `status.ts` polls every 15 s (battery, network, Bluetooth, volume, brightness, power mode) and pushes `system:status`;
   the renderer also reads `navigator.getBattery()` for instant battery updates.
+- `ps-worker.ts` `createPsWorker({ idleMs, keepWarm })`: a long-lived host with `idleMs` closes after that long with an
+  empty queue and nothing in flight (the init job counts), through its own path: not a crash (no one-shot cooldown)
+  and not `dispose()` (the next `run` starts a new host and re-runs init). `keepWarm()` true keeps it. Used by the
+  status worker (60 s, so it closes once the poll stops), the Upgrade menu's quick checks (2 min), Intel (2 min),
+  performance (5 min) and the overlay's native ops (10 min, kept during a session for the overlay, Home button and
+  sleep freeze). The process monitor and the measure pool already close when idle. Off Windows nothing is spawned.
 - Controls: `volume.ts` (CoreAudio via PowerShell Add-Type), `brightness.ts` (WMI), `power.ts` (powercfg overlay
   schemes, shutdown/restart/sleep), `windows-settings.ts` (`ms-settings:` URIs), `perf.ts` (CPU/RAM via Get-Counter/CIM).
   Exact commands: `docs/research/electron-stack.md`.
@@ -1427,6 +1518,14 @@ Full description: `docs/home-overlay.md`. `overlay/suite.ts` creates the overlay
 performance service, the media service, the native host (`native-host/`, one long-lived PowerShell worker with C#
 classes for windows, displays, RTSS shared memory and HDR state), the RTSS service, the overlay extras and the Intel
 graphics module, and disposes them in order on quit (the RTSS OSD slot is released before the native host stops).
+
+- **Overlay page and the library**: the overlay's page (`?overlay=1`, its window and the in-game offscreen page)
+  never loads the library. `overlay/runningGame.ts` holds only the running game (`useRunningGameId`: the performance
+  status's, the overlay's or the session's), asked for with `getGame` when that id changes, on each open and on a
+  `'library:changed'` naming it (or naming none), debounced; the header, Quit game, the per-game power profile and the
+  game's playlist (whose save patches it back) read it. `state/library.ts` is still imported there through shared code,
+  so it checks `lib/overlayPage.ts` at load: in the overlay `refresh` loads nothing and its `'library:changed'`
+  listener does nothing, so a scan never sends the overlay a full snapshot.
 
 - **Power helper** (`performance/helper/`): a SYSTEM service installed with one UAC prompt, spoken to over a named
   pipe (`helper-client.ts`). Protocol 3 adds `rtssLimit` (RTSS `Profiles\<exe>.cfg`

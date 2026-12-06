@@ -1,9 +1,13 @@
-import type { MetadataCloudStatus, MetadataSuggestion } from '@shared/metadata-cloud'
+import type {
+  MetadataCloudNotice,
+  MetadataCloudStatus,
+  MetadataSuggestion
+} from '@shared/metadata-cloud'
 import { create } from 'zustand'
 import { api } from '../api/client'
 import { createLog } from '../lib/log'
 import { ipcErrorMessage } from './coop'
-import { useUiStore } from './ui'
+import { showEventToast, type EventToast } from './ui'
 
 const log = createLog('metadata-cloud')
 
@@ -62,9 +66,9 @@ api.on('metadata-cloud:status', (status) => {
     useMetadataCloudStore.setState({ suggestions: null, suggestionsError: null })
 })
 
-api.on('metadata-cloud:notice', ({ kind, message }) => {
-  const toast = useUiStore.getState().toast
-  if (kind === 'error') toast(message, 'error', 8000)
-  else if (kind === 'published' || kind === 'suggested') toast(message, 'success')
-  else toast(message, 'info', kind === 'queued' ? 6000 : undefined)
-})
+export function metadataCloudNoticeToast({ kind, message }: MetadataCloudNotice): EventToast {
+  if (kind === 'error') return { text: message, kind: 'error', durationMs: 8000 }
+  if (kind === 'published' || kind === 'suggested') return { text: message, kind: 'success' }
+  return { text: message, kind: 'info', ...(kind === 'queued' ? { durationMs: 6000 } : {}) }
+}
+api.on('metadata-cloud:notice', (notice) => showEventToast(metadataCloudNoticeToast(notice)))

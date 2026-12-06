@@ -1,4 +1,4 @@
-import type { Game, SteamDlcInfo, SteamDlcItem } from '@shared/types'
+import type { Game, PlayOutEvents, SteamDlcInfo, SteamDlcItem } from '@shared/types'
 import { api } from '../api/client'
 import { t } from '../i18n'
 import { formatBytes } from '../lib/format'
@@ -7,7 +7,7 @@ import { createLog } from '../lib/log'
 import { storeNameOf } from '../lib/platforms'
 import { queuedToastText } from './installQueue'
 import { useInstallsStore } from './installs'
-import { useUiStore } from './ui'
+import { showEventToast, useUiStore, type EventToast } from './ui'
 
 const log = createLog('steam-dlc')
 
@@ -119,8 +119,13 @@ export function dlcDescription(item: SteamDlcItem, mode: 'install' | 'manage'): 
 }
 
 // Main applied the DLC turned off at install time once the install finished (or could not).
-api.on('steam-dlc:applied', ({ title, ok, error }) => {
-  const toast = useUiStore.getState().toast
-  if (ok) toast(t('state.steamDlc.applied', { title }), 'success')
-  else toast(error ?? t('state.steamDlc.applyFailed', { title }), 'error', 8000)
-})
+export function steamDlcAppliedToast({
+  title,
+  ok,
+  error
+}: PlayOutEvents['steam-dlc:applied']): EventToast {
+  return ok
+    ? { text: t('state.steamDlc.applied', { title }), kind: 'success' }
+    : { text: error ?? t('state.steamDlc.applyFailed', { title }), kind: 'error', durationMs: 8000 }
+}
+api.on('steam-dlc:applied', (event) => showEventToast(steamDlcAppliedToast(event)))

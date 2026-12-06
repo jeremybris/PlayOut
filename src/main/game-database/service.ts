@@ -180,23 +180,27 @@ export class GameDatabaseService implements GameDatabaseLookup {
 
   constructor(private readonly deps: GameDatabaseDeps) {
     const debounceMs = deps.debounceMs ?? 400
+    // Machine-read files (the sent list grows with the library): written without indentation.
     this.index = new JsonStore({
       file: join(deps.dir, 'index.json'),
       defaults: emptyIndex,
       normalize: normalizeIndex,
-      debounceMs
+      debounceMs,
+      compact: true
     })
     this.queue = new JsonStore({
       file: join(deps.dir, 'queue.json'),
       defaults: emptyQueue,
       normalize: normalizeQueue,
-      debounceMs
+      debounceMs,
+      compact: true
     })
     this.sent = new JsonStore({
       file: join(deps.dir, 'sent.json'),
       defaults: emptySent,
       normalize: normalizeSent,
-      debounceMs
+      debounceMs,
+      compact: true
     })
     this.doFetch = deps.fetch ?? fetch
     this.now = deps.now ?? Date.now

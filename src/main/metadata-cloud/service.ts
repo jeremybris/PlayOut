@@ -336,7 +336,9 @@ export class MetadataCloudService {
       file: join(deps.dir, 'cache.json'),
       defaults: emptyCache,
       normalize: normalizeCache,
-      debounceMs
+      debounceMs,
+      // The whole cloud overrides file, read only by PlayOut: no indentation.
+      compact: true
     })
     this.queue = new JsonStore({
       file: join(deps.dir, 'queue.json'),

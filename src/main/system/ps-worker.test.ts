@@ -71,6 +71,33 @@ describe.skipIf(!onWindows)('powershell worker', () => {
     await expect(w.run('1')).rejects.toMatchObject({ code: 'disposed' })
   }, 30_000)
 
+  it('closes an idle process without counting it as a crash and starts a new one for the next run', async () => {
+    const warn = vi.fn()
+    const w = worker({ log: { ...log, warn }, init: '$global:PlayOutIdleInit = 1', idleMs: 300 })
+    // More idle closes than the crash limit, within its minute: still no cooldown, and init runs every time.
+    for (let round = 0; round < 4; round++) {
+      expect(await w.run<number>('$global:PlayOutIdleInit + 1')).toBe(2)
+      expect(w.isRunning()).toBe(true)
+      await new Promise((resolve) => setTimeout(resolve, 600))
+      expect(w.isRunning()).toBe(false)
+    }
+    expect(warn).not.toHaveBeenCalled()
+    // Not disposed: it keeps serving.
+    expect(await w.run<number>('3')).toBe(3)
+  }, 60_000)
+
+  it('never closes while a command runs, nor while keepWarm says so', async () => {
+    let warm = true
+    const w = worker({ log, idleMs: 200, keepWarm: () => warm })
+    // The command outlasts idleMs: the process is busy, not idle.
+    expect(await w.run<number>('Start-Sleep -Milliseconds 700; 4')).toBe(4)
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    expect(w.isRunning()).toBe(true)
+    warm = false
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    expect(w.isRunning()).toBe(false)
+  }, 30_000)
+
   it('falls back to one-shot processes when the executable cannot be spawned repeatedly', async () => {
     const w = worker({ log, exe: 'playout-no-such-powershell.exe' })
     // Three failed spawns within a minute trigger the cooldown; the queued job then runs in a fresh process.

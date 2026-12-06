@@ -22,6 +22,7 @@ import { formatBytes } from '../../lib/format'
 import { createLog } from '../../lib/log'
 import { ipcErrorMessage } from '../../state/coop'
 import { useUiStore } from '../../state/ui'
+import { useParkHold } from '../../hooks/useParkHold'
 
 const log = createLog('emulation-move')
 const KEY = 'emumove'
@@ -95,6 +96,8 @@ export function EmulationMoveDialog({
   onClose
 }: EmulationMoveDialogProps): ReactElement {
   const t = useT()
+  // The move's progress and its answer are on this page: it is kept while the dialog is open.
+  useParkHold()
   const toast = useUiStore((s) => s.toast)
   const [step, setStep] = useState<Step>({ kind: 'planning' })
   const [progress, setProgress] = useState<EmulationMoveProgress | null>(null)

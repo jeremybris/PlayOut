@@ -1,6 +1,13 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { LIBRARY_ALL_TAB, LIBRARY_SETTINGS_TAB } from '../lib/libraryView'
-import { SETTINGS_SECTIONS, useUiStore } from './ui'
+import {
+  holdEventToasts,
+  releaseEventToasts,
+  SETTINGS_SECTIONS,
+  showEventToast,
+  showForNoticeEvent,
+  useUiStore
+} from './ui'
 
 describe('openModal: Settings while the Library shows its Settings tab', () => {
   beforeEach(() => {
@@ -117,5 +124,41 @@ describe('SETTINGS_SECTIONS', () => {
     expect(useUiStore.getState().settingsTabRequest).toMatchObject({ section: 'streaming' })
     s.clearSettingsTabRequest()
     s.setLibraryFilters({ tab: LIBRARY_ALL_TAB })
+  })
+})
+
+describe('event toasts held until the parked notices arrive', () => {
+  const texts = (): string[] => useUiStore.getState().toasts.map((t) => t.text)
+  beforeEach(() => useUiStore.setState({ toasts: [] }))
+
+  it('drops the held ones when main kept notices (they are among them), and shows later ones at once', () => {
+    holdEventToasts()
+    showEventToast({ text: 'played' })
+    let dialog = false
+    showForNoticeEvent(() => (dialog = true))
+    expect(texts()).toEqual([])
+    releaseEventToasts(false)
+    expect(texts()).toEqual([])
+    expect(dialog).toBe(false)
+    showEventToast({ text: 'installed' })
+    expect(texts()).toEqual(['installed'])
+  })
+
+  it('shows the held ones when main kept none (not a return from parking), once', () => {
+    holdEventToasts()
+    showEventToast({ text: 'a' })
+    showEventToast(null)
+    releaseEventToasts(true)
+    releaseEventToasts(true)
+    expect(texts()).toEqual(['a'])
+  })
+
+  it('shows them after the longest wait when the notices never arrive', () => {
+    vi.useFakeTimers()
+    holdEventToasts(1_000)
+    showEventToast({ text: 'late' })
+    vi.advanceTimersByTime(1_000)
+    expect(texts()).toEqual(['late'])
+    vi.useRealTimers()
   })
 })

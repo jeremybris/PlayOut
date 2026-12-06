@@ -647,6 +647,15 @@ and play count. A game that cannot be launched shows a dialog with the reason; f
 core it names the files searched, links to the emulator's download page and offers a shortcut to Settings →
 Emulators (section 10.1).
 
+**Less memory while you play.** About 8 seconds after PlayOut steps aside for a game (or a stream), and while it sits
+in the tray (Settings → System → _Minimize to tray_, then closed), PlayOut unloads its main screen to free memory;
+the in-game overlay keeps working as usual. When you come back, the screen loads again (a second or two, with the
+loading spinner) on the same Library tab and card, with the game page or Settings section you had open and your
+search. Notices that came meanwhile (an install finished, a game's session ended, an error) show then, the last
+three at most. PlayOut does not unload while you edit a game, write a filter, add games, move the Emulation folder,
+import recompilations, set the home button or wait for a conversion you started, nor while a file picker or a store
+sign-in window is open. A plain minimise with no game running keeps the screen as it is.
+
 ### 4.1 Co-Op: split-screen on one PC (Nucleus Co-op)
 
 Many PC games that only support online or LAN multiplayer can be played split-screen on one PC with

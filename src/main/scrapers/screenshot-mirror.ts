@@ -70,6 +70,11 @@ export interface ScreenshotMirror {
   forApp(appId: number): Promise<MirrorEntry | null>
   /** A mirrored thumbnail's download URL. */
   fileUrl(driveId: string): string
+  /**
+   * Lets the folder listing and the manifest (about 25 MB parsed) go; the next forApp reads them from Drive again.
+   * A failed read's wait stands. Called a while after the last pass that used the mirror (steam-screenshots.ts).
+   */
+  release?(): void
 }
 
 export interface ScreenshotMirrorDeps {
@@ -101,6 +106,8 @@ export function createScreenshotMirror(deps: ScreenshotMirrorDeps): ScreenshotMi
   let loaded: Root | null = null
   let loading: Promise<Root | null> | null = null
   let failedAt = -Infinity
+  /** Bumped by release(): a read still in flight then serves its callers but is not kept. */
+  let generation = 0
 
   async function readManifest(fileId: string): Promise<Map<string, MirroredScreenshot[]>> {
     try {
@@ -138,8 +145,12 @@ export function createScreenshotMirror(deps: ScreenshotMirrorDeps): ScreenshotMi
   function root(): Promise<Root | null> {
     if (loaded) return Promise.resolve(loaded)
     if (now() - failedAt < RETRY_AFTER_MS) return Promise.resolve(null)
+    const started = generation
     loading ??= load()
-      .then((r) => (loaded = r))
+      .then((r) => {
+        if (started === generation) loaded = r
+        return r
+      })
       .catch((err: unknown) => {
         deps.log.warn(`screenshot mirror unavailable: ${(err as Error).message}`)
         failedAt = now()
@@ -172,6 +183,10 @@ export function createScreenshotMirror(deps: ScreenshotMirrorDeps): ScreenshotMi
       const files = await folderFiles(folder)
       return files.size ? { list: null, files } : null
     },
-    fileUrl: driveFileUrl
+    fileUrl: driveFileUrl,
+    release() {
+      generation++
+      loaded = null
+    }
   }
 }

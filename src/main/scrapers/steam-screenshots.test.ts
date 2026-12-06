@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Game, GameMetadata, ScreenshotsProgress } from '../../shared/types'
 import {
   createSteamScreenshots,
+  MIRROR_RELEASE_AFTER_MS,
   mergeScreenshotList,
   screenshotKey,
   STEAM_SCREENSHOTS_TTL_MS,
@@ -361,6 +362,34 @@ describe('the Drive screenshot mirror', () => {
     expect(urls).toContain('https://cdn/11/ss_2.600x338.jpg?t=1')
     expect(urls).not.toContain('https://cdn/11/ss_1.600x338.jpg?t=1')
     expect(t.byId.get(game.id)!.metadata.steamScreenshots!.items.every((s) => s.local)).toBe(true)
+  })
+
+  it("lets the mirror's manifest go a while after the last pass that used it", async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const release = vi.fn()
+      const mirror = {
+        ...fakeMirror({ 50: listed(mirroredList(50, 1)), 51: listed(mirroredList(51, 1)) }),
+        release
+      }
+      const t = setup([steamGame(50)], { mirror })
+      t.service.kick()
+      await t.service.idle()
+      expect(release).not.toHaveBeenCalled()
+      // Another first-time pass inside the wait keeps the manifest and starts the wait again.
+      vi.advanceTimersByTime(MIRROR_RELEASE_AFTER_MS - 1000)
+      t.byId.set('steam:51', steamGame(51))
+      t.service.kick()
+      await t.service.idle()
+      vi.advanceTimersByTime(MIRROR_RELEASE_AFTER_MS - 1000)
+      expect(release).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(1000)
+      expect(release).toHaveBeenCalledTimes(1)
+      t.service.dispose()
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('reads a game the mirror does not have from Steam', async () => {

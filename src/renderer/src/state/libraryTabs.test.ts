@@ -280,6 +280,26 @@ describe('review fixes', () => {
     expect(saved.ui.libraryPositions).toEqual({ a: 'g9' })
   })
 
+  it('skips the unload save only once a park goes ahead, never after one called off', async () => {
+    // 'window:parking' alone (a park the window's return called off): the next real unload still saves.
+    tabs.rememberPosition('a', 'g4')
+    tabs.flushOnUnload()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(saved.ui.libraryPositions).toEqual({ a: 'g4' })
+    // 'window:unloading': saved then, and the unload that follows writes nothing more.
+    tabs.rememberPosition('a', 'g5')
+    tabs.onWindowUnloading()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(saved.ui.libraryPositions).toEqual({ a: 'g5' })
+    updateSettings.mockClear()
+    tabs.rememberPosition('a', 'g6')
+    tabs.flushOnUnload()
+    await Promise.resolve()
+    expect(updateSettings).not.toHaveBeenCalled()
+  })
+
   it("keeps each tab's scroll in the view at once and saves it once scrolling rests", async () => {
     tabs.rememberScroll('a', { gameId: 'g12', offset: 80.4 })
     tabs.rememberScroll('b', { gameId: 'g3', offset: 10 })

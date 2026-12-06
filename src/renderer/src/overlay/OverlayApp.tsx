@@ -10,7 +10,6 @@ import { createOverlayPadSource, setGamepadSource } from '../input/gamepad'
 import { createLog } from '../lib/log'
 import { useInstallQueueStore } from '../state/installQueue'
 import { useInstallsStore } from '../state/installs'
-import { useLibraryStore } from '../state/library'
 import { refreshPeerPartySession, usePeerPartySession } from '../state/peerparty'
 import { useSettingsStore } from '../state/settings'
 import { useSystemStore } from '../state/system'
@@ -24,6 +23,7 @@ import { OverlayHeader } from './OverlayHeader'
 import { OverlayModals } from './OverlayModals'
 import { railTabs, useOverlayStore, type OverlayTab } from './overlayStore'
 import { OverlayRail } from './OverlayRail'
+import { useRunningGame, useRunningGameStore, useRunningGameSync } from './runningGame'
 import { PANEL_FOCUS_KEY, RAIL_FOCUS_KEY, railKey, tabLabel } from './shared'
 import { PeerPartyTab } from './PeerPartyTab'
 import { PowerTab } from './PowerTab'
@@ -40,6 +40,9 @@ const log = createLog('overlay-app')
  *
  * With `&ingame=1` it is the in-game overlay's offscreen page (overlay/ingame.ts): the pads come from PlayOut
  * ('overlay:pad'), and it has no music player of its own.
+ *
+ * Neither page loads the library: they hold only the running game (overlay/runningGame.ts), asked for once the
+ * running game is known (the overlay state, the session or the performance status below).
  */
 export function OverlayApp(): ReactElement {
   const open = useOverlayStore((s) => s.open)
@@ -56,7 +59,6 @@ export function OverlayApp(): ReactElement {
       .load()
       .then(() =>
         Promise.all([
-          useLibraryStore.getState().refresh(),
           useSystemStore.getState().refresh(),
           // The Downloads tab: the queue and the active store install's progress (events keep both current).
           useInstallQueueStore.getState().refresh(),
@@ -81,6 +83,8 @@ export function OverlayApp(): ReactElement {
     }
   }, [ingame])
 
+  useRunningGameSync()
+
   // Each open: fresh readings, and focus on the panel's first control.
   useEffect(() => {
     if (!open) return
@@ -88,6 +92,8 @@ export function OverlayApp(): ReactElement {
     void refreshPerformance()
     void refreshDisplay()
     void useSystemStore.getState().refresh()
+    // 'library:changed' keeps the running game current; asked again here in case one was missed.
+    void useRunningGameStore.getState().reload()
     // 'peerparty:session' keeps the PeerParty entry current; asked again here in case one was missed.
     refreshPeerPartySession()
     // 'settings:changed' keeps the store current (state/settings.ts); reading them again here is the fallback
@@ -204,11 +210,8 @@ function OverlayPanel({ tab }: { tab: OverlayTab }): ReactElement {
  * so the dim and the panel's glass can be judged.
  */
 function MockGame(): ReactElement | null {
-  const gameId = useSystemStore((s) => s.running?.gameId)
-  const art = useLibraryStore((s) => {
-    const game = gameId ? s.byId.get(gameId) : undefined
-    return game?.media.hero ?? game?.media.screenshots?.[0]
-  })
+  const game = useRunningGame()
+  const art = game?.media.hero ?? game?.media.screenshots?.[0]
   return art ? <img className="ov-mock-game" src={art} alt="" /> : null
 }
 

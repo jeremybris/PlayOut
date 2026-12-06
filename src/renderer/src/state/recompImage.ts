@@ -9,8 +9,25 @@ import { create } from 'zustand'
 import { api } from '../api/client'
 import { t } from '../i18n'
 import { createLog } from '../lib/log'
+import { runList, setRunList } from '../lib/runFlags'
 
 const log = createLog('recomp-image')
+
+/** The run lists (lib/runFlags.ts) the Not now choices are kept in. */
+const OFFERS_DISMISSED = 'recomp-image-dismissed'
+const HELD_DISMISSED = 'recomp-held-dismissed'
+
+/** Store a store's `dismissed` list for the run whenever it changes. */
+function keepDismissedForTheRun(
+  store: {
+    subscribe(fn: (s: { dismissed: string[] }, prev: { dismissed: string[] }) => void): () => void
+  },
+  key: string
+): void {
+  store.subscribe((s, prev) => {
+    if (s.dismissed !== prev.dismissed) setRunList(key, s.dismissed)
+  })
+}
 
 /**
  * "Delete the original disc image?" (main/recomp/image-offer.ts): the questions main has waiting ('recomp:image-offers'
@@ -28,7 +45,11 @@ export const useRecompImageStore = create<{
    * (and App may open it) before the ask's reply names its key.
    */
   asking: Record<string, RecompDeleteChoice>
-}>()(() => ({ offers: [], dismissed: [], choices: {}, asking: {} }))
+}>()(() => ({ offers: [], dismissed: runList(OFFERS_DISMISSED), choices: {}, asking: {} }))
+
+// "This session" is the run of PlayOut, not the page: a return from parking (main/window-park.ts) loads the page again,
+// and a question closed with Not now must not come back after every game. Kept like the once-a-run flags.
+keepDismissedForTheRun(useRecompImageStore, OFFERS_DISMISSED)
 
 api.on('recomp:image-offers', ({ offers }) => useRecompImageStore.setState({ offers }))
 
@@ -217,10 +238,21 @@ export const useRecompHeldStore = create<{
   items: RecompHeldImage[]
   /** heldAskKey values not to ask again this session. */
   dismissed: string[]
-}>()(() => ({ items: [], dismissed: [] }))
+}>()(() => ({ items: [], dismissed: runList(HELD_DISMISSED) }))
+
+keepDismissedForTheRun(useRecompHeldStore, HELD_DISMISSED)
 
 /** The test's outcome main sends with the list (a passed test), shown by App as a toast. */
 type HeldNote = { ok: boolean; message: string }
+
+/** The toast for a test's outcome (also for one that came while the main window was parked). */
+export function recompHeldNoteToast({
+  note
+}: {
+  note?: HeldNote
+}): import('./ui').EventToast | null {
+  return note ? { text: note.message, kind: note.ok ? 'success' : 'error' } : null
+}
 const noteListeners = new Set<(note: HeldNote) => void>()
 
 api.on('recomp:held-images', ({ items, note }) => {

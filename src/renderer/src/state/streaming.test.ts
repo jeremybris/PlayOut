@@ -1,8 +1,8 @@
 import type {
-  Game,
+  LibraryGame,
   PlayOutEvents,
   RemoteGameInfo,
-  RemoteLibrary,
+  ScreenRemoteLibrary,
   StreamingStatus
 } from '@shared/types'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -42,10 +42,10 @@ const info = (hostId: string, hostGameId: string): RemoteGameInfo => ({
   downloadable: false
 })
 
-const game = (id: string, remote?: RemoteGameInfo): Game =>
-  ({ id, title: id, user: {}, remote }) as unknown as Game
+const game = (id: string, remote?: RemoteGameInfo): LibraryGame =>
+  ({ id, title: id, user: {}, remote }) as unknown as LibraryGame
 
-const library = (): RemoteLibrary => ({
+const library = (): ScreenRemoteLibrary => ({
   games: [game('remote:h1:steam:2', info('h1', 'steam:2'))],
   alsoOnHost: { 'steam:1': [info('h1', 'steam:1'), info('h2', 'steam:1')] },
   updatedAt: '2026-11-07T00:00:00.000Z'

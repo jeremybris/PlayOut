@@ -59,7 +59,7 @@ import { useLibraryStore } from '../../state/library'
 import { useSettingsStore } from '../../state/settings'
 import { useSystemStore } from '../../state/system'
 import { useUiStore } from '../../state/ui'
-import { useConvertStore, watchConversion } from '../../state/convert'
+import { startWatchedConversion, useConvertStore } from '../../state/convert'
 import { ipcErrorMessage } from '../../state/coop'
 import { conversionsForGame, type GameConversion } from '@shared/convert'
 
@@ -278,17 +278,24 @@ export function PlayMenu({
   }, [mode, convertBlocked])
   const startConversion = (conversion: GameConversion): void => {
     const title = displayTitle(game)
-    api
-      .startConvert({
+    startWatchedConversion(
+      {
         platformId: conversion.platformId,
         pairId: conversion.pairId,
         reversed: conversion.reversed,
         paths: [conversion.path]
-      })
+      },
+      conversion.path,
+      title,
+      conversion.to.label
+    )
       .then((next) => {
-        watchConversion(conversion.path, title, conversion.to.label)
-        useConvertStore.setState({ status: next })
-        toast(t('gameDetail.playMenu.convert.started', { title, to: conversion.to.label }), 'info')
+        // A run that ended at once toasted its outcome already.
+        if (next.running)
+          toast(
+            t('gameDetail.playMenu.convert.started', { title, to: conversion.to.label }),
+            'info'
+          )
       })
       .catch((err) => {
         log.error('startConvert failed', err)

@@ -139,7 +139,9 @@ export class LibraryStore {
       debounceMs: 400,
       // The cover lane sets media every 250 ms for minutes: still persist every few seconds (a kill or a crash
       // then loses a few seconds of landed covers, not the whole run).
-      maxWaitMs: 3000
+      maxWaitMs: 3000,
+      // 55 MB on a big library, read only by PlayOut: no indentation (11 MB less to build and write on each save).
+      compact: true
     })
   }
 

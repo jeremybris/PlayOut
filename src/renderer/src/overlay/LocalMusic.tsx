@@ -19,13 +19,12 @@ import { Spinner } from '../components/Spinner'
 import { useT } from '../i18n'
 import { createLog } from '../lib/log'
 import { displayTitle } from '../lib/library'
-import { useLibraryStore } from '../state/library'
 import { useSettingsStore } from '../state/settings'
 import { useUiStore } from '../state/ui'
 import { addToPlaylist, removeFromPlaylist, trackFor } from './music'
 import { currentPath, useMusicPlayer } from './musicPlayer'
 import { OverlayGroup } from './parts'
-import { useRunningGameId } from './shared'
+import { useRunningGame, useRunningGameStore } from './runningGame'
 
 const log = createLog('overlay-local-music')
 
@@ -135,15 +134,9 @@ function Transport(): ReactElement {
   )
 }
 
-/** The running PlayOut game, when there is one. */
-function useRunningGame(): Game | undefined {
-  const gameId = useRunningGameId()
-  return useLibraryStore((s) => (gameId ? s.byId.get(gameId) : undefined))
-}
-
-/** Save the game's playlist and keep the overlay's copy of the game in step. */
+/** Save the game's playlist and keep the overlay's copy of the game (overlay/runningGame.ts) in step. */
 function useSavePlaylist(): (game: Game, playlist: string[]) => void {
-  const applyGame = useLibraryStore((s) => s.applyGame)
+  const applyGame = useRunningGameStore((s) => s.applyGame)
   const toast = useUiStore((s) => s.toast)
   const t = useT()
   return useCallback(

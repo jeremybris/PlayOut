@@ -32,6 +32,12 @@ const DOWNLOAD_TIMEOUT_MS = 20 * 60 * 1000
 const PROGRESS_INTERVAL_MS = 500
 /** A name match this many years newer than the game is another game of that name (Prey 2017 is not Prey 2006). */
 const MAX_YEAR_GAP = 2
+/**
+ * The lookup (about 30 MB for a big PC library) is let go this long after the last kick, and read from disk again
+ * by the next one. Not after each pass: a pass that changes games kicks itself again through library:changed, and
+ * background scraping kicks every few seconds, so freeing it at once would re-read the index file over and over.
+ */
+export const LOOKUP_IDLE_MS = 10 * 60 * 1000
 
 /** PlayOut platform keys (resources/systems/platform-ids.json) LaunchBox names differently. */
 const LAUNCHBOX_PLATFORMS: Record<string, string[]> = {
@@ -293,16 +299,22 @@ export async function buildIndexFromZip(
   return { version: INDEX_VERSION, builtAt: new Date().toISOString(), games }
 }
 
+/**
+ * What the lookup keeps of a LaunchBox game: only what matching and the stored records read. The names, alternate
+ * names, platform and Steam app are in the lookup's keys already, so they are not kept twice.
+ */
+export type LaunchBoxEntry = Pick<LaunchBoxGame, 'id' | 'max' | 'coop' | 'genres' | 'year'>
+
 /** Which LaunchBox entries a match may take: one with a player count, or one with genres. */
-export type LaunchBoxWant = (game: LaunchBoxGame) => boolean
+export type LaunchBoxWant = (game: LaunchBoxEntry) => boolean
 export const WITH_PLAYERS: LaunchBoxWant = (g) => !!g.max
 export const WITH_GENRES: LaunchBoxWant = (g) => !!g.genres?.length
 
 /** Lookups over the index: by Steam app, and by normalised name on a platform. */
 export interface LaunchBoxLookup {
   /** Every entry of a Steam app, the Windows one first. */
-  bySteam: Map<number, LaunchBoxGame[]>
-  byName: Map<string, LaunchBoxGame[]>
+  bySteam: Map<number, LaunchBoxEntry[]>
+  byName: Map<string, LaunchBoxEntry[]>
   size: number
 }
 
@@ -310,32 +322,53 @@ const nameKey = (name: string, platform: string): string => `${normalizeTitle(na
 
 /**
  * The lookups for `games`. With `platforms`, names are indexed only for games on those LaunchBox platforms (the
- * library's: the whole database takes about 60 MB more); Steam apps always are.
+ * library's: the whole database takes about 60 MB more); Steam apps always are. A game on none of them with no Steam
+ * app is not kept at all, and what is kept is a slim entry (no names), with one shared array per genre list
+ * (thousands of games share "Action; Adventure"), so the parsed index can be let go once this returns.
  */
 export function createLookup(
   games: readonly LaunchBoxGame[],
   platforms?: ReadonlySet<string>
 ): LaunchBoxLookup {
-  const bySteam = new Map<number, LaunchBoxGame[]>()
-  const byName = new Map<string, LaunchBoxGame[]>()
-  const add = (key: string, game: LaunchBoxGame): void => {
+  const bySteam = new Map<number, LaunchBoxEntry[]>()
+  const byName = new Map<string, LaunchBoxEntry[]>()
+  const genreLists = new Map<string, string[]>()
+  const add = (key: string, entry: LaunchBoxEntry): void => {
     const list = byName.get(key)
-    if (!list) byName.set(key, [game])
-    else if (!list.includes(game)) list.push(game)
+    if (!list) byName.set(key, [entry])
+    else if (!list.includes(entry)) list.push(entry)
+  }
+  const slim = (game: LaunchBoxGame): LaunchBoxEntry => {
+    let genres: string[] | undefined
+    if (game.genres?.length) {
+      const key = game.genres.join('\u0000')
+      genres = genreLists.get(key)
+      if (!genres) genreLists.set(key, (genres = [...game.genres]))
+    }
+    return {
+      id: game.id,
+      ...(game.max ? { max: game.max } : {}),
+      ...(game.coop ? { coop: true } : {}),
+      ...(genres ? { genres } : {}),
+      ...(game.year ? { year: game.year } : {})
+    }
   }
   for (const game of games) {
+    const named = !platforms || platforms.has(game.platform)
+    if (!game.steam && !named) continue
+    const entry = slim(game)
     // A Windows entry first when several platforms share a Steam app (the PC game's count).
     if (game.steam) {
       const list = bySteam.get(game.steam)
-      if (!list) bySteam.set(game.steam, [game])
-      else if (game.platform === 'Windows') list.unshift(game)
-      else list.push(game)
+      if (!list) bySteam.set(game.steam, [entry])
+      else if (game.platform === 'Windows') list.unshift(entry)
+      else list.push(entry)
     }
-    if (platforms && !platforms.has(game.platform)) continue
+    if (!named) continue
     for (const name of [game.name, ...(game.alt ?? [])]) {
-      add(nameKey(name, game.platform), game)
+      add(nameKey(name, game.platform), entry)
       const base = stripEdition(normalizeTitle(name))
-      if (base) add(`${base}|${game.platform}`, game)
+      if (base) add(`${base}|${game.platform}`, entry)
     }
   }
   return { bySteam, byName, size: games.length }
@@ -356,7 +389,7 @@ export function matchLaunchBox(
   game: Game,
   lookup: LaunchBoxLookup,
   want: LaunchBoxWant = WITH_PLAYERS
-): LaunchBoxGame | null {
+): LaunchBoxEntry | null {
   const app = steamAppFor(game)
   if (app) {
     const bySteam = lookup.bySteam.get(app)?.find(want)
@@ -395,7 +428,7 @@ export type LocalPlayersRecord = NonNullable<GameMetadata['localPlayers']>
 
 /** What is stored for a game: its LaunchBox player count, or a miss. */
 export function localPlayersRecord(
-  match: LaunchBoxGame | null,
+  match: LaunchBoxEntry | null,
   nowIso: string
 ): LocalPlayersRecord {
   return match?.max
@@ -420,7 +453,7 @@ export function wantsLaunchBoxGenres(game: Pick<Game, 'source'>): boolean {
 
 /** What is stored for a game's genres: its LaunchBox entry's, or a miss (the scraped genres are shown then). */
 export function launchBoxGenresRecord(
-  match: LaunchBoxGame | null,
+  match: LaunchBoxEntry | null,
   nowIso: string
 ): LaunchBoxGenresRecord {
   return match?.genres?.length
@@ -463,6 +496,8 @@ export interface LocalPlayersService {
   /** Make sure the index is there and current (downloading it when due), then match every game. */
   kick(): void
   idle(): Promise<void>
+  /** Let the lookup go now, unless a pass runs (the main window parked: main/window-park.ts); kick() builds it again. */
+  trim(): void
   dispose(): void
 }
 
@@ -501,6 +536,7 @@ export function createLocalPlayers(deps: LocalPlayersDeps): LocalPlayersService 
   let again = false
   let disposed = false
   let reported = false
+  let idleTimer: ReturnType<typeof setTimeout> | null = null
 
   let lastReport = 0
   function report(progress: PlayersProgress, force = false): void {
@@ -630,6 +666,25 @@ export function createLocalPlayers(deps: LocalPlayersDeps): LocalPlayersService 
     }
   }
 
+  /** Let the lookup go: the next pass reads the index file again (the stored counts and genres stay as they are). */
+  function releaseLookup(): void {
+    if (lookup) log.debug('LaunchBox player counts: lookup released after a quiet spell')
+    lookup = null
+    lookupPlatforms = new Set()
+  }
+
+  /** (Re)starts the wait after which an unused lookup is let go; a pass still running (a download) puts it off. */
+  function armIdleTimer(): void {
+    if (idleTimer) clearTimeout(idleTimer)
+    idleTimer = setTimeout(() => {
+      idleTimer = null
+      if (disposed) return
+      if (running) armIdleTimer()
+      else releaseLookup()
+    }, LOOKUP_IDLE_MS)
+    idleTimer.unref?.()
+  }
+
   async function pass(): Promise<void> {
     if (!failedAt) {
       const saved = Number.parseInt(await fs.readFile(failedPath, 'utf8').catch(() => ''), 10)
@@ -644,6 +699,7 @@ export function createLocalPlayers(deps: LocalPlayersDeps): LocalPlayersService 
   return {
     kick() {
       if (disposed) return
+      armIdleTimer()
       if (running) {
         again = true
         return
@@ -663,8 +719,17 @@ export function createLocalPlayers(deps: LocalPlayersDeps): LocalPlayersService 
     async idle() {
       while (running) await running
     },
+    trim() {
+      if (running || disposed) return
+      if (idleTimer) clearTimeout(idleTimer)
+      idleTimer = null
+      releaseLookup()
+    },
     dispose() {
       disposed = true
+      if (idleTimer) clearTimeout(idleTimer)
+      idleTimer = null
+      releaseLookup()
     }
   }
 }

@@ -28,6 +28,12 @@ describe('broadcastWindows', () => {
     expect(broadcastWindows(gone, all)).toEqual([])
     expect(broadcastWindows([gone, overlay], all)).toEqual([overlay])
   })
+  it('leaves the parked main window out without falling back to every window', () => {
+    // The overlay window gone (closed or crashed) and no in-game page: the main window is the only one named.
+    expect(broadcastWindows([main, null, null], all, main)).toEqual([])
+    expect(broadcastWindows([main, overlay], all, main)).toEqual([overlay])
+    expect(broadcastWindows(null, all, main)).toEqual([overlay, signIn])
+  })
 })
 
 describe('EventBus', () => {

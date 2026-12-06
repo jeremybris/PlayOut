@@ -4,6 +4,7 @@ import { join } from 'path'
 import { createLogger } from './logger'
 import { hwndOf } from './native-host/native-ops'
 import { isAppUrl } from './util/app-origin'
+import { PARKED_URL } from './window-park'
 
 const log = createLogger('window')
 
@@ -33,8 +34,17 @@ export interface MainWindowHandle {
   isFocused(): boolean
   /** Shown (also when minimized); false when closed to the tray. */
   isVisible(): boolean
-  /** Resolves once the renderer finished loading. */
+  /** Resolves once the renderer finished loading (the first time). */
   whenLoaded(): Promise<void>
+  /**
+   * Unload the app page for a tiny dark page (window-park.ts): the renderer's memory is freed, the window stays.
+   * Resolves when that page loaded; rejects when the load failed or a newer one replaced it.
+   */
+  park(): Promise<void>
+  /** Load the app again after park(), marked as a return (resume=1). Rejects like park(). */
+  unpark(): Promise<void>
+  /** Let Chromium throttle the page and drop its tiles while it is out of sight (true), or not (false, the default). */
+  setBackgroundThrottling(throttle: boolean): void
 }
 
 export function createMainWindow(options: MainWindowOptions): MainWindowHandle {
@@ -68,7 +78,10 @@ export function createMainWindow(options: MainWindowOptions): MainWindowHandle {
     win.webContents.once('did-finish-load', () => resolve())
   })
 
-  win.on('ready-to-show', () => {
+  // Shown for the first load only. A park reloads the page (window-park.ts) and Electron sends 'ready-to-show' again
+  // for a later load while the window is not visible (minimised or in the tray): showing it then would pop PlayOut up
+  // over the running game or out of the tray.
+  win.once('ready-to-show', () => {
     if (!win.isDestroyed()) win.show()
   })
   win.on('focus', () => options.onFocusChange?.(true))
@@ -97,14 +110,20 @@ export function createMainWindow(options: MainWindowOptions): MainWindowHandle {
     }
   })
 
-  const query = Object.keys(options.query).length ? options.query : undefined
-  if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
-    const url = new URL(process.env['ELECTRON_RENDERER_URL'])
-    for (const [k, v] of Object.entries(options.query)) url.searchParams.set(k, v)
-    void win.loadURL(url.toString())
-  } else {
-    void win.loadFile(join(__dirname, '../renderer/index.html'), { query })
+  /** Load the app page with `all` as its query. Rejects when the load failed or was replaced. */
+  const loadApp = (all: Record<string, string>): Promise<void> => {
+    if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
+      const url = new URL(process.env['ELECTRON_RENDERER_URL'])
+      for (const [k, v] of Object.entries(all)) url.searchParams.set(k, v)
+      return win.loadURL(url.toString())
+    }
+    const query = Object.keys(all).length ? all : undefined
+    return win.loadFile(join(__dirname, '../renderer/index.html'), { query })
   }
+  // A first load cut short (the window hidden to the tray at once, then parked) is not an error: never unhandled.
+  loadApp(options.query).catch((err: unknown) =>
+    log.warn('the first page load did not finish', err)
+  )
 
   log.info(`window created ${width}x${height} fullscreen=${options.startFullscreen}`)
 
@@ -155,6 +174,23 @@ export function createMainWindow(options: MainWindowOptions): MainWindowHandle {
     isVisible() {
       return alive()?.isVisible() ?? false
     },
-    whenLoaded: () => loaded
+    whenLoaded: () => loaded,
+    async park() {
+      const w = alive()
+      if (!w) return
+      await w.webContents.loadURL(PARKED_URL)
+    },
+    async unpark() {
+      if (!alive()) return
+      // The start screen preset (?screen=, screenshot runs) is not opened again on a return.
+      const query = Object.fromEntries(
+        Object.entries(options.query).filter(([k]) => k !== 'screen')
+      )
+      await loadApp({ ...query, resume: '1' })
+    },
+    setBackgroundThrottling(throttle) {
+      const w = alive()
+      if (w && !w.webContents.isDestroyed()) w.webContents.setBackgroundThrottling(throttle)
+    }
   }
 }
