@@ -30,6 +30,32 @@
       "accent": "#baf56a"
     },
     {
+      "id": "red-two-vr-star-wars-rogue-squadron-ii-rogue-leader-vr",
+      "title": "Red Two VR (Star Wars: Rogue Squadron II – Rogue Leader VR)",
+      "author": "LoKuS77",
+      "date": "2026-11-27",
+      "status": "v0.2.0",
+      "kind": "debut",
+      "tags": ["PCVR", "motion controls", "built on Red Two"],
+      "summary": "PC VR version of Star Wars: Rogue Squadron II – Rogue Leader (GameCube), built on version 1.4 of the Red Two recompilation: flight in stereo 3D with head tracking and the HUD at a fixed distance, menus, the hangar and cutscenes on a virtual screen, per-eye resolution and headset refresh rate (72-120 Hz) settings, and haptics on both Touch controllers. Plays with Quest or Pico controllers (a gamepad works too) through OpenXR (Virtual Desktop, Quest Link or SteamVR). Bring your own disc image of the USA release (GSWE64); no game data is included.",
+      "highlights": [
+        "Portable Windows zip on each release: unzip and run red_two.exe, the launcher asks for the disc",
+        "Touch controls for lasers, torpedoes, cockpit view, targeting computer and squadron orders",
+        "Needs your own USA GameCube disc image (GSWE64, revision 0); Spanish texts and voices from your own Spanish disc"
+      ],
+      "page": "https://github.com/lokus77/RedTwoVR",
+      "github": {
+        "owner": "lokus77",
+        "repo": "RedTwoVR",
+        "tag": null
+      },
+      "thread": null,
+      "video": "https://www.youtube.com/watch?v=utCDfpDxA8A",
+      "reddit": null,
+      "outside": true,
+      "accent": "#baf56a"
+    },
+    {
       "id": "jak-and-daxter-quest-vr",
       "title": "Jak and Daxter Quest VR",
       "author": "moistman42069",
