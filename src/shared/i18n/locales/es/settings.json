@@ -2,6 +2,7 @@
   "title": "Ajustes",
   "loading": "Cargando los ajustes",
   "navLabel": "Secciones de los ajustes",
+  "moreSections": "Más secciones abajo",
   "hints": {
     "section": "Sección",
     "select": "Seleccionar",

@@ -1533,19 +1533,19 @@ AccountStatus`, `importOwned(sources?: StoreSourceId[]): ImportOwnedResult`, `in
   the first tab) active and set `ui.libraryReady`; until then a plain loading screen (`StartupScreen`) shows, so no
   other tab flashes first (a library that failed to load with no saved tabs shows the view once both loads ended;
   `hooks/useLibraryShown.ts` shows it anyway after 10 s should a load never end, and `restoreLibraryTabs` sets
-  `libraryReady` in a `finally`). The header ends with the X and the **Power** button (Quick panel); the Settings
-  tab, whose body replaces the header, keeps the Power button alone in a header row at the top right (down from the tabs still enters the menu:
-  TabStrip `onDown`; up from the menu's top-right controls reaches Power).
-  Below a 5:4 aspect ratio the search field and the pills shrink (to 12vw each) so the X and Power stay on screen.
-  A top band holds LB · tabs · RB: **Settings**
-  (tab id `settings`, always first), then the user's tabs (`settings.ui.libraryTabs`, `LibraryTabDef`: an id, the
+  `libraryReady` in a `finally`). The header ends with the X; the Settings tab's body
+  replaces the header and starts right below the band (down from the tabs enters the menu: TabStrip `onDown`). The
+  Settings section list shows a down arrow at its bottom while its last entry is cut off (Settings.tsx `useMoreBelow`).
+  Below a 5:4 aspect ratio the search field and the pills shrink (to 8vw each) so the X stays on screen.
+  A top band holds the **Settings** tab's gear (tab id `settings`, always first; drawn in the band's top-left corner before the LB glyph, outside the
+  scrolling strip, with an accent ring while shown) · LB · tabs · RB · the **Power** button in the top-right corner (TabStrip `trailing`), then the user's tabs (`settings.ui.libraryTabs`, `LibraryTabDef`: an id, the
   Filters choices, a sort and its direction, and the search), each named by its filters (`lib/libraryTabs.ts`
   `tabName`: the choices of a filter joined by " + ", the filters by " · ", "All Games" for none), then a **+** that
   adds a tab (All Games on Playable First); the strip scrolls horizontally when they do not fit. LB/RB (Q/E) switch
   tabs (the fallback when the shown tab was removed is the first of the user's tabs); the accent underline slides and
   the grid slides in from the side of travel (`--dur-tab`). An **X** right of the Filters pill deletes the tab shown
-  (never the last one; its right, else left, neighbour is shown). Right of the X, styled like it and in the same focus
-  row, the **Power** button (`POWER_KEY`) opens the quick panel (`{ type: 'quickpanel' }`: power menu, volume,
+  (never the last one; its right, else left, neighbour is shown). The **Power** button (`POWER_KEY`), in the top-right corner and
+  styled like the X, opens the quick panel (`{ type: 'quickpanel' }`: power menu, volume,
   brightness, downloads).
   Saved tabs (`state/libraryTabs.ts`): `activateTab` copies a tab's filters, sort and search into the view
   (`ui.library`) and saves `ui.libraryTab`; every change in the header goes through `updateActiveTab`, which

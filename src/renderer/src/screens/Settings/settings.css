@@ -22,6 +22,49 @@
   overflow-y: auto;
 }
 
+/* the arrow at the section list's bottom while sections are below its visible end (Settings.tsx useMoreBelow): it
+   stays on the list's bottom edge as it scrolls, over a fade of the panel's colour */
+.settings__nav {
+  position: relative;
+}
+
+.settings__nav-more {
+  position: sticky;
+  bottom: -3.2rem;
+  display: grid;
+  place-items: center;
+  width: calc(100% + 5.2rem);
+  height: 5.6rem;
+  margin: -5.6rem -2.4rem 0 -2.8rem;
+  padding: 0;
+  border: 0;
+  background: linear-gradient(to bottom, transparent, var(--color-surface) 70%);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.settings__nav-more svg {
+  width: var(--icon-md);
+  height: var(--icon-md);
+  animation: settings-nav-more 1.6s var(--ease-linear, linear) infinite;
+}
+
+@keyframes settings-nav-more {
+  0%,
+  100% {
+    transform: translateY(-0.3rem);
+  }
+  50% {
+    transform: translateY(0.3rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings__nav-more svg {
+    animation: none;
+  }
+}
+
 .settings__nav .menu__item {
   min-height: 6.4rem;
   padding-left: 2rem;

@@ -92,10 +92,10 @@ PlayOut has no separate home screen: it opens straight on the Library, on the ta
 - **Tabs** along the top (**LB** / **RB** switch them): each tab is a set of filters and a sort (section 8, _In the
   library_). The **+** after the last tab adds one.
 - **Header**: the search field, the playable-first button, the **download queue** button (it opens the quick panel at its
-  downloads list; a badge counts the games waiting or downloading), the **Sort** and **Filters** pills, the **X** that deletes
-  the tab shown, and right of it the **Power** button, which opens the quick panel with the power menu (Exit
-  PlayOut, Minimise, Sleep, Restart, Shut down), volume and brightness. The Settings tab keeps the Power button at
-  the top right. Section 9.
+  downloads list; a badge counts the games waiting or downloading), the **Sort** and **Filters** pills and the **X** that deletes
+  the tab shown. The **Power** button sits in the top-right corner, past the **RB** glyph, on every tab: it opens the
+  quick panel with the power menu (Exit PlayOut, Minimise, Sleep, Restart, Shut down), volume and brightness. The
+  Settings tab is the gear in the top-left corner, before the **LB** glyph. Section 9.
 - **Grid**: the tab's games as covers. The top and bottom bands are one dark navy whatever game is focused. Cards show the cover,
   the store badge and a focus ring when you navigate with a gamepad or keyboard.
 - **Bottom band**: **Library Import** (adding games, store accounts) and the button hints.
@@ -317,7 +317,7 @@ comes, so the downloads never compete for your connection or disk.
   until its store or the other PC reports progress, which can take up to a minute for a ROM download that resumes
   after a restart. Its Play menu (and cover menu) offers **Cancel tracking** / **Cancel download** meanwhile, never a
   second Install or Download.
-- **Seeing the queue.** While anything downloads or waits, the **Power** button right of the Library's **X** opens
+- **Seeing the queue.** While anything downloads or waits, the **Power** button at the top right of the Library opens
   the quick panel with its **Downloads** list at the top (the game downloading now shows its progress on its cover
   too). The list shows the game downloading now with its progress bar, then the waiting games in order. During a game, the
   home button's overlay has the same list on its **Downloads** tab.
@@ -2304,10 +2304,11 @@ The controller rumbles briefly on activation when _Vibration_ is on and the cont
 
 ## 9. Power button and quick panel
 
-The **Power** button sits in the Library's header, directly right of the **X** (D-pad right from the X reaches it).
-On the Settings tab, which has no search field, pills or X, it sits at the top right above the Settings menu (press
-up from the menu's top controls; down from the tabs still goes into the menu). On a narrow or portrait screen the search field and the pills get
-narrower so the X and the Power button stay on screen. It opens the quick panel. The panel's clock and status (battery, Wi-Fi, Bluetooth, volume) refresh every 15 seconds
+The **Power** button sits in the top-right corner of PlayOut, past the **RB** glyph in the tab bar, on every
+tab (Settings included; D-pad right from the last tab or the **+** reaches it). On the Settings tab the Settings menu
+starts right below the tab bar, so every section down to **About** shows without scrolling on a usual screen; when a
+short window still cuts the list off, a down arrow at its bottom says more sections are below (click or tap it to
+scroll). On a narrow or portrait screen the search field and the pills get narrower so the X stays on screen. It opens the quick panel. The panel's clock and status (battery, Wi-Fi, Bluetooth, volume) refresh every 15 seconds
 (battery changes show immediately).
 
 The **quick panel** opens from the Power button or the gauge button in a game's detail panel:
@@ -2408,7 +2409,7 @@ knows but is not showing. Then per store:
 
 - `F11` toggles full screen at any time; Settings → Appearance → _Start in full screen_ controls the start
   state; the `--windowed` command-line switch ignores it once.
-- To quit: the **Power** button right of the Library's **X** → _Exit PlayOut_, Settings → System → _Exit PlayOut_, or `Alt+F4`. _Minimise_
+- To quit: the **Power** button at the top right of the Library → _Exit PlayOut_, Settings → System → _Exit PlayOut_, or `Alt+F4`. _Minimise_
   in the same menu drops to the desktop without quitting.
 - PlayOut minimises when a game starts and comes back when the game ends. If it does not come back, the game
   (or a launcher helper inside the game's folder) is probably still running: check the taskbar or Task

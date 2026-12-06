@@ -1,6 +1,7 @@
 import {
   ArrowBigUp,
   Cast,
+  ChevronDown,
   Gamepad2,
   Glasses,
   HardDrive,
@@ -198,9 +199,11 @@ export function SettingsPanel({ active, onActive }: SettingsPanelProps): ReactEl
   const t = useT()
   const meta = SECTIONS.find((s) => s.id === active) ?? SECTIONS[0]!
   const Section = meta.component
+  const nav = useRef<HTMLElement>(null)
+  const more = useMoreBelow(nav)
   return (
     <>
-      <nav className="settings__nav" aria-label={t('settings.navLabel')}>
+      <nav ref={nav} className="settings__nav" aria-label={t('settings.navLabel')}>
         <Menu>
           {SECTIONS.map((entry) => {
             const Icon = entry.icon
@@ -220,6 +223,23 @@ export function SettingsPanel({ active, onActive }: SettingsPanelProps): ReactEl
             )
           })}
         </Menu>
+        {more ? (
+          // Sections below the list's visible end (a short or portrait window): an arrow at its bottom says so, and a
+          // click or tap scrolls them into view. Gamepad and keyboard reach them by moving down as usual.
+          <button
+            type="button"
+            className="settings__nav-more"
+            tabIndex={-1}
+            aria-label={t('settings.moreSections')}
+            title={t('settings.moreSections')}
+            onClick={() => {
+              const el = nav.current
+              el?.scrollBy?.({ top: el.clientHeight * 0.8, behavior: 'smooth' })
+            }}
+          >
+            <ChevronDown aria-hidden="true" />
+          </button>
+        ) : null}
       </nav>
       <SectionPane sectionId={meta.id} label={meta.label(t)}>
         {settings ? (
@@ -230,6 +250,36 @@ export function SettingsPanel({ active, onActive }: SettingsPanelProps): ReactEl
       </SectionPane>
     </>
   )
+}
+
+/**
+ * Whether the scroller `ref` (the section list) has an entry cut off below its visible end: re-checked on its scroll
+ * and whenever it or its content resizes.
+ */
+function useMoreBelow(ref: { current: HTMLElement | null }): boolean {
+  const [more, setMore] = useState(false)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return undefined
+    // The last entry cut off by the list's visible end (its bottom padding hidden alone does not count).
+    const check = (): void => {
+      const items = el.querySelectorAll('.menu__item')
+      const last = items[items.length - 1]
+      setMore(!!last && last.getBoundingClientRect().bottom > el.getBoundingClientRect().bottom + 1)
+    }
+    check()
+    el.addEventListener('scroll', check, { passive: true })
+    window.addEventListener('resize', check)
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(check) : null
+    observer?.observe(el)
+    if (el.firstElementChild) observer?.observe(el.firstElementChild)
+    return () => {
+      el.removeEventListener('scroll', check)
+      window.removeEventListener('resize', check)
+      observer?.disconnect()
+    }
+  }, [ref])
+  return more
 }
 
 /**

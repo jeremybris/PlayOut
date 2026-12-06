@@ -43,13 +43,16 @@ export interface TabStripProps {
    * the menu's right end); absent or true, the spatial navigation moves on its own.
    */
   onDown?: () => boolean
+  /** Drawn right of the RB glyph, at the band's right end (the Power button). */
+  trailing?: ReactNode
 }
 
 const UNDERLINE_ON = 'library__tab-underline--on'
 const UNDERLINE_SLIDE = 'library__tab-underline--slide'
 
 /**
- * The centred tab strip of the Library band: an LB glyph, one tab per library tab, an RB glyph. The
+ * The centred tab strip of the Library band: the Settings tab's gear, an LB glyph, one tab per library tab, an RB
+ * glyph and `trailing` (the Power button). The
  * active tab carries a 60u accent underline that slides to the new tab (transform transition); a tab drawn as bubbles
  * ("Icons for tabs") has none, its bubbles' outline turns blue instead. When the
  * tabs are wider than the band they scroll horizontally, keeping the active tab in view, while the glyphs
@@ -64,7 +67,8 @@ export const TabStrip = memo(function TabStrip({
   onAdd,
   shown = true,
   icons = false,
-  onDown
+  onDown,
+  trailing
 }: TabStripProps): ReactElement {
   const t = useT()
   const { ref, focusKey } = useFocusable<object, HTMLDivElement>({
@@ -73,6 +77,9 @@ export const TabStrip = memo(function TabStrip({
     saveLastFocusedChild: true,
     preferredChildFocusKey: tabFocusKey(active)
   })
+  // The Settings tab's gear stands left of the LB glyph, outside the scrolling strip; the other tabs are in it.
+  const settingsTab = tabs.find((tab) => tab.id === LIBRARY_SETTINGS_TAB)
+  const stripTabs = useMemo(() => tabs.filter((tab) => tab.id !== LIBRARY_SETTINGS_TAB), [tabs])
   const boxRef = useRef<HTMLDivElement>(null)
   const viewportRef = useRef<HTMLDivElement>(null)
   const stripRef = useRef<HTMLDivElement>(null)
@@ -89,7 +96,11 @@ export const TabStrip = memo(function TabStrip({
     const line = lineRef.current
     if (!strip || !line) return
     const tab = strip.querySelector<HTMLElement>(`[data-tab-id="${CSS.escape(active)}"]`)
-    if (!tab) return
+    // The Settings tab (its gear left of the LB glyph, outside the strip) shows it is active by its own look.
+    if (!tab) {
+      line.classList.remove(UNDERLINE_ON)
+      return
+    }
     // A tab drawn as bubbles ("Icons for tabs") shows it is the active one by its bubbles' blue outline instead.
     if (tab.querySelector('.library__tab-choice, .library__tab-bubble')) {
       line.classList.remove(UNDERLINE_ON)
@@ -158,13 +169,22 @@ export const TabStrip = memo(function TabStrip({
         role="tablist"
         aria-label={t('library.tabs.label')}
       >
+        {settingsTab ? (
+          <Tab
+            tab={settingsTab}
+            active={settingsTab.id === active}
+            icons={icons}
+            onSelect={onSelect}
+            onDown={onDown}
+          />
+        ) : null}
         <span className="hint__glyph hint__glyph--lb library__tabs-glyph" aria-hidden="true">
           LB
         </span>
         <div ref={boxRef} className="library__tabs-box">
           <div ref={viewportRef} className="library__tabs">
             <div ref={stripRef} className="library__tabs-strip">
-              {tabs.map((tab) => (
+              {stripTabs.map((tab) => (
                 <Tab
                   key={tab.id}
                   tab={tab}
@@ -183,6 +203,7 @@ export const TabStrip = memo(function TabStrip({
         <span className="hint__glyph hint__glyph--rb library__tabs-glyph" aria-hidden="true">
           RB
         </span>
+        {trailing}
       </div>
     </FocusContext.Provider>
   )

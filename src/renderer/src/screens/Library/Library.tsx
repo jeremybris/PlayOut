@@ -71,7 +71,6 @@ import { LibraryGrid } from './LibraryGrid'
 import { TabStrip } from './TabStrip'
 import {
   SETTINGS_TAB_KEY,
-  SETTINGS_HEADER_KEY,
   CATEGORY_KEY,
   DELETE_TAB_KEY,
   GRID_KEY,
@@ -523,8 +522,7 @@ export function LibraryScreen(): ReactElement {
     [tabs, tab, selectTab]
   )
 
-  // Down from the tabs while the Settings tab shows: into its menu (the section list), as before its header row held
-  // the Power button; the Power button is up from the menu's controls.
+  // Down from the tabs while the Settings tab shows: into its menu (the section list).
   const downIntoSettings = useCallback((): boolean => {
     void setFocus(SETTINGS_TAB_KEY)
     return false
@@ -692,6 +690,7 @@ export function LibraryScreen(): ReactElement {
             shown={active}
             icons={tabIcons}
             onDown={onSettings ? downIntoSettings : undefined}
+            trailing={<PowerButton />}
           />
         </div>
 
@@ -700,10 +699,7 @@ export function LibraryScreen(): ReactElement {
             // The Settings modal shows the same menu, with the same focus keys: the tab gives way while one is
             // mounted (open or closing).
             settingsModalOpen ? null : (
-              <>
-                <SettingsHeader />
-                <SettingsTab key={tab} active={active} direction={slide} />
-              </>
+              <SettingsTab key={tab} active={active} direction={slide} />
             )
           ) : (
             <>
@@ -1040,7 +1036,6 @@ const LibraryHeader = memo(function LibraryHeader({
           onClearFilters={onClearFilters}
         />
         <DeleteTabButton onPress={onDeleteTab} disabled={!canDeleteTab} />
-        <PowerButton />
       </div>
     </FocusContext.Provider>
   )
@@ -1171,9 +1166,9 @@ function DeleteTabButton({
 }
 
 /**
- * The Power button right of the X: opens the Quick panel, whose top section is the power menu (Exit PlayOut, sleep,
- * restart, shut down), with volume, brightness, network and the downloads below. Styled like the X, in the header's
- * focus row (D-pad right from the X reaches it).
+ * The Power button in the top-right corner (after the RB glyph) on every tab (Settings included): opens the Quick panel,
+ * whose top section is the power menu (Exit PlayOut, sleep, restart, shut down), with volume, brightness, network and
+ * the downloads below. Styled like the X, in the tab strip's focus row (D-pad right from the last tab reaches it).
  */
 function PowerButton(): ReactElement {
   const t = useT()
@@ -1194,24 +1189,6 @@ function PowerButton(): ReactElement {
     >
       <Power aria-hidden="true" />
     </button>
-  )
-}
-
-/**
- * The Settings tab's header row (the search, the pills and the X are not there): the Power button alone, at the top
- * right, above the Settings menu. Up from the menu's top controls reaches it; down from the tabs skips it (onDown).
- */
-function SettingsHeader(): ReactElement {
-  const { ref, focusKey } = useFocusable<object, HTMLDivElement>({
-    focusKey: SETTINGS_HEADER_KEY,
-    trackChildren: true
-  })
-  return (
-    <FocusContext.Provider value={focusKey}>
-      <div ref={ref} className="library__header library__header--settings">
-        <PowerButton />
-      </div>
-    </FocusContext.Provider>
   )
 }
 

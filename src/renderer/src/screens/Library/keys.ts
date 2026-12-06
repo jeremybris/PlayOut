@@ -25,10 +25,8 @@ export const GRID_KEY = 'library:grid'
 export const IMPORT_KEY = 'library:import'
 /** The X right of the Filters pill (deletes the tab shown). */
 export const DELETE_TAB_KEY = 'library:delete-tab'
-/** The Power button right of the X (opens the Quick panel and its power menu). */
+/** The Power button right of the RB glyph at the top right (opens the Quick panel and its power menu). */
 export const POWER_KEY = 'library:power'
-/** The Settings tab's header row: just the Power button, at the top right. */
-export const SETTINGS_HEADER_KEY = 'library:settings-header'
 /** The "+" at the end of the tab strip (adds a tab). */
 export const ADD_TAB_KEY = 'library:add-tab'
 /** The Settings tab's Settings menu (SettingsTab.tsx). */

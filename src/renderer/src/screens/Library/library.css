@@ -185,7 +185,13 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0 var(--pill-right);
+  /* the tabs stay clear of the Settings gear in the top-left corner and the Power button in the top-right one */
+  /* (the same on both sides, so the tabs stay centred in the window) */
+  padding: 0
+    calc(
+      max(var(--library-header-inset-l), var(--library-header-inset-r)) + var(--library-header-h) +
+        1.6rem
+    );
 }
 
 .library__bar {
@@ -535,7 +541,7 @@
 }
 
 /* the reference's field: 836u wide between the title block and the sort pill; on a narrower window it gives way
-   (down to 240u) so the pills, the tab's X and the Power button stay on screen (a portrait window: below) */
+   (down to 240u) so the pills and the tab's X stay on screen (a portrait window: below) */
 .library__search {
   flex: 0 1 83.6rem;
   min-width: 24rem;
@@ -574,8 +580,8 @@
 }
 
 /* a narrow or portrait window (1u follows the height, so the row is wider than the screen below about 5:4): the search
-   field and the pills give way, down to 8vw each, the pills' text cut with an ellipsis, so the X and the Power button
-   stay on screen; the round buttons keep their size */
+   field and the pills give way, down to 8vw each, the pills' text cut with an ellipsis, so the X stays on
+   screen; the round buttons keep their size */
 @media (max-aspect-ratio: 5/4) {
   .library__search {
     min-width: 8vw;
@@ -646,7 +652,7 @@
   box-shadow: var(--glow-accent);
 }
 
-/* the X right of the Filters pill (deletes the tab shown) and the Power button right of the X (opens the Quick
+/* the X right of the Filters pill (deletes the tab shown) and the Power button in the top-right corner (opens the Quick
    panel): round pill-height buttons, 1.4rem from what is left of them */
 .library__round-btn {
   flex: none;
@@ -682,6 +688,39 @@
 /* the X on the last tab (which cannot go) */
 .library__delete-tab[aria-disabled='true'] {
   opacity: 0.4;
+}
+
+/* The Settings tab's gear, in the top-left corner (before the LB glyph, outside the scrolling strip): a round button whose accent ring and
+   tint say it is the tab shown, as the tabs' underline or blue outline do */
+.library__tabs-group > .library__tab[data-tab-id='settings'] {
+  /* in the band's top-left corner, lined up with the header row's left edge below it */
+  position: absolute;
+  left: var(--library-header-inset-l);
+  top: 50%;
+  translate: 0 -50%;
+  display: grid;
+  place-items: center;
+  padding: 0.8rem;
+  border-radius: 50%;
+  transition:
+    background-color var(--dur-focus) var(--ease-linear),
+    box-shadow var(--dur-focus) var(--ease-linear),
+    outline-color var(--dur-instant) var(--ease-linear);
+}
+
+.library__tabs-group > .library__tab--active[data-tab-id='settings'] {
+  background: var(--color-accent-soft);
+  box-shadow: inset 0 0 0 calc(3 * var(--u)) var(--color-accent);
+}
+
+/* The Power button in the band's top-right corner (TabStrip's trailing, after the RB glyph), on every tab, lined up
+   with the header row's right edge below it */
+.library__tabs-group > .library__power {
+  position: absolute;
+  right: var(--library-header-inset-r);
+  top: 50%;
+  margin: 0;
+  translate: 0 -50%;
 }
 
 /* the "+" after the last tab */
@@ -1051,16 +1090,6 @@
   border: 1px solid var(--color-control-stroke);
   -webkit-backdrop-filter: blur(24px);
   backdrop-filter: blur(24px);
-}
-
-/* the Settings tab's header row: the Power button alone, at the top right; the Settings menu below it starts where
-   the grid does */
-.library__header--settings {
-  justify-content: flex-end;
-}
-
-.library__header--settings + .library__settings {
-  top: calc(var(--library-grid-top) - var(--library-band-h));
 }
 
 .library__settings .settings__nav {

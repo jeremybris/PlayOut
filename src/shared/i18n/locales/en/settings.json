@@ -2,6 +2,7 @@
   "title": "Settings",
   "loading": "Loading settings",
   "navLabel": "Settings sections",
+  "moreSections": "More sections below",
   "hints": {
     "section": "Section",
     "select": "Select",

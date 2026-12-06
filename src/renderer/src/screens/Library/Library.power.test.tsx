@@ -41,7 +41,7 @@ const { getCurrentFocusKey, initFocus, setFocus, updateAllLayouts } =
   await import('../../input/focus')
 const { dispatchAction } = await import('../../input/actions')
 const { LibraryScreen } = await import('./Library')
-const { DELETE_TAB_KEY, POWER_KEY, tabFocusKey } = await import('./keys')
+const { POWER_KEY, tabFocusKey } = await import('./keys')
 const { navFocusKey } = await import('../Settings/common')
 const { useLibraryStore } = await import('../../state/library')
 const { useSettingsStore } = await import('../../state/settings')
@@ -110,35 +110,38 @@ function place(el: HTMLElement, left: number): void {
 }
 
 const header = (): HTMLElement => host.querySelector('.library__header')!
-const power = (): HTMLButtonElement => header().querySelector('.library__power')!
+const tabsGroup = (): HTMLElement => host.querySelector('.library__tabs-group')!
+const power = (): HTMLButtonElement => host.querySelector('.library__power')!
 const deleteTab = (): HTMLButtonElement => header().querySelector('.library__delete-tab')!
+const addTab = (): HTMLButtonElement => host.querySelector('.library__tab--add')!
 
 describe('the Library Power button', () => {
-  it('sits directly right of the X, styled like it, with its name', async () => {
+  it('sits at the top right, directly right of the RB glyph, styled like the X, with its name', async () => {
     await render()
-    const buttons = [...header().children]
-    expect(buttons.indexOf(power())).toBe(buttons.indexOf(deleteTab()) + 1)
-    // The same round-button look as the X, but none of the X's own rules (its last-tab dimming).
+    expect(power().previousElementSibling?.classList.contains('hint__glyph--rb')).toBe(true)
+    expect(power().parentElement).toBe(tabsGroup())
+    expect(power().nextElementSibling).toBeNull()
+    // Only one, and not in the header row any more (the X ends it).
+    expect(host.querySelectorAll('.library__power')).toHaveLength(1)
+    expect(header().querySelector('.library__power')).toBeNull()
+    expect(header().lastElementChild).toBe(deleteTab())
     expect(power().classList.contains('library__round-btn')).toBe(true)
-    expect(deleteTab().classList.contains('library__round-btn')).toBe(true)
     expect(power().classList.contains('library__delete-tab')).toBe(false)
-    expect(header().querySelectorAll('.library__delete-tab')).toHaveLength(1)
     expect(power().getAttribute('aria-label')).toBe('Power')
     expect(power().title).toBe('Power')
     expect(power().querySelector('svg.lucide-power')).toBeTruthy()
   })
 
-  it('is reached with right from the X, and left goes back', async () => {
+  it('is reached with right from the last tab control (the +), and left goes back', async () => {
     await render()
-    // jsdom has no layout: the header's controls are placed as the CSS row does, the X and then the Power button.
-    place(deleteTab(), 500)
+    // jsdom has no layout: the band's controls are placed as the CSS row does, the + and then the Power button.
+    place(addTab(), 500)
     place(power(), 560)
     updateAllLayouts()
     await act(async () => {
-      await setFocus(DELETE_TAB_KEY)
+      await setFocus('library:add-tab')
     })
     await settle()
-    expect(getCurrentFocusKey()).toBe(DELETE_TAB_KEY)
     act(() => {
       dispatchAction('right', 'gamepad')
     })
@@ -148,7 +151,7 @@ describe('the Library Power button', () => {
       dispatchAction('left', 'gamepad')
     })
     await settle()
-    expect(getCurrentFocusKey()).toBe(DELETE_TAB_KEY)
+    expect(getCurrentFocusKey()).toBe('library:add-tab')
   })
 
   it('opens the Quick panel (its power menu) when pressed', async () => {
@@ -161,28 +164,38 @@ describe('the Library Power button', () => {
   })
 })
 
-describe('the Power button on the Settings tab', () => {
+describe('the Settings tab', () => {
   beforeEach(() => {
     useUiStore.getState().setLibraryFilters({ tab: LIBRARY_SETTINGS_TAB })
   })
 
-  it('stays at the top right, alone in a header above the Settings menu, and opens the Quick panel', async () => {
+  it('draws its gear left of the LB glyph, outside the scrolling strip, marked as the tab shown', async () => {
     await render()
-    const row = host.querySelector('.library__header--settings')!
-    expect(row).toBeTruthy()
-    expect([...row.children]).toEqual([row.querySelector('.library__power')])
-    // The header comes right before the Settings menu (its CSS moves the menu down to make room).
-    expect(row.nextElementSibling?.classList.contains('library__settings')).toBe(true)
+    const gear = host.querySelector<HTMLElement>(`[data-tab-id="${LIBRARY_SETTINGS_TAB}"]`)!
+    expect(gear.parentElement).toBe(tabsGroup())
+    expect(gear.nextElementSibling?.classList.contains('hint__glyph--lb')).toBe(true)
+    expect(host.querySelector('.library__tabs-strip')!.contains(gear)).toBe(false)
+    expect(gear.getAttribute('aria-selected')).toBe('true')
+    // No underline under the strip's tabs while the gear's tab shows.
+    expect(
+      host
+        .querySelector('.library__tab-underline')!
+        .classList.contains('library__tab-underline--on')
+    ).toBe(false)
+  })
+
+  it('keeps the Power button at the top right and has no header row above the Settings menu', async () => {
+    await render()
+    expect(host.querySelector('.library__header')).toBeNull()
+    expect(power().previousElementSibling?.classList.contains('hint__glyph--rb')).toBe(true)
     act(() => {
-      row
-        .querySelector('.library__power')!
-        .dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+      power().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
     })
     await settle()
     expect(useUiStore.getState().modals.map((m) => m.type)).toEqual(['quickpanel'])
   })
 
-  it('leaves down from the tabs to the Settings menu (it does not stand in the way)', async () => {
+  it('leaves down from the tabs to the Settings menu', async () => {
     await render()
     await act(async () => {
       await setFocus(tabFocusKey(LIBRARY_SETTINGS_TAB))
@@ -195,14 +208,14 @@ describe('the Power button on the Settings tab', () => {
     expect(getCurrentFocusKey()).toBe(navFocusKey('library'))
   })
 
-  it('is a focus target of the Library (the controller reaches it)', async () => {
+  it('has the Power button as a focus target of the Library (the controller reaches it)', async () => {
     await render()
     await act(async () => {
       await setFocus(POWER_KEY)
     })
     await settle()
     expect(getCurrentFocusKey()).toBe(POWER_KEY)
-    expect(host.querySelector('.library__power')!.getAttribute('data-focused')).toBe('true')
+    expect(power().getAttribute('data-focused')).toBe('true')
   })
 })
 
