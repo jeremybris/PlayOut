@@ -10,6 +10,7 @@ import { UPLOAD_CHUNK_BYTES } from './emulation-sync/types'
 import { MAX_FAVORITES_BODY_BYTES } from './favorites-sync'
 import { MAX_IGDB_LOGIN_BODY_BYTES } from './igdb-login-sync'
 import { MAX_REVIEW_SCORES_BODY_BYTES } from './review-scores-sync'
+import { MAX_STEAM_ACHIEVEMENTS_BODY_BYTES } from './steam-achievements-sync'
 import { isMoonlightPin } from './pairing'
 import { MAX_PLAYTIME_BODY_BYTES } from './playtime-sync'
 import { MAX_TABS_DOC_BYTES } from './library-tabs-sync'
@@ -125,6 +126,23 @@ export interface HostHandlers {
     ctx: RequestContext,
     body: Record<string, unknown>
   ): { taken: number; now: number } | null
+  /**
+   * The Steam achievements scan's answers (steam-achievements-sync.ts): `body` is the caller's
+   * `{ reads, since, steamId64, now }` (unchecked); this PC takes the newer ones and answers with its own written after
+   * `since` (a stamp of its own, its last answer's `upTo`), the stamp to ask after next time, its SteamID64, how many
+   * it took and its clock. Null for a PC that is this PC's own host.
+   * Absent: 404 (as an older PlayOut).
+   */
+  steamAchievements?(
+    ctx: RequestContext,
+    body: Record<string, unknown>
+  ): Promise<{
+    reads: unknown[]
+    upTo: number
+    steamId64: string | null
+    taken: number
+    now: number
+  } | null>
   /**
    * The Library tabs sync (library-tabs-sync.ts): `body` is the caller's `{ doc, now }` (unchecked); the answer is
    * this PC's copy after taking the caller's when newer, with this PC's clock. Null while the sync is off here, or for
@@ -381,6 +399,13 @@ export function createHostServer(deps: HostServerDeps): HostServer {
       const body = await readJson(req, MAX_REVIEW_SCORES_BODY_BYTES)
       const answer = handlers.reviewScores(ctx, body)
       if (!answer) throw new HttpError(403, 'review-scores-off')
+      return sendJson(res, 200, answer)
+    }
+    if (method === 'POST' && route.length === 1 && route[0] === 'steam-achievements') {
+      if (!handlers.steamAchievements) throw new HttpError(404, 'not-found')
+      const body = await readJson(req, MAX_STEAM_ACHIEVEMENTS_BODY_BYTES)
+      const answer = await handlers.steamAchievements(ctx, body)
+      if (!answer) throw new HttpError(403, 'steam-achievements-off')
       return sendJson(res, 200, answer)
     }
     if (method === 'POST' && route.length === 1 && route[0] === 'library-tabs') {

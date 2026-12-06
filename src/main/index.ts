@@ -1153,6 +1153,13 @@ async function main(cli: CliOptions): Promise<void> {
     playtime: { file: join(userData, 'playtime-sync.json') },
     // A paired client's host-only game shows this PC's achievements of it (streaming/host-achievements.ts).
     achievements,
+    // The Steam achievements scan's answers go both ways with the paired PCs, so each Steam game is asked of Steam once
+    // for them all (streaming/steam-achievements-sync.ts); counts only between PCs reading the same Steam account.
+    steamAchievements: {
+      identity: () => achievements.steamIdentity(),
+      reads: (since) => achievements.steamReads(since),
+      take: (reads, sameAccount) => achievements.takeSteamReads(reads, sameAccount)
+    },
     // A paired client matches this PC's ROMs with its own RetroAchievements account by their hashes, and the hosts'
     // ROMs show this PC's own RetroAchievements counts once its scan read them.
     raHash: (game) => achievements.raHashOf(game),

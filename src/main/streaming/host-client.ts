@@ -89,6 +89,22 @@ export interface HostConnection {
    */
   reviewScores?(scores: unknown[], now: number): Promise<{ taken: unknown; now: unknown } | null>
   /**
+   * The Steam achievements scan's answers (steam-achievements-sync.ts): this PC's newer answers out, the host's read
+   * after `since` (the host's clock) back. Null for a host without the sync (older) or that is this PC's client.
+   */
+  steamAchievements?(body: {
+    reads: unknown[]
+    since: number
+    steamId64: string | null
+    now: number
+  }): Promise<{
+    reads: unknown
+    upTo: unknown
+    steamId64: unknown
+    taken: unknown
+    now: unknown
+  } | null>
+  /**
    * The Library tabs sync (library-tabs-sync.ts): send this PC's copy and its clock, get the host's (unchecked) and
    * the host's clock. Null when the host does not sync them (switched off, or an older PlayOut). Absent on test
    * doubles: no sync.
@@ -558,6 +574,33 @@ export function createHostClient(deps: HostClientDeps = {}): HostClient {
             body: { scores, now }
           })
           return { taken: res?.taken ?? 0, now: res?.now }
+        } catch (err) {
+          // 403 / 404: an older host (or this PC is its host).
+          if (err instanceof HostRequestError && (err.status === 403 || err.status === 404))
+            return null
+          throw err
+        }
+      },
+      steamAchievements: async (body) => {
+        try {
+          const res = await call<{
+            reads?: unknown
+            upTo?: unknown
+            steamId64?: unknown
+            taken?: unknown
+            now?: unknown
+          }>('/v1/steam-achievements', {
+            method: 'POST',
+            body,
+            timeoutMs: Math.max(timeoutMs, 30_000)
+          })
+          return {
+            reads: res?.reads ?? [],
+            upTo: res?.upTo ?? 0,
+            steamId64: res?.steamId64 ?? null,
+            taken: res?.taken ?? 0,
+            now: res?.now
+          }
         } catch (err) {
           // 403 / 404: an older host (or this PC is its host).
           if (err instanceof HostRequestError && (err.status === 403 || err.status === 404))

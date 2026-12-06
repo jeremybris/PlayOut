@@ -59,6 +59,8 @@ export async function steamAchievementsProgress(
   appIds: readonly number[],
   credential: SteamCredential
 ): Promise<Map<number, SteamProgress>> {
+  // GetAchievementsProgress takes only a signed-in user's access token: a Web API key is answered 401 there.
+  if ('key' in credential) return steamProgressWithKey(appIds, credential)
   const out = new Map<number, SteamProgress>()
   for (let i = 0; i < appIds.length; i += PROGRESS_BATCH) {
     const batch = appIds.slice(i, i + PROGRESS_BATCH)
@@ -90,6 +92,59 @@ export async function steamAchievementsProgress(
       if (!Number.isInteger(appId) || appId <= 0) continue
       out.set(appId, { unlocked: Number(row.unlocked) || 0, total: Number(row.total) || 0 })
     }
+  }
+  return out
+}
+
+/** Apps per call of steamAchievementsProgress with a Web API key (one request each: a short step between stops). */
+export const KEY_PROGRESS_BATCH = 8
+
+interface PlayerStatsResponse {
+  playerstats?: {
+    success?: boolean
+    error?: string
+    achievements?: { apiname?: string; achieved?: number }[]
+  }
+}
+
+/**
+ * Unlocked / total for each app with a Web API key: ISteamUserStats/GetPlayerAchievements, one request per app (the
+ * key's only way; its list holds every achievement of the game, each with its unlocked flag). An app without
+ * achievements ("Requested app has no stats", or an empty list) is left out, as GetAchievementsProgress leaves it.
+ * Throws SteamAuthError when Steam refuses the key (401, or a 403 that is not a game's own answer) or when the
+ * profile's game details are private (403 "Profile is not public": no game can be read then); other failures throw.
+ */
+async function steamProgressWithKey(
+  appIds: readonly number[],
+  credential: { steamId64: string; key: string }
+): Promise<Map<number, SteamProgress>> {
+  const out = new Map<number, SteamProgress>()
+  for (const appId of appIds) {
+    await webApiLimiter.take()
+    let body: PlayerStatsResponse
+    try {
+      body = await httpJson<PlayerStatsResponse>(
+        buildUrl(`${WEB_API}/ISteamUserStats/GetPlayerAchievements/v1/`, {
+          key: credential.key,
+          steamid: credential.steamId64,
+          appid: appId
+        }),
+        {},
+        REQUEST
+      )
+    } catch (err) {
+      if (err instanceof HttpError && err.status === 400) continue
+      if (isAuthFailure(err)) throw new SteamAuthError()
+      throw err
+    }
+    const stats = body?.playerstats
+    if (!stats || stats.success === false) continue
+    const list = (stats.achievements ?? []).filter((a) => a.apiname)
+    if (!list.length) continue
+    out.set(appId, {
+      unlocked: list.filter((a) => a.achieved === 1).length,
+      total: list.length
+    })
   }
   return out
 }

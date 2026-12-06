@@ -1165,7 +1165,10 @@ serves one game's list (`getAchievements`, cached 10 min, errors not cached).
 - **Steam.** The credential is the Settings › Metadata Web API key when one is set, else the signed-in account's web
   access token (`accounts.steamCredential(refresh)`, handed over with `useSteamAccount` because accounts is created
   later). `ISteamUserStats` refuses access tokens ("Required parameter 'key' is missing"), so the library pass uses
-  `IPlayerService/GetAchievementsProgress` (POST only, 100 apps per call, key or token). A game's list with the key is
+  `IPlayerService/GetAchievementsProgress` (POST only, 100 apps per call, token only: Steam answers a Web API key
+  401 there). With a key the pass reads `ISteamUserStats/GetPlayerAchievements` one app per request
+  (`KEY_PROGRESS_BATCH` apps per step, so a starting game stops it soon); the pass tries the token first
+  (`withSteam(…, { preferToken })`) and falls back to the key. A game's list with the key is
   GetSchemaForGame + GetPlayerAchievements; with the token it is GetGameAchievements (keyless definitions) +
   GetTopAchievementsForGames, falling back to the public profile's stats XML when that list is shorter than the
   progress count. A refused token is minted again once (`refresh: true`); a refused key falls back to the account.
@@ -1177,6 +1180,13 @@ serves one game's list (`getAchievements`, cached 10 min, errors not cached).
   `steamAchievementCount` (GetGameAchievements, then the store page), as a page open does: 0 sets the "none" mark
   and counts as read; some (or unknown) is noted as `keylessAt`, so a working credential later reads the counts
   without asking that list again.
+  Paired PCs share the scan's answers (`streaming/steam-achievements-sync.ts`, `POST /v1/steam-achievements` from the
+  client after each refresh of its hosts): each side sends its reads written since the last exchange
+  (`steamReads(since)`: a write stamp, `changedAt`, so a read saved during an exchange or taken from one PC to pass on to
+  another still goes) with its SteamID64 (`steamIdentity`, the account the scan reads with; counts are matched to it
+  again as they are taken), and takes the other's newer than its own read of the
+  same app (`takeSteamReads`, recorded as its own read at that time, so a later play still makes the game due; a pass
+  running skips the games taken meanwhile). Counts only between PCs reading the same SteamID64; "none" always.
 - **RetroAchievements** (ROM games). Username + Web API key in `settings.scrapers.retroachievements` (set in
   Settings › Emulators). `syncRetro` checks the account (`API_GetUserProfile`), matches each ROM to a game of its
   console (`raConsoleFor` maps system ids to RetroAchievements console ids) by rcheevos hash (`ra-hash.ts`:

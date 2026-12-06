@@ -17,6 +17,13 @@ import {
   type SyncedIgdbScore
 } from './review-scores-sync'
 import {
+  parseSteamId,
+  parseSteamReads,
+  sameSteamAccount,
+  steamReadsToSend
+} from './steam-achievements-sync'
+import type { SteamRead } from '../achievements/achievements-service'
+import {
   combinedFavorite,
   combinedStates,
   copiesToChange,
@@ -286,6 +293,16 @@ export interface StreamingServiceDeps {
    * score when it has none (none read, or a miss) and the user set none; the games that took one. Absent: not synced.
    */
   fillReviewScores?(fills: { gameId: string; entry: SyncedIgdbScore }[]): string[]
+  /**
+   * The Steam achievements scan's answers kept with the paired PCs (steam-achievements-sync.ts): this PC's Steam
+   * account (SteamID64), its answers read after a time, and taking another PC's (AchievementsService). Absent: not
+   * shared.
+   */
+  steamAchievements?: {
+    identity(): Promise<string | null>
+    reads(since: number): Promise<{ reads: SteamRead[]; upTo: number }>
+    take(reads: SteamRead[], theirSteamId: string | null): Promise<number>
+  }
   /**
    * The Library tabs sync with the paired PCs (library-tabs-sync.ts): its document's file (userData/
    * library-tabs-sync.json), and how a winning copy from another PC replaces this PC's tabs (settings
@@ -1878,6 +1895,37 @@ export function createStreamingService(deps: StreamingServiceDeps): StreamingSer
       return { taken, now: now() }
     },
 
+    async steamAchievements(ctx, body) {
+      touchClient(ctx)
+      const sync = deps.steamAchievements
+      // Not with a PC that is this PC's own host (the exchange runs from the client's side of each pair).
+      if (!sync || isMyHost(ctx)) return null
+      const t = now()
+      const theirNow = typeof body.now === 'number' && Number.isFinite(body.now) ? body.now : t
+      const since =
+        typeof body.since === 'number' && Number.isFinite(body.since) ? Math.max(0, body.since) : 0
+      const theirId = parseSteamId(body.steamId64)
+      const theirs = parseSteamReads(body.reads, t, theirNow - t) ?? []
+      // The account is checked again as they are taken (a sign-out meanwhile takes no counts).
+      const taken = theirs.length ? await sync.take(theirs, theirId) : 0
+      if (taken)
+        log.info(
+          `Steam achievements taken from ${ctx.client.name}: ${taken} game${taken === 1 ? '' : 's'}`
+        )
+      const mine = await sync.identity()
+      const same = sameSteamAccount(mine, theirId)
+      const own = await sync.reads(since)
+      // `upTo`: this PC's stamp the client asks "after" next time (a read saved later, or taken from another PC to
+      // pass on, gets a larger one).
+      return {
+        reads: steamReadsToSend(own.reads, same),
+        upTo: own.upTo,
+        steamId64: mine,
+        taken,
+        now: now()
+      }
+    },
+
     libraryTabs(ctx, body) {
       touchClient(ctx)
       // Not with a PC that is this PC's own host (a pairing both ways), and only while the sync is on here.
@@ -2911,6 +2959,98 @@ export function createStreamingService(deps: StreamingServiceDeps): StreamingSer
     })
   }
 
+  // --- the Steam achievements scan's answers (steam-achievements-sync.ts) -----------------------------------------
+
+  let steamAchPass: Promise<void> | null = null
+  let steamAchAgain = false
+  /** Per host: the host's stamp at its last answer this PC took (its next answer only has reads written after it). */
+  const steamAchSince = new Map<string, number>()
+  /** Per host: this PC's stamp when it last sent the host its reads (the next request sends those written after). */
+  const steamAchSent = new Map<string, number>()
+  /** Per host: whether the last exchange found the same Steam account (a change sends everything again). */
+  const steamAchSame = new Map<string, boolean>()
+
+  /**
+   * The Steam achievements scan's answers with a paired host, both ways in one request: this PC's newer than those the
+   * host took, and the host's newer than those this PC took. Counts only while both read the same Steam account.
+   */
+  async function exchangeSteamAchievements(h: StoredHost): Promise<void> {
+    const sync = deps.steamAchievements
+    if (!sync || isMyClient(h.id)) return
+    const { conn } = await reach(h)
+    if (!conn.steamAchievements || disposed) return
+    const mine = await sync.identity()
+    // The account may have changed on either side since: the first exchange of a run, or after a change, sends all.
+    const known = steamAchSame.get(h.id)
+    const sentAfter = steamAchSent.get(h.id) ?? 0
+    const own = await sync.reads(sentAfter)
+    const sent = now()
+    const answer = await conn.steamAchievements({
+      reads: steamReadsToSend(own.reads, known ?? false),
+      since: steamAchSince.get(h.id) ?? 0,
+      steamId64: mine,
+      now: sent
+    })
+    if (!answer || disposed) return
+    const theirNow =
+      typeof answer.now === 'number' && Number.isFinite(answer.now) ? answer.now : sent
+    const t = now()
+    const skew = theirNow - (sent + t) / 2
+    const theirId = parseSteamId(answer.steamId64)
+    const same = sameSteamAccount(mine, theirId)
+    const theirs = parseSteamReads(answer.reads, t, skew) ?? []
+    // The account is checked again as they are taken (a sign-out or another account meanwhile takes no counts).
+    const taken = theirs.length ? await sync.take(theirs, theirId) : 0
+    if (taken)
+      log.info(`Steam achievements taken from ${h.name}: ${taken} game${taken === 1 ? '' : 's'}`)
+    const given = typeof answer.taken === 'number' ? answer.taken : 0
+    if (given) log.info(`Steam achievements given to ${h.name}: ${given}`)
+    if (known !== same) {
+      // The accounts were not known to match when this request went (or they changed): start over both ways, so the
+      // counts held back go now (or the next request sends the counts too).
+      steamAchSame.set(h.id, same)
+      steamAchSince.delete(h.id)
+      steamAchSent.delete(h.id)
+      if (known === undefined && same) exchangeSteamAchievementsSoon()
+      return
+    }
+    const upTo = typeof answer.upTo === 'number' && Number.isFinite(answer.upTo) ? answer.upTo : 0
+    if (upTo > 0) steamAchSince.set(h.id, upTo)
+    steamAchSent.set(h.id, own.upTo)
+  }
+
+  /** The Steam achievements answers with every reachable host, one at a time (one pass at a time). */
+  function exchangeSteamAchievementsNow(): void {
+    if (!deps.steamAchievements || disposed || suspended) return
+    if (steamAchPass) {
+      steamAchAgain = true
+      return
+    }
+    steamAchPass = (async () => {
+      const hosts = store.get().hosts.filter((h) => !isMyClient(h.id) && runtime(h.id).online)
+      for (const h of hosts) {
+        if (disposed || !storedHost(h.id)) continue
+        try {
+          await exchangeSteamAchievements(h)
+        } catch (err) {
+          log.debug(`${h.name}'s Steam achievements: ${message(err)}`)
+        }
+      }
+    })().finally(() => {
+      steamAchPass = null
+      if (steamAchAgain && !disposed) {
+        steamAchAgain = false
+        exchangeSteamAchievementsNow()
+      }
+    })
+  }
+
+  /** Another exchange right after this pass (the accounts turned out to match: the counts go now). */
+  function exchangeSteamAchievementsSoon(): void {
+    if (steamAchPass) steamAchAgain = true
+    else exchangeSteamAchievementsNow()
+  }
+
   /** The favourites with every reachable host, one at a time (one pass at a time). */
   function exchangeFavoritesNow(): void {
     if (!library.setSyncedFavorite || disposed || suspended) return
@@ -3464,6 +3604,7 @@ export function createStreamingService(deps: StreamingServiceDeps): StreamingSer
       exchangeFavoritesNow()
       exchangePlaytimeNow()
       exchangeReviewScoresNow()
+      exchangeSteamAchievementsNow()
     }
   }
 

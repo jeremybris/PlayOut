@@ -39,7 +39,12 @@ import {
   type AchievementsService
 } from './achievements-service'
 import { RaAuthError, type RaGame, type RaProfile, type RaProgress } from './retroachievements'
-import { SteamAuthError, type SteamCredential, type SteamProgress } from './steam'
+import {
+  KEY_PROGRESS_BATCH,
+  SteamAuthError,
+  type SteamCredential,
+  type SteamProgress
+} from './steam'
 import type { StoreRead } from './store-scan'
 
 const log = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }
@@ -378,13 +383,12 @@ describe('syncSteam', () => {
     expect(library.getGame('steam:620')?.metadata.achievements).toBeUndefined()
   })
 
-  it('falls back to the signed-in account when Steam refuses the Settings key', async () => {
+  it('reads the library with the signed-in account before the Settings key (a hundred games per request)', async () => {
     library.mergeScan('steam', [scanned()])
     setSteamKey()
-    const steamProgress = vi.fn<Opt<'steamProgress'>>(async (_ids, credential) => {
-      if ('key' in credential) throw new SteamAuthError()
-      return new Map([[620, { unlocked: 7, total: 51 }]])
-    })
+    const steamProgress = vi.fn<Opt<'steamProgress'>>(
+      async () => new Map([[620, { unlocked: 7, total: 51 }]])
+    )
     const account = vi.fn(async (): Promise<SteamCredential> => ({
       steamId64: '7656119',
       accessToken: 'stored'
@@ -393,11 +397,32 @@ describe('syncSteam', () => {
     svc.useSteamAccount(account)
     await svc.syncSteam()
     expect(steamProgress.mock.calls.map((c) => c[1])).toEqual([
-      { steamId64: '7656119', key: 'KEY' },
       { steamId64: '7656119', accessToken: 'stored' }
     ])
-    expect(account.mock.calls).toEqual([[false]])
     expect(library.getGame('steam:620')?.metadata.achievements?.unlocked).toBe(7)
+  })
+
+  it('falls back to the Settings key, a few games per request, when Steam refuses the signed-in account', async () => {
+    const games = Array.from({ length: 10 }, (_, i) =>
+      scanned({ externalId: String(1000 + i), title: `G${i}`, extra: { steamAppId: 1000 + i } })
+    )
+    library.mergeScan('steam', games)
+    setSteamKey()
+    const steamProgress = vi.fn<Opt<'steamProgress'>>(async (ids, credential) => {
+      if ('accessToken' in credential) throw new SteamAuthError()
+      return new Map(ids.map((id) => [id, { unlocked: 1, total: 9 }]))
+    })
+    const account = vi.fn(async (): Promise<SteamCredential> => ({
+      steamId64: '7656119',
+      accessToken: 'stored'
+    }))
+    const svc = createService({ steamProgress })
+    svc.useSteamAccount(account)
+    await svc.syncSteam()
+    const keyCalls = steamProgress.mock.calls.filter((c) => 'key' in c[1])
+    expect(keyCalls.map((c) => c[0].length)).toEqual([KEY_PROGRESS_BATCH, 10 - KEY_PROGRESS_BATCH])
+    for (const g of games)
+      expect(library.getGame(`steam:${g.externalId}`)?.metadata.achievements?.total).toBe(9)
   })
 
   it('syncs again once a new Settings key settles', async () => {
@@ -1416,6 +1441,191 @@ describe('Steam achievements scan', () => {
     svc.steamPlayed('steam:620', new Date().toISOString())
     await until(() => steamProgress.mock.calls.length === 1)
     await until(() => library.getGame('steam:620')?.metadata.achievements?.unlocked === 5)
+  })
+})
+
+describe('Steam achievements scan: answers shared with paired PCs', () => {
+  const token = (): (() => Promise<SteamCredential>) =>
+    vi.fn(async () => ({ steamId64: '7656119', accessToken: 'stored' }))
+  const TF2 = scanned({ externalId: '440', title: 'Team Fortress 2', extra: { steamAppId: 440 } })
+  const COD = scanned({ externalId: '2640', title: 'CoD UO', extra: { steamAppId: 2640 } })
+  const known = (id: string): boolean => knownWithoutSteamAchievements(library.getGame(id)!)
+
+  it("takes a paired PC's counts as its own read, and asks Steam nothing for that game", async () => {
+    library.mergeScan('steam', [TF2])
+    const steamProgress = vi.fn<Opt<'steamProgress'>>(async () => new Map())
+    const svc = createService({ steamProgress })
+    const before = await svc.steamReads(0)
+    expect(before.reads).toEqual([])
+    const at = Date.now() - 60_000
+    const read = {
+      gameId: 'steam:440',
+      appId: 440,
+      at,
+      kind: 'counts' as const,
+      unlocked: 3,
+      total: 12
+    }
+    // Without an account of its own nothing tells the counts are this PC's account's.
+    expect(await svc.takeSteamReads([read], '7656119')).toBe(0)
+    svc.useSteamAccount(token())
+    expect(await svc.takeSteamReads([read], '7656119')).toBe(1)
+    expect(library.getGame('steam:440')?.metadata.achievements).toMatchObject({
+      unlocked: 3,
+      total: 12
+    })
+    await svc.syncSteam()
+    expect(steamProgress).not.toHaveBeenCalled()
+    // And it is this PC's read to pass on: written after the last ask, though read earlier (an hour old here).
+    const after = await svc.steamReads(before.upTo)
+    expect(after.reads).toEqual([read])
+    expect((await svc.steamReads(after.upTo)).reads).toEqual([])
+    svc.dispose()
+  })
+
+  it('keeps its own newer read, another app id, and only takes "no achievements" from another account', async () => {
+    library.mergeScan('steam', [TF2, COD])
+    const steamProgress = vi.fn<Opt<'steamProgress'>>(
+      async (ids) =>
+        new Map(ids.filter((id) => id === 440).map((id) => [id, { unlocked: 5, total: 12 }]))
+    )
+    const steamCount = vi.fn<Opt<'steamCount'>>(async () => 0)
+    const svc = createService({ steamProgress, steamCount })
+    svc.useSteamAccount(token())
+    // Before this PC's own read: another account's counts are not taken, its "none" is.
+    const old = Date.now() - 3_600_000
+    expect(
+      await svc.takeSteamReads(
+        [
+          { gameId: 'steam:440', appId: 440, at: old, kind: 'counts', unlocked: 9, total: 12 },
+          { gameId: 'steam:2640', appId: 2640, at: old, kind: 'none' },
+          // Not a game here, and one read by another app id.
+          { gameId: 'steam:1', appId: 1, at: old, kind: 'none' }
+        ],
+        '76561190000000001'
+      )
+    ).toBe(1)
+    expect(known('steam:2640')).toBe(true)
+    expect(library.getGame('steam:440')?.metadata.achievements).toBeUndefined()
+    await svc.syncSteam()
+    expect(steamProgress.mock.calls.map((c) => c[0])).toEqual([[440]])
+    expect(steamCount).not.toHaveBeenCalled()
+    // This PC's read is newer than the other PC's.
+    expect(
+      await svc.takeSteamReads(
+        [{ gameId: 'steam:440', appId: 440, at: old, kind: 'counts', unlocked: 9, total: 12 }],
+        '7656119'
+      )
+    ).toBe(0)
+    expect(library.getGame('steam:440')?.metadata.achievements?.unlocked).toBe(5)
+    svc.dispose()
+  })
+
+  it('reads a taken game again once it is played here after that read', async () => {
+    library.mergeScan('steam', [TF2])
+    const steamProgress = vi.fn<Opt<'steamProgress'>>(
+      async () => new Map([[440, { unlocked: 6, total: 12 }]])
+    )
+    const svc = createService({ steamProgress })
+    svc.useSteamAccount(token())
+    await svc.takeSteamReads(
+      [
+        {
+          gameId: 'steam:440',
+          appId: 440,
+          at: Date.now() - 60_000,
+          kind: 'counts',
+          unlocked: 3,
+          total: 12
+        }
+      ],
+      '7656119'
+    )
+    svc.steamPlayed('steam:440', new Date().toISOString())
+    await until(() => library.getGame('steam:440')?.metadata.achievements?.unlocked === 6)
+    expect(steamProgress).toHaveBeenCalledTimes(1)
+    svc.dispose()
+  })
+
+  it('names the Steam account it reads with, as the scan picks it', async () => {
+    const svc = createService()
+    expect(await svc.steamIdentity()).toBeNull()
+    // A Settings key alone, or a signed-in account alone.
+    setSteamKey()
+    expect(await svc.steamIdentity()).toBe('7656119')
+    // A signed-in account wins over a key for another account (the scan reads with the account).
+    svc.useSteamAccount(async () => ({ steamId64: '76561190000000001', accessToken: 't' }))
+    expect(await svc.steamIdentity()).toBe('76561190000000001')
+    // A key for the signed-in account: that account.
+    svc.useSteamAccount(async () => ({ steamId64: '7656119', accessToken: 't' }))
+    expect(await svc.steamIdentity()).toBe('7656119')
+    svc.dispose()
+  })
+
+  it('takes no counts when the account changes while they arrive', async () => {
+    library.mergeScan('steam', [TF2])
+    const svc = createService()
+    let release: (c: SteamCredential) => void = () => {}
+    svc.useSteamAccount(token())
+    // The identity is read, then a sign-out happens before the reads are taken.
+    svc.useSteamAccount(() => new Promise((r) => (release = r)))
+    const taking = svc.takeSteamReads(
+      [
+        {
+          gameId: 'steam:440',
+          appId: 440,
+          at: Date.now() - 1000,
+          kind: 'counts',
+          unlocked: 1,
+          total: 12
+        }
+      ],
+      '7656119'
+    )
+    svc.steamSignedOut()
+    release({ steamId64: '7656119', accessToken: 'stored' })
+    expect(await taking).toBe(0)
+    expect(library.getGame('steam:440')?.metadata.achievements).toBeUndefined()
+    svc.dispose()
+  })
+
+  it('does not take its own answer back from the other PC, its time moved by the clock correction', async () => {
+    library.mergeScan('steam', [TF2])
+    const svc = createService()
+    svc.useSteamAccount(token())
+    const at = Date.now() - 60_000
+    const read = {
+      gameId: 'steam:440',
+      appId: 440,
+      at,
+      kind: 'counts' as const,
+      unlocked: 3,
+      total: 12
+    }
+    expect(await svc.takeSteamReads([read], '7656119')).toBe(1)
+    const sent = await svc.steamReads(0)
+    // The same answer, a second later: nothing taken, so nothing new to send back.
+    expect(await svc.takeSteamReads([{ ...read, at: at + 1200 }], '7656119')).toBe(0)
+    expect((await svc.steamReads(sent.upTo)).reads).toEqual([])
+    // A new answer at about that time is news.
+    expect(await svc.takeSteamReads([{ ...read, at: at + 1200, unlocked: 4 }], '7656119')).toBe(1)
+    expect(library.getGame('steam:440')?.metadata.achievements?.unlocked).toBe(4)
+    svc.dispose()
+  })
+
+  it('stamps on from the newest saved read after a restart with the clock set back', async () => {
+    library.mergeScan('steam', [TF2])
+    const ahead = Date.now() + 3_600_000
+    await fs.mkdir(join(dir, 'achievements'), { recursive: true })
+    await fs.writeFile(
+      join(dir, 'achievements', 'steam-scans.json'),
+      JSON.stringify({
+        'steam:440': { at: Date.now() - 1000, appId: 440, none: true, changedAt: ahead }
+      })
+    )
+    const svc = createService()
+    expect((await svc.steamReads(0)).upTo).toBeGreaterThanOrEqual(ahead)
+    svc.dispose()
   })
 })
 

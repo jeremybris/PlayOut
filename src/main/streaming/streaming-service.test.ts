@@ -1,4 +1,5 @@
 import type { ChildProcess } from 'child_process'
+import type { SteamRead } from '../achievements/achievements-service'
 import { EventEmitter } from 'events'
 import { promises as fs } from 'fs'
 import { tmpdir } from 'os'
@@ -262,6 +263,7 @@ async function setup(options: {
   fillLogins?: StreamingServiceDeps['fillLogins']
   igdbLogin?: StreamingServiceDeps['igdbLogin']
   fillReviewScores?: StreamingServiceDeps['fillReviewScores']
+  steamAchievements?: StreamingServiceDeps['steamAchievements']
   /** The service's logger (default quiet). */
   log?: Logger
   firstStart?: boolean
@@ -307,6 +309,7 @@ async function setup(options: {
     ...(options.fillLogins ? { fillLogins: options.fillLogins } : {}),
     ...(options.igdbLogin ? { igdbLogin: options.igdbLogin } : {}),
     ...(options.fillReviewScores ? { fillReviewScores: options.fillReviewScores } : {}),
+    ...(options.steamAchievements ? { steamAchievements: options.steamAchievements } : {}),
     ...(options.syncTabs
       ? {
           libraryTabs: {
@@ -6939,5 +6942,144 @@ describe('IGDB review scores with paired computers', () => {
       })
     ).toBeNull()
     expect(fillReviewScores).not.toHaveBeenCalled()
+  })
+})
+
+describe('Steam achievements answers with paired computers', () => {
+  const ctxOf = (id: string): RequestContext => ({
+    client: { id, name: id },
+    address: '192.168.1.30'
+  })
+  const ME = '76561197984228275'
+  const T1 = Date.parse('2026-10-10T10:00:00.000Z')
+  const counts = (appId: number, at: number): SteamRead => ({
+    gameId: `steam:${appId}`,
+    appId,
+    at,
+    kind: 'counts',
+    unlocked: 1,
+    total: 10
+  })
+  const none = (appId: number, at: number): SteamRead => ({
+    gameId: `steam:${appId}`,
+    appId,
+    at,
+    kind: 'none'
+  })
+  function fakeSync(
+    id: string | null,
+    own: SteamRead[]
+  ): NonNullable<StreamingServiceDeps['steamAchievements']> & {
+    take: Mock<(reads: SteamRead[], theirSteamId: string | null) => Promise<number>>
+  } {
+    return {
+      identity: vi.fn(async () => id),
+      reads: vi.fn(async (since: number) => ({
+        reads: own.filter((r) => r.at > since),
+        upTo: Math.max(since, ...own.map((r) => r.at))
+      })),
+      take: vi.fn(async (reads: SteamRead[]) => reads.length)
+    }
+  }
+
+  it('as client: sends its answers and takes the host’s, counts only once the accounts match, then only newer ones', async () => {
+    const dir = await tempDir()
+    const secrets = await pairedSecrets(dir, [{ id: 'host-1', address: '192.168.1.5' }])
+    const sync = fakeSync(ME, [counts(620, T1), none(2640, T1)])
+    const steamAchievements = vi.fn(async (body: { reads: unknown[]; since: number }) => ({
+      reads: body.since ? [] : [counts(440, T1 + 5)],
+      upTo: 77,
+      steamId64: ME,
+      taken: 0,
+      now: Date.now()
+    }))
+    const s = await setup({
+      secrets,
+      steamAchievements: sync,
+      io: {
+        hostClient: clientIo({
+          '192.168.1.5': fakeConnection({ library: async () => [], steamAchievements })
+        })
+      }
+    })
+    await s.service.start()
+    await s.service.refreshRemoteLibrary()
+    await until(() => steamAchievements.mock.calls.length >= 2)
+    // First: the accounts are not known to match yet, only "no achievements" goes; the same account found, at once
+    // everything goes.
+    const [first, second] = steamAchievements.mock.calls.map((c) => c[0])
+    expect(first).toMatchObject({ reads: [none(2640, T1)], since: 0, steamId64: ME })
+    expect((second.reads as SteamRead[]).map((r) => r.gameId).sort()).toEqual([
+      'steam:2640',
+      'steam:620'
+    ])
+    // The host's counts were taken as the same account's.
+    expect(sync.take).toHaveBeenCalledWith([expect.objectContaining({ gameId: 'steam:440' })], ME)
+    // Next time: nothing old is sent again, and the host is asked only for newer answers.
+    await s.service.refreshRemoteLibrary()
+    await until(() => steamAchievements.mock.calls.length >= 3)
+    const third = steamAchievements.mock.calls[2][0]
+    expect(third.reads).toEqual([])
+    expect(third.since).toBe(77)
+  })
+
+  it('as host: takes the client’s answers and gives its own; another account gets only "no achievements"', async () => {
+    const calls: string[] = []
+    const { io, server } = hostIo(calls)
+    const sync = fakeSync(ME, [counts(620, T1), none(2640, T1)])
+    const s = await setup({
+      io,
+      calls,
+      steamAchievements: sync,
+      settings: (x) => (x.streaming.hostEnabled = true)
+    })
+    await s.service.start()
+    await s.service.idle()
+    const handler = server.deps!.handlers.steamAchievements!
+    const same = await handler(ctxOf('client-1'), {
+      reads: [counts(440, T1)],
+      since: 0,
+      steamId64: ME,
+      now: Date.now()
+    })
+    expect(same).toMatchObject({ steamId64: ME, taken: 1 })
+    expect(sync.take).toHaveBeenLastCalledWith(
+      [expect.objectContaining({ gameId: 'steam:440' })],
+      ME
+    )
+    expect(same!.reads).toHaveLength(2)
+    expect(same!.upTo).toBe(T1)
+    const other = await handler(ctxOf('client-1'), {
+      reads: [counts(440, T1)],
+      since: 0,
+      steamId64: '76561190000000001',
+      now: Date.now()
+    })
+    expect(sync.take).toHaveBeenLastCalledWith(expect.any(Array), '76561190000000001')
+    expect(other!.reads).toEqual([none(2640, T1)])
+  })
+
+  it("as host: nothing with a PC that is this PC's own host", async () => {
+    const dir = await tempDir()
+    const secrets = await pairedSecrets(dir, [{ id: 'client-1', address: '192.168.1.30' }])
+    const calls: string[] = []
+    const { io, server } = hostIo(calls)
+    const sync = fakeSync(ME, [])
+    const s = await setup({
+      io,
+      calls,
+      secrets,
+      steamAchievements: sync,
+      settings: (x) => (x.streaming.hostEnabled = true)
+    })
+    await s.service.start()
+    await s.service.idle()
+    expect(
+      await server.deps!.handlers.steamAchievements!(ctxOf('client-1'), {
+        reads: [none(1, T1)],
+        now: Date.now()
+      })
+    ).toBeNull()
+    expect(sync.take).not.toHaveBeenCalled()
   })
 })

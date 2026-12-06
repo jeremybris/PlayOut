@@ -151,13 +151,53 @@ describe('steamAchievementsProgress', () => {
     expect(call.url).not.toContain('TOKEN123')
   })
 
-  it('sends the Web API key instead of a token when given one', async () => {
-    const stub = stubFetch({ [PROGRESS]: progressBody([]) })
-    await steamAchievementsProgress([10], { steamId64: STEAM_ID, key: 'KEY123' })
-    const form = new URLSearchParams(stub.calls[0].body)
-    expect(form.get('key')).toBe('KEY123')
-    expect(form.has('access_token')).toBe(false)
-    expect(form.get('steamid')).toBe(STEAM_ID)
+  it('reads each app with GetPlayerAchievements when given a Web API key (GetAchievementsProgress refuses keys)', async () => {
+    const PLAYER = 'https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/v1/'
+    const stub = stubFetch({
+      [PLAYER]: (call) => {
+        const appid = new URL(call.url).searchParams.get('appid')
+        if (appid === '10')
+          return {
+            status: 200,
+            body: {
+              playerstats: {
+                success: true,
+                achievements: [
+                  { apiname: 'A', achieved: 1 },
+                  { apiname: 'B', achieved: 0 },
+                  { apiname: 'C', achieved: 1 }
+                ]
+              }
+            }
+          }
+        // A game without achievements.
+        return {
+          status: 400,
+          body: { playerstats: { error: 'Requested app has no stats', success: false } }
+        }
+      }
+    })
+    const KEY = { steamId64: STEAM_ID, key: 'KEY123' }
+    const out = await steamAchievementsProgress([10, 2640], KEY)
+    expect([...out]).toEqual([[10, { unlocked: 2, total: 3 }]])
+    expect(stub.calls.map((c) => c.method)).toEqual(['GET', 'GET'])
+    expect(stub.calls.some((c) => c.url.startsWith(PROGRESS))).toBe(false)
+    const params = new URL(stub.calls[0].url).searchParams
+    expect(params.get('key')).toBe('KEY123')
+    expect(params.get('steamid')).toBe(STEAM_ID)
+    expect(params.get('appid')).toBe('10')
+  })
+
+  it.each([401, 403])('throws SteamAuthError when Steam answers a key %i', async (status) => {
+    stubFetch({
+      'https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/v1/': {
+        status,
+        body: 'Forbidden'
+      }
+    })
+    await expect(
+      steamAchievementsProgress([620], { steamId64: STEAM_ID, key: 'KEY123' })
+    ).rejects.toBeInstanceOf(SteamAuthError)
   })
 
   it('splits the app ids into batches of PROGRESS_BATCH, indexing each batch from 0', async () => {

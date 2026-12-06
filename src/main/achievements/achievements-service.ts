@@ -28,6 +28,7 @@ import {
   type RaRecentGame
 } from './retroachievements'
 import {
+  KEY_PROGRESS_BATCH,
   PROGRESS_BATCH,
   steamAchievementCount,
   steamAchievementsProgress,
@@ -100,6 +101,8 @@ const STEAM_BACKOFF_MS = 2 * 60 * 1000
 const STEAM_FLUSH_EVERY = 25
 const STEAM_FLUSH_MS = 5 * 1000
 /** A page open's keyless check that found achievements is not repeated for this long (unless the game is played). */
+/** A paired PC's read with the same answer this close after this PC's own is not taken (an echo, not news). */
+const ECHO_WINDOW_MS = 10 * 60 * 1000
 const KEYLESS_CHECK_TTL_MS = 6 * 60 * 60 * 1000
 /** A Settings edit settles before the account is checked again. */
 const RA_SETTINGS_DELAY_MS = 800
@@ -211,6 +214,23 @@ export interface AchievementsService {
   kickSteam(): void
   /** A PlayOut play session of the game ended: it is read again by the Steam scan. */
   steamPlayed(gameId: string, endedAt: string): void
+  /**
+   * The SteamID64 of the account the Steam scan reads with (the Settings key's, else the signed-in account's); null
+   * with neither. Paired PCs compare it before taking each other's counts (streaming/steam-achievements-sync.ts).
+   */
+  steamIdentity(): Promise<string | null>
+  /**
+   * This PC's Steam scan answers written after `since` (a stamp of this PC's, an earlier call's `upTo`; 0: all), for a
+   * paired PC, and `upTo`: the stamp to ask "after" next time.
+   */
+  steamReads(since: number): Promise<{ reads: SteamRead[]; upTo: number }>
+  /**
+   * A paired PC's Steam scan answers: each one newer than this PC's own read of the game (same app id) is taken as
+   * this PC's read (its counts, or Steam's "no achievements"), so the scan does not ask Steam for it. Counts only when
+   * `theirSteamId` is the account this PC reads (steamIdentity, checked as they are taken); "no achievements" always.
+   * Returns how many.
+   */
+  takeSteamReads(reads: SteamRead[], theirSteamId: string | null): Promise<number>
   /**
    * The Steam account was signed out (or replaced): its counts leave the cards unless the Settings key still
    * covers them, and a sync still running for it writes nothing.
@@ -420,6 +440,20 @@ export interface RemoteGamesSource {
 }
 
 /** A Steam game's line in steam-scans.json: when the Steam scan last read it (scan-scheduler.ts ScanEntry). */
+/**
+ * One Steam scan answer as paired PCs share it: the game (`steam:<app id>` on both PCs), the app id it was read by, when
+ * (epoch ms), and what Steam said: counts, no achievements ('none'), or achievements this account has no progress in
+ * ('empty').
+ */
+export interface SteamRead {
+  gameId: string
+  appId: number
+  at: number
+  kind: 'counts' | 'none' | 'empty'
+  unlocked?: number
+  total?: number
+}
+
 interface SteamScanEntry extends ScanEntry {
   /** Steam's playtime (minutes) then: more since = played through Steam since. */
   storeMinutes?: number
@@ -439,6 +473,12 @@ interface SteamScanEntry extends ScanEntry {
   keylessAt?: number
   /** That keyless read listed achievements (not just "the store did not know the app"). */
   keylessListed?: boolean
+  /**
+   * When this PC wrote the read (steamStamp, this PC's clock, never twice the same): what paired PCs ask "newer than",
+   * so a read saved after an exchange, or taken from one PC to pass on to another, still goes. `at` stays the read's
+   * own time (newer wins, when the game is next due).
+   */
+  changedAt?: number
 }
 
 export function createAchievementsService(
@@ -488,16 +528,29 @@ export function createAchievementsService(
   /**
    * Run `fn` with the Settings key when there is one (and it belongs to the signed-in account, when there is one),
    * else (or when Steam refuses the key, or `fn` gets nothing with it) with the signed-in account's token, minting
-   * a new token once if Steam refuses the stored one. null when there is no credential at all.
+   * a new token once if Steam refuses the stored one. null when there is no credential at all. With `preferToken`
+   * the token goes first and the key is the fallback (the library pass: a token reads a hundred games per request,
+   * a key one).
    */
   async function withSteam<T>(
-    fn: (credential: SteamCredential) => Promise<T | null>
+    fn: (credential: SteamCredential) => Promise<T | null>,
+    options: { preferToken?: boolean } = {}
   ): Promise<T | null> {
     const key = keyCredential()
     const account = steamAccount ? await steamAccount(false) : null
     // The account the library was imported with wins over a key for another SteamID64.
     const token = account && 'accessToken' in account ? account : null
     const useKey = key && (!token || token.steamId64 === key.steamId64)
+    if (options.preferToken && token && useKey) {
+      try {
+        const result = await withToken(fn, token)
+        if (result !== null) return result
+      } catch (err) {
+        if (!(err instanceof SteamAuthError)) throw err
+        log.warn('steam: the signed-in account was refused; trying the Web API key from Settings')
+      }
+      return fn(key)
+    }
     if (useKey) {
       try {
         const result = await fn(key)
@@ -509,6 +562,14 @@ export function createAchievementsService(
     }
     // Without a stored token, the account is the Settings key itself: nothing else to try.
     if (!token) return useKey || !account ? null : fn(account)
+    return withToken(fn, token)
+  }
+
+  /** `fn` with the signed-in account's token, minting a new one once if Steam refuses it. */
+  async function withToken<T>(
+    fn: (credential: SteamCredential) => Promise<T | null>,
+    token: SteamCredential
+  ): Promise<T | null> {
     try {
       return await fn(token)
     } catch (err) {
@@ -579,7 +640,19 @@ export function createAchievementsService(
     onSaveError: (err) =>
       log.warn(`steam: could not save the achievements scan record: ${describeError(err)}`)
   })
-  const loadScans = (): Promise<Record<string, SteamScanEntry>> => steamRecord.load()
+  let lastSteamStamp = 0
+  let stampSeeded = false
+  const loadScans = async (): Promise<Record<string, SteamScanEntry>> => {
+    const table = await steamRecord.load()
+    if (!stampSeeded) {
+      // Stamps go on from the newest saved one: a clock set back across a restart never stamps a read below a paired
+      // PC's cursor, where it would never be sent.
+      stampSeeded = true
+      for (const entry of Object.values(table))
+        if (entry.changedAt && entry.changedAt > lastSteamStamp) lastSteamStamp = entry.changedAt
+    }
+    return table
+  }
   const saveScans = (): Promise<void> => steamRecord.save()
 
   const steamRunner = createScanRunner({
@@ -640,6 +713,9 @@ export function createAchievementsService(
   }
 
   /** Steam answered for these games at `at` (a session that ended after it still makes them due). */
+  /** The last stamp handed out (steamStamp): later writes get a larger one, whatever the clock does. */
+  const steamStamp = (): number => (lastSteamStamp = Math.max(Date.now(), lastSteamStamp + 1))
+
   function recordScan(
     table: Record<string, SteamScanEntry>,
     ids: string[],
@@ -656,6 +732,7 @@ export function createAchievementsService(
         storeMinutes: game.storePlaytimeMinutes ?? 0,
         ...(appId ? { appId } : {}),
         ...(none ? { none: true } : {}),
+        changedAt: steamStamp(),
         // This read followed a PlayOut session: Steam's playtime catching up with it later is no new play.
         ...(playedAt && playedAt <= at ? { afterSession: true } : {})
       }
@@ -734,6 +811,111 @@ export function createAchievementsService(
     const table = await loadScans()
     recordScan(table, [gameId], at, none)
     await saveScans()
+  }
+
+  // --- Steam scan answers shared with paired PCs (streaming/steam-achievements-sync.ts) ---------------------------
+
+  /** Games a paired PC's answer covered since the current pass started: the pass does not ask Steam for them. */
+  const takenFromPeers = new Set<string>()
+
+  async function steamIdentity(): Promise<string | null> {
+    const key = keyCredential()
+    const account = steamAccount ? await steamAccount(false).catch(() => null) : null
+    // withSteam's own choice: a signed-in account's token wins over a key for another SteamID64.
+    const token = account && 'accessToken' in account ? account : null
+    if (token && (!key || token.steamId64 !== key.steamId64)) return token.steamId64
+    return key?.steamId64 ?? account?.steamId64 ?? null
+  }
+
+  async function steamReads(since: number): Promise<{ reads: SteamRead[]; upTo: number }> {
+    const table = await loadScans()
+    // Every read written so far has a stamp up to this; the next one written gets a larger one.
+    const upTo = (lastSteamStamp = Math.max(lastSteamStamp, Date.now()))
+    const out: SteamRead[] = []
+    for (const [gameId, entry] of Object.entries(table)) {
+      if (entry.at === undefined || entry.appId === undefined) continue
+      if ((entry.changedAt ?? entry.at) <= since) continue
+      const game = library.getGame(gameId)
+      if (!game || scanAppId(game) !== entry.appId) continue
+      const counts = game.metadata.achievements
+      // A recompilation's counts on the card are not Steam's.
+      const steamCounts = counts && !game.metadata.sources?.[RECOMP_ACHIEVEMENTS_SOURCE]
+      out.push({
+        gameId,
+        appId: entry.appId,
+        at: entry.at,
+        ...(entry.none
+          ? { kind: 'none' as const }
+          : steamCounts
+            ? { kind: 'counts' as const, unlocked: counts.unlocked, total: counts.total }
+            : { kind: 'empty' as const })
+      })
+    }
+    return { reads: out, upTo }
+  }
+
+  /** Whether a paired PC's read says what this PC's own record and card already say. */
+  function sameSteamAnswer(game: Game, mine: SteamScanEntry, read: SteamRead): boolean {
+    if (read.kind === 'none' || mine.none) return read.kind === 'none' && !!mine.none
+    const counts = game.metadata.achievements
+    const steamCounts =
+      counts && !game.metadata.sources?.[RECOMP_ACHIEVEMENTS_SOURCE] ? counts : null
+    if (read.kind === 'empty') return !steamCounts
+    return (
+      !!steamCounts && steamCounts.unlocked === read.unlocked && steamCounts.total === read.total
+    )
+  }
+
+  async function takeSteamReads(reads: SteamRead[], theirSteamId: string | null): Promise<number> {
+    if (disposed || !reads.length) return 0
+    // Fenced from here: a sign-out or another account meanwhile (resetSteam) takes nothing.
+    const generation = steamGeneration
+    const mine = await steamIdentity()
+    const table = await loadScans()
+    if (disposed || generation !== steamGeneration) return 0
+    // Counts belong to an account: only from a PC reading the same one. "No achievements" is no account's.
+    const sameAccount = !!mine && mine === theirSteamId
+    const changed: string[] = []
+    let taken = 0
+    for (const read of reads) {
+      if (generation !== steamGeneration) break
+      if (read.kind !== 'none' && !sameAccount) continue
+      const game = library.getGame(read.gameId)
+      if (!game || game.remote || scanAppId(game) !== read.appId) continue
+      const mine = table[game.id]
+      if (mine?.at !== undefined && mine.appId === read.appId) {
+        // This PC's own read of the same app is as new or newer.
+        if (mine.at >= read.at) continue
+        // The same answer this PC already has, read about when its own was: most often its own read coming back from
+        // the other PC, its time moved a little by the clock correction. Taking it would stamp it again and send it
+        // back, over and over.
+        if (read.at - mine.at < ECHO_WINDOW_MS && sameSteamAnswer(game, mine, read)) continue
+      }
+      if (read.kind === 'none') markSteamNone(game.id, changed)
+      else if (read.kind === 'counts' && read.total)
+        writeSteamCounts(game.id, { unlocked: read.unlocked ?? 0, total: read.total }, changed)
+      cache.delete(game.id)
+      keylessChecked.delete(read.appId)
+      // Recorded as this PC's read at that time: a play after it (here, or Steam's last played moving past it) still
+      // makes the game due, so the newest unlocks are read again.
+      const lastPlayed = Date.parse(game.lastPlayed ?? '')
+      const playedAt = mine?.playedAt
+      table[game.id] = {
+        at: read.at,
+        seen:
+          Number.isFinite(lastPlayed) && lastPlayed > read.at ? null : (game.lastPlayed ?? null),
+        storeMinutes: game.storePlaytimeMinutes ?? 0,
+        appId: read.appId,
+        ...(read.kind === 'none' ? { none: true } : {}),
+        changedAt: steamStamp(),
+        ...(playedAt && playedAt > read.at ? { playedAt } : {})
+      }
+      takenFromPeers.add(game.id)
+      taken++
+    }
+    announce(changed)
+    if (taken) await saveScans()
+    return taken
   }
 
   const pause = (ms: number): Promise<void> =>
@@ -816,6 +998,7 @@ export function createAchievementsService(
   }
 
   async function runSteamScan(): Promise<void> {
+    takenFromPeers.clear()
     const table = await loadScans()
     if (disposed) return
     if (steamUnparkPending) {
@@ -895,13 +1078,26 @@ export function createAchievementsService(
     const unanswered: number[] = [...countOnly]
     let counted = 0
     let none = 0
-    for (let i = 0; i < apps.length; i += PROGRESS_BATCH) {
+    for (let i = 0; i < apps.length;) {
       if (!current() || stopForGame()) return false
-      const batch = apps.slice(i, i + PROGRESS_BATCH)
+      // A paired PC's answer arrived for these meanwhile (takeSteamReads): nothing to ask Steam.
+      while (i < apps.length && (byApp.get(apps[i]) ?? []).every((id) => takenFromPeers.has(id)))
+        i++
+      if (i >= apps.length) break
+      const next = apps.slice(i, i + PROGRESS_BATCH)
+      // A token reads a hundred apps per request; a Web API key one app per request (GetAchievementsProgress refuses
+      // keys), so with a key a step is a few apps: a game starting, a sign-out or an exit stops the pass soon.
+      let batch = next
       const at = Date.now()
       let progress: Map<number, SteamProgress> | null
       try {
-        progress = await withSteam((credential) => fetchSteamProgress(batch, credential))
+        progress = await withSteam(
+          (credential) => {
+            batch = 'key' in credential ? next.slice(0, KEY_PROGRESS_BATCH) : next
+            return fetchSteamProgress(batch, credential)
+          },
+          { preferToken: true }
+        )
       } catch (err) {
         if (current()) {
           scanFailed(
@@ -943,6 +1139,7 @@ export function createAchievementsService(
       }
       announce(changed)
       await saveScans()
+      i += batch.length
     }
     // No counts: Steam's own list (no credential needed) tells a game without achievements from one this account
     // has no progress in (another account owns it, a private profile), which is read again only once played. The
@@ -959,6 +1156,7 @@ export function createAchievementsService(
     }
     for (let i = 0; i < unanswered.length; i++) {
       const appId = unanswered[i]
+      if ((byApp.get(appId) ?? []).every((id) => takenFromPeers.has(id))) continue
       // Steam's own list was read for it while no credential worked, and listed achievements (runKeylessScan):
       // this account has no progress in them, so it is read, without asking that list again.
       const listed = byApp.get(appId) ?? []
@@ -2372,6 +2570,9 @@ export function createAchievementsService(
     syncSteam,
     kickSteam,
     steamPlayed,
+    steamIdentity,
+    steamReads,
+    takeSteamReads,
     steamSignedOut,
     syncRetro,
     retroStatus: () => status,

@@ -1704,6 +1704,10 @@ counts of your Steam games in the background, a few requests a second, starting 
 API key is optional; it adds unlock dates to every list. Either way, Steam only shares achievements when your
 profile's **Game details** are public (step 3).
 
+Signed in with a Web API key only (no Steam sign-in), the counts are read one game per request, so the first pass
+over a large library takes longer (about 20 to 40 minutes for 4,000 games, in the background, once); signed in to
+Steam, a hundred games per request.
+
 - Each Steam game is read once when it joins your library (the first import of a whole Steam library included),
   then again only after you play it: a play session started from PlayOut, a session played on a paired PC reaching
   this one, or Steam's last played time or play time moving on. Games you do not play are not asked about again.
@@ -1717,6 +1721,10 @@ profile's **Game details** are public (step 3).
   you install later is checked once it is found. A failed read waits a few minutes, longer after
   each failure in a row (or as long as Steam asks); after five failures in a row a game waits until you play it,
   sign in again or restart PlayOut.
+- Paired PCs (a host and its clients) share what they read: a Steam game one PC read is not asked of Steam again by
+  the others, which take its counts (or its "no achievements") when theirs is older, so a new client is filled in
+  minutes. Counts are shared only between PCs reading the same Steam account; "no achievements" always is. This
+  happens every few minutes while the PCs reach each other, with no setting to turn on.
 - A game Steam lists no achievements for (Call of Duty: United Offensive, for one) has no **Achievements** stat on
   its page at all. PlayOut takes that only when both Steam's achievement list and the game's Steam store page list
   none. Being signed out, or Steam not answering, is not taken as "no achievements": the stat stays and its list
