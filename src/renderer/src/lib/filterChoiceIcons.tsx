@@ -43,7 +43,8 @@ import { SIZE_BUCKETS } from './installSize'
 import type { TabNamePart } from './libraryTabs'
 import { LAN_PARTY, LOCAL_LENGTH_CHOICES, PLAYER_BANDS } from './localMultiplayer'
 import { REVIEW_BANDS } from './reviews'
-import { OTHER_PC, STORE_FILTERS } from './storeFilters'
+import { ALL_ROM_PLATFORMS } from './platformFilters'
+import { ALL_STORES, OTHER_PC, STORE_FILTERS } from './storeFilters'
 
 /**
  * The icon of each Filters choice, as the Filters sub-menus draw it before the choice's name (Library/FiltersPill.tsx)
@@ -214,6 +215,28 @@ export function recompIcon(className: string, on: boolean): ReactElement {
   )
 }
 
+/** The three stores drawn for a tab's "All Stores", and the three systems for its "All Platforms" (TAB_TRIO). */
+export const ALL_STORES_TRIO = ['steam', 'gog', 'epic'] as const
+export const ALL_PLATFORMS_TRIO = ['ps2', 'xbox', 'switch'] as const
+
+/**
+ * A tab's "All Stores" / "All Platforms": three icons in one bubble, each in a small circle touching the bubble's edge
+ * and the other two (one up-right, one left, one down-right, 120 degrees apart; library.css .tab-trio). The Filters
+ * menu keeps the words for these choices.
+ */
+function tabTrio(kind: 'store' | 'platform'): ReactElement {
+  const ids = kind === 'store' ? ALL_STORES_TRIO : ALL_PLATFORMS_TRIO
+  return (
+    <span className={`tab-trio tab-trio--${kind}`} aria-hidden="true">
+      {ids.map((id, i) => (
+        <span key={id} className={`tab-trio__item tab-trio__item--${i}`}>
+          {kind === 'store' ? <StoreIcon storeId={id} /> : <ConsoleIcon systemId={id} />}
+        </span>
+      ))}
+    </span>
+  )
+}
+
 /** The class of a Hidden / Favorites / Recompilations icon in a tab, in the box the other choices' icons use. */
 const TAB_FLAG_ICON = 'console-icon__generic library__tab-flag'
 
@@ -228,9 +251,9 @@ export function tabPartIcon(
 ): ReactNode {
   switch (part.kind) {
     case 'platform':
-      return platformChoiceIcon(part.id)
+      return part.id === ALL_ROM_PLATFORMS ? tabTrio('platform') : platformChoiceIcon(part.id)
     case 'store':
-      return storeChoiceIcon(part.id)
+      return part.id === ALL_STORES ? tabTrio('store') : storeChoiceIcon(part.id)
     case 'era':
       return eraChoiceIcon(part.id)
     case 'genre':

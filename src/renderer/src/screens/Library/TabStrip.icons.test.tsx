@@ -173,8 +173,13 @@ describe('TabStrip "Icons for tabs"', () => {
   })
 
   it('draws the icons in silver bubbles, the band taller to fit, and darkens the pale tinted ones', () => {
+    expect(libraryCss).toMatch(/\.library__tab-choice\s*\{[^}]*zoom:\s*1\.333/)
     expect(libraryCss).toMatch(
-      /\.library__tab-choice\s*\{[^}]*zoom:\s*1\.15[^}]*linear-gradient\(160deg/
+      /\.library__tab-bubble,\s*\.library__tab-choice\s*\{[^}]*linear-gradient\(160deg/
+    )
+    // The active tab's bubbles: a blue outline in place of the underline.
+    expect(libraryCss).toMatch(
+      /\.library__tab--active \.library__tab-choice\s*\{[^}]*border-color:\s*var\(--color-accent\)/
     )
     expect(libraryCss).toMatch(/\.library-page--tab-icons\s*\{[^}]*--library-band-h:/)
     expect(libraryCss).toMatch(
@@ -213,18 +218,21 @@ describe('TabStrip "Icons for tabs"', () => {
     }
   })
 
-  it('measures the strip again when the setting flips: the scroll bar and the underline follow', () => {
+  it('measures the strip again when the setting flips: the scroll bar follows, bubbles replace the underline', () => {
     mount(false)
     const scrolls = (): boolean => !!host.querySelector('.library__tabs-group--scrolls')
-    const underline = (): string =>
-      host.querySelector<HTMLElement>('.library__tab-underline')!.style.getPropertyValue('--x')
+    const line = (): HTMLElement => host.querySelector<HTMLElement>('.library__tab-underline')!
+    const on = (): boolean => line().classList.contains('library__tab-underline--on')
     expect(scrolls()).toBe(true)
-    const wordsX = underline()
+    expect(on()).toBe(true)
+    const wordsX = line().style.getPropertyValue('--x')
     mount(true)
     expect(scrolls()).toBe(false)
-    expect(underline()).not.toBe(wordsX)
+    // The active tab is drawn as bubbles: their blue outline shows it, so the underline is hidden.
+    expect(on()).toBe(false)
     mount(false)
     expect(scrolls()).toBe(true)
-    expect(underline()).toBe(wordsX)
+    expect(on()).toBe(true)
+    expect(line().style.getPropertyValue('--x')).toBe(wordsX)
   })
 })

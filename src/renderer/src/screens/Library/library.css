@@ -29,9 +29,123 @@
   height: calc(42 * var(--u)) !important;
 }
 
-/* the row of icon bubbles is as tall as the bubbles (62u), not one text line */
+/* the row of icon bubbles is as tall as the bubbles (72u), not one text line; with no underline under them, the tabs
+   keep 4u of padding and the strip none below, so the bigger bubbles fit the same band */
 .library-page--tab-icons .library__tab-icons {
-  height: calc(62 * var(--u));
+  height: calc(72 * var(--u));
+}
+
+.library-page--tab-icons .library__tab {
+  padding-block: 0.4rem;
+}
+
+.library-page--tab-icons .library__tabs-strip {
+  padding-bottom: 0;
+}
+
+/* inside a bubble, the line icons (Favorites, Recompilations, Hidden, online, custom...), the genre pictures, the stars
+   and the console pictures fill more of it than in the Filters menu's rows */
+.library__tab-choice .console-icon__generic,
+.library__tab-choice .genre-icon--picture,
+.library__tab-choice .genre-icon--mask,
+.library__tab-choice .review-star {
+  width: calc(36 * var(--u));
+  height: calc(36 * var(--u));
+}
+
+.library__tab-choice .console-icon__img {
+  transform: scale(1.12);
+}
+
+/* With "Icons for tabs" on, All Games' name in a bubble like the icons': the page's own dark grey on silver */
+.library__tab-bubble {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: calc(72 * var(--u));
+  height: calc(72 * var(--u));
+  padding: 0 calc(18 * var(--u));
+  border-radius: var(--radius-pill);
+  font-size: calc(28 * var(--u));
+  font-weight: var(--fw-semibold);
+  color: var(--color-bg);
+}
+
+.library__tab-bubble,
+.library__tab-choice {
+  border: calc(2 * var(--u)) solid #eef1f4;
+  background:
+    radial-gradient(circle at 32% 22%, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0) 45%),
+    linear-gradient(160deg, #f3f5f8 0%, #d3d8df 42%, #aeb5bf 58%, #e2e6eb 100%);
+  box-shadow:
+    inset 0 calc(-2 * var(--u)) calc(4 * var(--u)) rgba(70, 80, 100, 0.35),
+    0 calc(2 * var(--u)) calc(5 * var(--u)) rgba(0, 0, 0, 0.45);
+  transition: border-color var(--dur-focus) var(--ease-linear);
+}
+
+/* the active tab: its bubbles' outline turns PlayOut's blue (in place of the underline) */
+.library__tab--active .library__tab-bubble,
+.library__tab--active .library__tab-choice {
+  border-color: var(--color-accent);
+  border-width: calc(3 * var(--u));
+}
+
+/*
+ * "All Stores" / "All Platforms" (lib/filterChoiceIcons.tsx tabTrio): three icons in small circles inside the bubble,
+ * each touching the bubble's edge and the other two, one up-right, one left and one down-right (120 degrees apart).
+ * The box is the bubble's inside (50u, radius R = 25u); each circle's radius is r = R * sqrt3 / (2 + sqrt3) (~11.6u),
+ * its centre R - r (~13.4u) from the middle.
+ */
+.tab-trio {
+  position: relative;
+  display: block;
+  width: calc(50 * var(--u));
+  height: calc(50 * var(--u));
+}
+
+.tab-trio__item {
+  position: absolute;
+  width: calc(23.2 * var(--u));
+  height: calc(23.2 * var(--u));
+  margin: calc(-11.6 * var(--u)) 0 0 calc(-11.6 * var(--u));
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  border: 1px solid rgba(23, 27, 46, 0.35);
+  background: #f6f7f9;
+}
+
+/* up-right (60 degrees), left (180), down-right (300): x = 25 + 13.4 cos a, y = 25 - 13.4 sin a */
+.tab-trio__item--0 {
+  left: calc(31.7 * var(--u));
+  top: calc(13.4 * var(--u));
+}
+
+.tab-trio__item--1 {
+  left: calc(11.6 * var(--u));
+  top: calc(25 * var(--u));
+}
+
+.tab-trio__item--2 {
+  left: calc(31.7 * var(--u));
+  top: calc(36.6 * var(--u));
+}
+
+.tab-trio__item .console-icon {
+  width: 100%;
+  height: 100%;
+}
+
+.tab-trio__item .console-icon__img {
+  transform: none;
+  padding: calc(1.5 * var(--u));
+}
+
+/* a store's coin fills its circle */
+.library__tab-choice .tab-trio__item .badge {
+  width: 100% !important;
+  height: 100% !important;
 }
 
 /* while the settings and the library load (App.tsx StartupScreen): the page colour and a spinner, no tab yet */
@@ -226,22 +340,15 @@
 .library__tab-choice {
   display: inline-flex;
   flex: none;
-  /* the Filters sub-menus' 40u icons drawn 1.15x (46u), each in a 54u (62u drawn) silver bubble, so every icon reads
-     on the navy band; a line icon (drawn in currentColor) takes the band's navy on it. Tabs only: the Filters menus
-     draw their icons on their own grey. */
-  zoom: 1.15;
+  /* the Filters sub-menus' 40u icons drawn 1.33x (53u), each in a 54u (72u drawn) silver bubble (its look below, with
+     All Games' bubble), so every icon reads on the navy band; a line icon (drawn in currentColor) takes the band's
+     navy on it. Tabs only: the Filters menus draw their icons on their own grey. */
+  zoom: 1.333;
   align-items: center;
   justify-content: center;
   width: calc(54 * var(--u));
   height: calc(54 * var(--u));
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.75);
-  background:
-    radial-gradient(circle at 32% 22%, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0) 45%),
-    linear-gradient(160deg, #f3f5f8 0%, #d3d8df 42%, #aeb5bf 58%, #e2e6eb 100%);
-  box-shadow:
-    inset 0 calc(-2 * var(--u)) calc(4 * var(--u)) rgba(70, 80, 100, 0.35),
-    0 calc(2 * var(--u)) calc(5 * var(--u)) rgba(0, 0, 0, 0.45);
   color: var(--library-band-ink);
 }
 

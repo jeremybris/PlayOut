@@ -55,12 +55,20 @@ describe('tabPartIcon', () => {
     expect(markup(part('custom', 'cf-unknown'), (id) => icons.get(id))).toBeNull()
   })
 
+  it('draws All Stores and All Platforms as three icons in one bubble: Steam, GOG, Epic and PS2, Xbox, Switch', () => {
+    const stores = markup(part('store', ALL_STORES))!
+    expect(stores).toContain('tab-trio tab-trio--store')
+    expect(stores.match(/tab-trio__item tab-trio__item--\d/g)).toHaveLength(3)
+    expect(stores).toMatch(/Steam[\s\S]*GOG[\s\S]*Epic/)
+    const platforms = markup(part('platform', ALL_ROM_PLATFORMS))!
+    expect(platforms).toContain('tab-trio tab-trio--platform')
+    expect(platforms.match(/tab-trio__item tab-trio__item--\d/g)).toHaveLength(3)
+  })
+
   it('keeps the words of choices without an icon', () => {
     expect(markup(part('developer', 'FromSoftware'))).toBeNull()
     expect(markup(part('publisher', 'Capcom'))).toBeNull()
     expect(markup(part('genreName', 'Action'))).toBeNull()
-    expect(markup(part('store', ALL_STORES))).toBeNull()
-    expect(markup(part('platform', ALL_ROM_PLATFORMS))).toBeNull()
     // A system without a console picture: the sub-menu's generic controller would not say which one it is.
     expect(markup(part('platform', 'no-such-system'))).toBeNull()
     expect(markup(part('genre', 'no-such-genre'))).toBeNull()

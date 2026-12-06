@@ -50,7 +50,8 @@ const UNDERLINE_SLIDE = 'library__tab-underline--slide'
 
 /**
  * The centred tab strip of the Library band: an LB glyph, one tab per library tab, an RB glyph. The
- * active tab carries a 60u accent underline that slides to the new tab (transform transition). When the
+ * active tab carries a 60u accent underline that slides to the new tab (transform transition); a tab drawn as bubbles
+ * ("Icons for tabs") has none, its bubbles' outline turns blue instead. When the
  * tabs are wider than the band they scroll horizontally, keeping the active tab in view, while the glyphs
  * stay at the ends: a scroll bar shows under them only then (TabScrollBar.tsx), and the strip scrolls by dragging
  * it (mouse or touch), the wheel and the right stick's left / right. A Norigin container that remembers its last
@@ -89,6 +90,11 @@ export const TabStrip = memo(function TabStrip({
     if (!strip || !line) return
     const tab = strip.querySelector<HTMLElement>(`[data-tab-id="${CSS.escape(active)}"]`)
     if (!tab) return
+    // A tab drawn as bubbles ("Icons for tabs") shows it is the active one by its bubbles' blue outline instead.
+    if (tab.querySelector('.library__tab-choice, .library__tab-bubble')) {
+      line.classList.remove(UNDERLINE_ON)
+      return
+    }
     const x = tab.offsetLeft + (tab.offsetWidth - line.offsetWidth) / 2
     line.style.setProperty('--x', `${x}px`)
     line.classList.add(UNDERLINE_ON)
@@ -215,6 +221,8 @@ const Tab = memo(function Tab({ tab, active, icons, onSelect, onDown }: TabProps
     return groups.some((group) => group.some((p) => p.icon != null)) ? groups : null
   }, [settings, icons, tab.groups, customFilters])
   const drawn = parts !== null
+  // With "Icons for tabs" on, a tab without filters (All Games) shows its name in a bubble like the icons'.
+  const bubble = icons && !settings && !drawn && !tab.groups?.length
   return (
     <button
       ref={ref}
@@ -236,6 +244,8 @@ const Tab = memo(function Tab({ tab, active, icons, onSelect, onDown }: TabProps
         <SettingsTabIcon className="library__tab-icon" />
       ) : drawn ? (
         <TabIcons groups={parts} />
+      ) : bubble ? (
+        <span className="library__tab-bubble">{tab.label}</span>
       ) : (
         tab.label
       )}
