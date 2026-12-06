@@ -1711,7 +1711,10 @@ profile's **Game details** are public (step 3).
   scans Steam, or when you sign in).
 - Nothing is read while a game is running; the scan goes on when it ends.
 - Games waiting while you are signed out are read once you sign in (or add a key). If Steam refuses your sign-in or
-  key, the scan stops until you sign in again or change the key. A failed read waits a few minutes, longer after
+  key, the scan reads no counts until you sign in again or change the key. Meanwhile (and while you are not signed
+  in at all), each installed Steam game is still checked once with Steam's public achievement list, the same check
+  opening its Achievements list makes, so an installed game without achievements loses the stat by itself; a game
+  you install later is checked once it is found. A failed read waits a few minutes, longer after
   each failure in a row (or as long as Steam asks); after five failures in a row a game waits until you play it,
   sign in again or restart PlayOut.
 - A game Steam lists no achievements for (Call of Duty: United Offensive, for one) has no **Achievements** stat on
@@ -1864,7 +1867,7 @@ Open Settings from the pill above the rows, the Menu (Start) button or `Tab`, or
 the Library (the gear and wrench left of _All_), which shows the same menu in place of the games.
 
 - **Tabs**: **Icons for tabs** (off by default; this PC only) makes the tabs at the top of the Library show the
-  icons of their filters instead of their names, each in a silver bubble (All Stores shows Steam, GOG and Epic together, All Platforms PS2, Xbox and Switch, and the All tab its name in a bubble), with a taller top bar to fit them; the active tab's bubbles have a blue outline instead of the underline (see _In the library_ below). Then the Library's tabs, left to right
+  icons of their filters instead of their names, each in a silver bubble (All Stores shows Steam, GOG and Epic together, All Platforms PS2, Xbox and Switch, and the All tab its name in a bubble), with a taller top bar to fit them; the active tab's bubbles have a glowing blue ring instead of the underline, like the Playable first button while it is on (see _In the library_ below). Then the Library's tabs, left to right
   (named in words here). Each row shows the tab's name and sort, with **‹ ›** to move it
   left or right, its **Sort** and **Filters** pills (the same menus as the Library header) and a bin to delete it
   (the last tab cannot be deleted). **Add tab** adds All on A-Z with playable games first at the end and moves to its Filters pill. **Recommended tabs**

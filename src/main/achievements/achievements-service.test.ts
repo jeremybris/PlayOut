@@ -1318,13 +1318,15 @@ describe('Steam achievements scan', () => {
     svc.useSteamAccount(async () => null)
     await svc.syncSteam()
     expect(steamProgress).not.toHaveBeenCalled()
-    expect(steamCount).not.toHaveBeenCalled()
+    // Meanwhile Steam's own list (no credential) says once whether each installed game has achievements.
+    expect(steamCount.mock.calls.map((c) => c[0]).sort()).toEqual([440, 620])
 
     svc.useSteamAccount(token())
     await svc.syncSteam()
     expect(library.getGame('steam:620')?.metadata.achievements?.unlocked).toBe(2)
-    // TF2: achievements, but none in this account's progress (another account owns it): read, nothing written.
-    expect(steamCount.mock.calls).toEqual([[440]])
+    // TF2: achievements, but none in this account's progress (another account owns it): read, nothing written, and
+    // Steam's own list, which said so already, is not asked again.
+    expect(steamCount).toHaveBeenCalledTimes(2)
     expect(library.getGame('steam:440')?.metadata.achievements).toBeUndefined()
     expect(knownWithoutSteamAchievements(library.getGame('steam:440')!)).toBe(false)
     await svc.syncSteam()
@@ -1563,6 +1565,101 @@ describe('Steam achievements scan: what it reads again, and when', () => {
     steamProgress.mockResolvedValue(new Map([[620, { unlocked: 2, total: 51 }]]))
     await svc.syncSteam()
     expect(library.getGame('steam:620')?.metadata.achievements?.unlocked).toBe(2)
+  })
+
+  it("checks the installed games once with Steam's own list while Steam refuses every credential", async () => {
+    library.mergeScan('steam', [COD, TF2])
+    // An owned game that is not installed is left to a credential.
+    library.mergeOwned('steam', [{ externalId: '47810', title: 'Owned only' }])
+    const steamProgress = vi.fn<Opt<'steamProgress'>>(async () => {
+      throw new SteamAuthError()
+    })
+    const steamCount = vi.fn<Opt<'steamCount'>>(async (appId) => (appId === 2640 ? 0 : 12))
+    const svc = createService({ steamProgress, steamCount })
+    svc.useSteamAccount(token())
+    await svc.syncSteam()
+    expect(steamCount.mock.calls.map((c) => c[0]).sort()).toEqual([2640, 440])
+    expect(known('steam:2640')).toBe(true)
+    expect(known('steam:440')).toBe(false)
+    const record = await scanRecord()
+    expect(record['steam:2640']).toMatchObject({ none: true })
+    expect(record['steam:440']?.at).toBeUndefined()
+
+    // Once each: library changes and passes do not ask again.
+    svc.kickSteam()
+    await sleep(40)
+    await svc.syncSteam()
+    expect(steamCount).toHaveBeenCalledTimes(2)
+
+    // A game installed later is checked alone.
+    const DA2 = scanned({
+      externalId: '1238040',
+      title: 'Dragon Age II',
+      extra: { steamAppId: 1238040 }
+    })
+    steamCount.mockResolvedValue(0)
+    library.mergeScan('steam', [COD, TF2, DA2])
+    svc.kickSteam()
+    await until(() => steamCount.mock.calls.length === 3)
+    expect(steamCount.mock.calls[2][0]).toBe(1238040)
+    await until(() => known('steam:1238040'))
+
+    // A credential Steam accepts reads the counts of the game the list said has some.
+    steamProgress.mockImplementation(
+      async (ids) => new Map(ids.map((id) => [id, { unlocked: 4, total: 12 }]))
+    )
+    await svc.syncSteam()
+    expect(library.getGame('steam:440')?.metadata.achievements).toMatchObject({
+      unlocked: 4,
+      total: 12
+    })
+    svc.dispose()
+  })
+
+  it("forgets the old app's answer when the keyless check reads a game matched to another app", async () => {
+    const asApp = (appId: number): ReturnType<typeof scanned> =>
+      scanned({ externalId: '777', title: 'Rematched', extra: { steamAppId: appId } })
+    library.mergeScan('steam', [asApp(2640)])
+    const steamProgress = vi.fn<Opt<'steamProgress'>>(async () => new Map())
+    const steamCount = vi.fn<Opt<'steamCount'>>(async (appId) => (appId === 2640 ? 0 : 12))
+    const steamGame = vi.fn<Opt<'steamGame'>>(async () => null)
+    const svc = createService({ steamProgress, steamCount, steamGame })
+    svc.useSteamAccount(token())
+    await svc.syncSteam()
+    expect(known('steam:777')).toBe(true)
+
+    // Matched to an app with achievements, while Steam refuses the credential.
+    library.mergeScan('steam', [asApp(440)])
+    library.applyMetadata(
+      'steam:777',
+      { metadata: { sources: { steam: '440' } } },
+      { overwrite: true, replaceSources: true }
+    )
+    steamProgress.mockRejectedValue(new SteamAuthError())
+    await svc.syncSteam()
+    expect(steamCount.mock.calls.map((c) => c[0])).toEqual([2640, 440])
+    const entry = (await scanRecord())['steam:777']
+    expect(entry).toMatchObject({ appId: 440 })
+    expect(entry?.none).toBeUndefined()
+    expect(entry?.at).toBeUndefined()
+    // Opening its page does not put the old app's "none" back.
+    await svc.get('steam:777')
+    expect(known('steam:777')).toBe(false)
+    svc.dispose()
+  })
+
+  it("checks the installed games with Steam's own list while there is no Steam credential at all", async () => {
+    library.mergeScan('steam', [COD])
+    const steamProgress = vi.fn<Opt<'steamProgress'>>(async () => new Map())
+    const steamCount = vi.fn<Opt<'steamCount'>>(async () => 0)
+    const svc = createService({ steamProgress, steamCount })
+    await svc.syncSteam()
+    expect(steamProgress).not.toHaveBeenCalled()
+    expect(steamCount.mock.calls).toEqual([[2640]])
+    expect(known('steam:2640')).toBe(true)
+    await svc.syncSteam()
+    expect(steamCount).toHaveBeenCalledTimes(1)
+    svc.dispose()
   })
 
   it("doubles the pause while Steam's own list keeps refusing, and asks only that list again", async () => {

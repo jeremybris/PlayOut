@@ -431,6 +431,14 @@ interface SteamScanEntry extends ScanEntry {
   none?: boolean
   /** When a pass asked for its counts and got none; Steam's own list is still to be asked. */
   countOnlyAt?: number
+  /**
+   * When Steam's own list (no credential) was read for the installed game while no Steam credential worked, and it
+   * listed achievements (or the store did not know the app): not asked again that way. Its counts are still read once
+   * a credential works (`at` is not set by this).
+   */
+  keylessAt?: number
+  /** That keyless read listed achievements (not just "the store did not know the app"). */
+  keylessListed?: boolean
 }
 
 export function createAchievementsService(
@@ -731,6 +739,82 @@ export function createAchievementsService(
   const pause = (ms: number): Promise<void> =>
     ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve()
 
+  /**
+   * While no Steam credential works (none, or Steam refuses every one): each installed Steam game not answered yet is
+   * checked once with Steam's own list, read without a credential (the check a page open makes). None: the game's
+   * "no achievements" mark goes on and it counts as read. Some (or the store does not know the app): noted and not
+   * asked that way again; its counts are read once a credential works. A game installed later is checked on the next
+   * pass (a scan kicks one). Stops for a running game or a sign-out; a rate limit or no network pauses the whole scan.
+   */
+  async function runKeylessScan(table: Record<string, SteamScanEntry>): Promise<void> {
+    const generation = steamGeneration
+    const current = (): boolean => !disposed && generation === steamGeneration
+    const now = Date.now()
+    const byApp = new Map<number, string[]>()
+    for (const game of library.games()) {
+      if (!game.installed) continue
+      const appId = scanAppId(game)
+      if (!appId || game.metadata.achievements || knownWithoutSteamAchievements(game)) continue
+      const entry = table[game.id]
+      const sameApp = entry?.appId === undefined || entry.appId === appId
+      if (entry && sameApp) {
+        if (entry.at !== undefined || entry.keylessAt !== undefined) continue
+        if (entry.parkedAt !== undefined || (entry.retryAt && now < entry.retryAt)) continue
+      }
+      const ids = byApp.get(appId) ?? []
+      ids.push(game.id)
+      byApp.set(appId, ids)
+    }
+    if (!byApp.size) return
+    const marked: string[] = []
+    let checked = 0
+    let none = 0
+    let first = true
+    for (const [appId, ids] of byApp) {
+      if (!first) await pause(steamScanGapMs)
+      first = false
+      if (!current()) return
+      if (gameRunning()) {
+        steamDeferred = true
+        break
+      }
+      const asked = Date.now()
+      let total: number | null
+      try {
+        total = await fetchSteamCount(appId)
+      } catch (err) {
+        if (!current()) return
+        scanFailed(table, ids, err, false)
+        if (sharedFailure(err)) break
+        continue
+      }
+      if (!current()) return
+      checked++
+      if (total === 0) {
+        none++
+        for (const id of ids) markSteamNone(id, marked)
+        recordScan(table, ids, asked, true)
+      } else {
+        // A clean line: what an earlier match's app left (its read, its "none", its failures) is not this app's.
+        for (const id of ids) {
+          const playedAt = table[id]?.playedAt
+          table[id] = {
+            ...(playedAt ? { playedAt } : {}),
+            appId,
+            keylessAt: asked,
+            ...(total ? { keylessListed: true } : {})
+          }
+        }
+      }
+    }
+    announce(marked)
+    await saveScans()
+    if (checked)
+      log.info(
+        `steam: checked ${checked} installed game(s) without a Steam credential: ${none} without achievements`
+      )
+  }
+
   async function runSteamScan(): Promise<void> {
     const table = await loadScans()
     if (disposed) return
@@ -738,21 +822,24 @@ export function createAchievementsService(
       steamUnparkPending = false
       for (const entry of Object.values(table)) unpark(entry)
     }
-    if (steamAuthBlocked) {
-      log.debug('steam: achievements scan waits for a Steam account or key Steam accepts')
-      return
-    }
     if (gameRunning()) {
       steamDeferred = true
       return
     }
     steamDeferred = false
-    const now = Date.now()
     const paused = steamRunner.pausedFor()
     if (paused > 0) {
       steamRunner.schedule(paused)
       return
     }
+    if (steamAuthBlocked) {
+      // No counts without a credential Steam accepts, but an installed game without achievements still loses its
+      // Achievements stat: Steam's own list, read without one (what a page open checks), once per game.
+      log.debug('steam: achievements scan waits for a Steam account or key Steam accepts')
+      await runKeylessScan(table)
+      return
+    }
+    const now = Date.now()
     const sessions = lastSessions()
     const byApp = new Map<number, string[]>()
     /** Apps whose counts the last pass already asked for (none came): only Steam's own list is left to ask. */
@@ -824,13 +911,17 @@ export function createAchievementsService(
             true
           )
           await saveScans()
+          // Steam refused every credential: the installed games are still checked without one.
+          if (steamAuthBlocked) await runKeylessScan(table)
         }
         return false
       }
       if (!current()) return false
       if (!progress) {
         // No Settings key and no signed-in account: the games wait for one (a sign-in imports the library and asks).
+        // Meanwhile the installed ones are checked without one, so those without achievements lose the stat.
         log.debug(`steam: ${byApp.size} game(s) wait for a Steam account to read achievements`)
+        await runKeylessScan(table)
         return false
       }
       const changed: string[] = []
@@ -868,6 +959,17 @@ export function createAchievementsService(
     }
     for (let i = 0; i < unanswered.length; i++) {
       const appId = unanswered[i]
+      // Steam's own list was read for it while no credential worked, and listed achievements (runKeylessScan):
+      // this account has no progress in them, so it is read, without asking that list again.
+      const listed = byApp.get(appId) ?? []
+      if (
+        listed.length &&
+        listed.every((id) => table[id]?.keylessListed === true && table[id]?.appId === appId)
+      ) {
+        recordScan(table, listed, Date.now())
+        dirty = true
+        continue
+      }
       if (i > 0) await pause(steamScanGapMs)
       if (!current() || stopForGame()) {
         if (current()) await flush()

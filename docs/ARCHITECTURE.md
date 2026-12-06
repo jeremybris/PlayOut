@@ -1172,7 +1172,11 @@ serves one game's list (`getAchievements`, cached 10 min, errors not cached).
   The pass runs after every Steam owned import (`onOwnedImported`, which also follows sign-in and each startup
   import) and when the Settings key changes. A sign-out, a new sign-in (`onSignedOut`) or a key change clears the
   Steam counts, fences work still running for the old credential (`steamGeneration`) and syncs again with what is left.
-  A key for another SteamID64 than the signed-in account is not used.
+  A key for another SteamID64 than the signed-in account is not used. While no credential works (none, or Steam
+  refuses every one) the scan's `runKeylessScan` checks each installed Steam game once with the keyless
+  `steamAchievementCount` (GetGameAchievements, then the store page), as a page open does: 0 sets the "none" mark
+  and counts as read; some (or unknown) is noted as `keylessAt`, so a working credential later reads the counts
+  without asking that list again.
 - **RetroAchievements** (ROM games). Username + Web API key in `settings.scrapers.retroachievements` (set in
   Settings › Emulators). `syncRetro` checks the account (`API_GetUserProfile`), matches each ROM to a game of its
   console (`raConsoleFor` maps system ids to RetroAchievements console ids) by rcheevos hash (`ra-hash.ts`:

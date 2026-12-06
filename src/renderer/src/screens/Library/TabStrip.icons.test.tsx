@@ -189,9 +189,9 @@ describe('TabStrip "Icons for tabs"', () => {
     expect(libraryCss).toMatch(
       /\.library__tab-bubble,\s*\.library__tab-choice\s*\{[^}]*linear-gradient\(160deg/
     )
-    // The active tab's bubbles: a blue outline in place of the underline.
+    // The active tab's bubbles: a glowing blue ring in place of the underline (Playable first's look).
     expect(libraryCss).toMatch(
-      /\.library__tab--active \.library__tab-choice\s*\{[^}]*border-color:\s*var\(--color-accent\)/
+      /\.library__tab--active \.library__tab-choice\s*\{[^}]*border-color:\s*#1a8fff[^}]*box-shadow:[^}]*rgba\(0, 120, 212/
     )
     expect(libraryCss).toMatch(/\.library-page--tab-icons\s*\{[^}]*--library-band-h:/)
     expect(libraryCss).toMatch(
