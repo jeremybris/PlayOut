@@ -2103,7 +2103,8 @@ The controller rumbles briefly on activation when _Vibration_ is on and the cont
   _All_. Change a tab's filters or sort and its name follows. A tab shows its choices as the icons the Filters menu draws for them (a store's badge, a console's
   picture, a genre's icon, a size pie, a stopwatch, a star, a custom filter's icon, the heart of Favorites...) instead
   of its name: all of a tab's icons evenly spaced, close together, and a short dash between one tab and the next; at most
-  five icons, then "+N". A choice without an icon (a developer, a publisher, _All Stores_, a system or genre without a picture)
+  six icons, then "+N"; icons go three to a bubble (the first three in one, the next three in a second; one or
+  two left over keep their own bubbles), each in a small circle, as _All Platforms_ draws its three systems. A choice without an icon (a developer, a publisher, _All Stores_, a system or genre without a picture)
   keeps its words, with a "+" or "·" beside it as in the name. _All_, and a tab none of whose choices has an icon,
   keep their names, and pointing at a tab shows its full name. Turn it off for names everywhere. Every tab keeps its own filters, sort, search
   and the card you were on, and PlayOut reopens on the tab you used last, all between sessions. The **+** after the
@@ -2162,7 +2163,7 @@ The controller rumbles briefly on activation when _Vibration_ is on and the cont
   a filter, the same menu has **Custom filters**: one row per filter, **Add to _name_** or **Remove from _name_** for
   this game (the list stays open, so a game can go in several). **Filters → Custom** (shown once you have a filter)
   lists **All Custom**, then each filter with its icon and how many of the tab's games are in it; it works like the
-  other lists: a game in any filter picked shows, it counts toward the 3 filters at once, **Clear filters** turns it
+  other lists: a game in any filter picked shows, it counts toward the 6 filters at once, **Clear filters** turns it
   off, and the tab keeps it and is named after the filters. **Y** or a right click on a filter there gives
   **Rename**, **Change icon** and **Delete** (asked first; the games stay in your library, and the tabs that used it
   lose it). A paired host's games (Streaming) can go in a filter too. Filters are kept in Settings on this PC (up to
@@ -2228,9 +2229,9 @@ The controller rumbles briefly on activation when _Vibration_ is on and the cont
   the sort tries again on its next round).
 - **Picking filters.** The Filters menu stays open while you pick: press a choice to turn it on, press it again to
   turn it off. Genre, Release, Tags, Platform, Size, H.L.T.B., Difficulty, Reviews, Controls, Local Multiplayer and Online Multiplayer take several choices each (a game matching any of them shows; different
-  filters narrow together), up to **3 choices at once** across the whole menu, Hidden and Favorites included (Platform's
+  filters narrow together), up to **6 choices at once** across the whole menu, Hidden and Favorites included (Platform's
   systems and its stores count as one choice each, however many are picked); with
-  three picked, the others are greyed out until you turn one off. Close the menu with **B** / Escape, **RT** again,
+  six picked, the others are greyed out until you turn one off. Close the menu with **B** / Escape, **RT** again,
   or a click outside it. The pill shows how many choices are on: _Filters (2)_ (a developer or publisher added from a
   game page counts as one each). While any is on, the menu starts with **X Clear filters**, which turns them all off
   for this tab only (the search and sort stay). While the tab has a developer, publisher or genre on, **Clear

@@ -150,6 +150,21 @@
   padding: calc(1.5 * var(--u));
 }
 
+/*
+ * A tab's first three icons sharing one bubble (TabStrip.tsx TabIcons, the same trefoil): each choice's icon is drawn
+ * as in a bubble of its own (54u, every rule above for icons in a bubble still applies) and that whole box is shrunk
+ * into its 23.2u circle, so no icon is cut; an All Stores / All Platforms among them keeps its own three, smaller.
+ */
+.tab-trio__choice {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: calc(54 * var(--u));
+  height: calc(54 * var(--u));
+  zoom: 0.43;
+}
+
 /* a store's coin fills its circle */
 .library__tab-choice .tab-trio__item .badge {
   width: 100% !important;
@@ -325,7 +340,9 @@
   filter: brightness(0.6) saturate(1.5);
 }
 
-.library__tab-choice:not(:has(.library__tab-flag)) > * {
+/* (:where keeps these as weak as the rule below that undoes them on the active, hovered or focused tab) */
+.library__tab-choice:where(:not(.library__tab-choice--trio)):not(:has(.library__tab-flag)) > *,
+.tab-trio__choice:not(:has(.library__tab-flag)) > * {
   opacity: 0.75;
   transition: opacity var(--dur-focus) var(--ease-linear);
 }
@@ -337,7 +354,10 @@
 
 .library__tab:hover .library__tab-choice > *,
 .library__tab--active .library__tab-choice > *,
-.library__tab[data-focused='true'] .library__tab-choice > * {
+.library__tab[data-focused='true'] .library__tab-choice > *,
+.library__tab:hover .tab-trio__choice > *,
+.library__tab--active .tab-trio__choice > *,
+.library__tab[data-focused='true'] .tab-trio__choice > * {
   opacity: 1;
 }
 
@@ -828,7 +848,7 @@
   color: var(--color-text-tertiary);
 }
 
-/* under the Filters menu once it holds its 3 choices: the rows that would add a fourth are disabled */
+/* under the Filters menu once it holds its 6 choices: the rows that would add a seventh are disabled */
 .filters-menu__note {
   max-width: 30rem;
   padding: 0.8rem 2rem 1.2rem;

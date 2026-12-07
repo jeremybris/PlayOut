@@ -361,8 +361,14 @@ describe('Filters > Difficulty', () => {
   })
 
   it('counts toward the filters at once, and Clear filters turns it off', async () => {
-    act(() => root.render(<Harness start={{ difficulty: ['story', 'easy', 'hard'] }} />))
-    expect(pill().textContent).toContain('Filters (3)')
+    act(() =>
+      root.render(
+        <Harness
+          start={{ difficulty: ['story', 'easy', 'medium', 'hard', 'impossible'], favorites: true }}
+        />
+      )
+    )
+    expect(pill().textContent).toContain('Filters (6)')
     await click(pill())
     expect(filtersMenu()!.textContent).toContain('filters at once')
     await click(row(filtersMenu(), 'Clear filters'))

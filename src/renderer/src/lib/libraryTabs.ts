@@ -479,7 +479,52 @@ export function tabName(
 }
 
 /** Most choices a tab draws as icons (TabStrip.tsx); the rest are counted in a "+N". */
-export const MAX_TAB_ICONS = 5
+export const MAX_TAB_ICONS = 6
+
+/** How many of a tab's first icons share one bubble (TabStrip.tsx), drawn like All Platforms' three. */
+export const TAB_TRIO_SIZE = 3
+
+/** One stretch of a tab's drawn choices: one filter's choices, or TAB_TRIO_SIZE icons sharing one bubble. */
+export interface TabRun<P> {
+  parts: P[]
+  trio: boolean
+}
+
+/**
+ * A tab's choices in drawing order, its icons (`isIcon`) taken TAB_TRIO_SIZE at a time to share one bubble each (the
+ * first three in one, the next three in a second; one or two left over keep bubbles of their own). A shared bubble is
+ * drawn where the first of its icons was; every other choice keeps its order and stays with its filter's choices (a
+ * filter split by a shared bubble goes on after it), and words between that bubble's icons follow it.
+ */
+export function tabRuns<P>(
+  groups: readonly (readonly P[])[],
+  isIcon: (part: P) => boolean = () => true
+): TabRun<P>[] {
+  const icons = groups.flat().filter(isIcon)
+  const chunks: P[][] = []
+  for (let i = 0; i + TAB_TRIO_SIZE <= icons.length; i += TAB_TRIO_SIZE)
+    chunks.push(icons.slice(i, i + TAB_TRIO_SIZE))
+  const chunkOf = new Map<P, P[]>()
+  for (const chunk of chunks) for (const part of chunk) chunkOf.set(part, chunk)
+  const runs: TabRun<P>[] = []
+  for (const group of groups) {
+    let current: P[] = []
+    const flush = (): void => {
+      if (current.length) runs.push({ parts: current, trio: false })
+      current = []
+    }
+    for (const part of group) {
+      const chunk = chunkOf.get(part)
+      if (!chunk) current.push(part)
+      else if (chunk[0] === part) {
+        flush()
+        runs.push({ parts: chunk, trio: true })
+      }
+    }
+    flush()
+  }
+  return runs
+}
 
 /**
  * The choices a tab draws while "Icons for tabs" is on, in tabNameGroups' order: every choice up to and including the

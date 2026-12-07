@@ -16,7 +16,7 @@ import { useT } from '../../i18n'
 import { cx } from '../../lib/cx'
 import { revealLeft } from '../../lib/hScroll'
 import { LIBRARY_SETTINGS_TAB, type LibraryTab } from '../../lib/libraryView'
-import { cappedTabGroups, type TabNamePart } from '../../lib/libraryTabs'
+import { cappedTabGroups, tabRuns, type TabNamePart } from '../../lib/libraryTabs'
 import { tabPartIcon } from '../../lib/filterChoiceIcons'
 import { useCustomFilters } from '../../state/customFilters'
 import { SettingsTabIcon } from '../../components/SettingsTabIcon'
@@ -282,50 +282,74 @@ interface DrawnPart {
 
 /**
  * A tab's choices as icons (lib/filterChoiceIcons.ts tabPartIcon: the Filters sub-menus' icons): a filter's choices a
- * thin gap apart, and filters the same thin gap apart (every bubble evenly spaced), with a "·" between filters and a "+" between choices of one filter
- * wherever a choice without an icon keeps its words, as the tab's name joins them. At most MAX_TAB_ICONS icons, then
- * "+N".
+ * thin gap apart, and filters the same thin gap apart (every bubble evenly spaced), with a "·" between filters and a "+"
+ * between choices of one filter wherever a choice without an icon keeps its words, as the tab's name joins them. At
+ * most MAX_TAB_ICONS icons, then "+N". Icons go three to a bubble (the first three in one, the next three in a
+ * second), each in a small circle, as All Platforms draws its three systems (lib/libraryTabs.ts tabRuns).
  */
 const TabIcons = memo(function TabIcons({
   groups
 }: {
   groups: readonly (readonly DrawnPart[])[]
 }): ReactElement {
-  const drawn = useMemo(() => cappedTabGroups(groups, (p) => p.icon != null), [groups])
+  const runs = useMemo(() => {
+    const isIcon = (p: DrawnPart): boolean => p.icon != null
+    const capped = cappedTabGroups(groups, isIcon)
+    return { list: tabRuns(capped.groups, isIcon), more: capped.more }
+  }, [groups])
   return (
     <span className="library__tab-icons" aria-hidden="true">
-      {drawn.groups.map((group, g) => {
-        const prev = drawn.groups[g - 1]
-        // A "·" between two filters where either side is words; between two icons the same thin gap.
-        const dot = !!prev && (!prev[prev.length - 1]!.icon || !group[0]!.icon)
+      {runs.list.map((run, r) => {
+        const prev = runs.list[r - 1]?.parts
+        const last = prev?.[prev.length - 1]
+        const first = run.parts[0]!
+        // Between two icons the thin gap; where either side is words, a "+" within one filter and a "·" between two.
+        const words = !!last && (!last.icon || !first.icon)
+        const sep = words ? (last.part.kind === first.part.kind ? '+' : '·') : null
         return (
-          <Fragment key={`${group[0]!.part.kind}:${g}`}>
-            {dot ? <span className="library__tab-sep">·</span> : null}
+          <Fragment key={`${first.part.kind}:${first.part.id}:${r}`}>
+            {sep ? <span className="library__tab-sep">{sep}</span> : null}
             <span
-              className={cx('library__tab-filter', g > 0 && !dot && 'library__tab-filter--gap')}
+              className={cx('library__tab-filter', !!last && !words && 'library__tab-filter--gap')}
             >
-              {group.map(({ part, icon }, i) => (
-                <Fragment key={`${part.kind}:${part.id}`}>
-                  {/* A "+" wherever either neighbour is words; between two icons the thin gap says it. */}
-                  {i > 0 && (!icon || !group[i - 1]!.icon) ? (
-                    <span className="library__tab-sep">+</span>
-                  ) : null}
-                  {icon ? (
-                    <span className="library__tab-choice" data-choice={`${part.kind}:${part.id}`}>
-                      {icon}
-                    </span>
-                  ) : (
-                    <span className="library__tab-word" data-choice={`${part.kind}:${part.id}`}>
-                      {part.label}
-                    </span>
-                  )}
-                </Fragment>
-              ))}
+              {run.trio ? (
+                <span className="library__tab-choice library__tab-choice--trio">
+                  <span className="tab-trio tab-trio--choices">
+                    {run.parts.map(({ part, icon }, i) => (
+                      <span
+                        key={`${part.kind}:${part.id}`}
+                        className={`tab-trio__item tab-trio__item--${i}`}
+                        data-choice={`${part.kind}:${part.id}`}
+                      >
+                        <span className="tab-trio__choice">{icon}</span>
+                      </span>
+                    ))}
+                  </span>
+                </span>
+              ) : (
+                run.parts.map(({ part, icon }, i) => (
+                  <Fragment key={`${part.kind}:${part.id}`}>
+                    {/* A "+" wherever either neighbour is words; between two icons the thin gap says it. */}
+                    {i > 0 && (!icon || !run.parts[i - 1]!.icon) ? (
+                      <span className="library__tab-sep">+</span>
+                    ) : null}
+                    {icon ? (
+                      <span className="library__tab-choice" data-choice={`${part.kind}:${part.id}`}>
+                        {icon}
+                      </span>
+                    ) : (
+                      <span className="library__tab-word" data-choice={`${part.kind}:${part.id}`}>
+                        {part.label}
+                      </span>
+                    )}
+                  </Fragment>
+                ))
+              )}
             </span>
           </Fragment>
         )
       })}
-      {drawn.more > 0 ? <span className="library__tab-more">+{drawn.more}</span> : null}
+      {runs.more > 0 ? <span className="library__tab-more">+{runs.more}</span> : null}
     </span>
   )
 })

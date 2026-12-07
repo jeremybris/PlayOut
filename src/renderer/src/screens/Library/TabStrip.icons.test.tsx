@@ -90,13 +90,14 @@ const TABS = stripTabs(
   [
     newTabDef({}, 'all'),
     newTabDef({ filters: tabFiltersOf({ stores: ['steam', 'epic'], tags: ['rpg'] }) }, 'pc'),
+    newTabDef({ filters: tabFiltersOf({ stores: ['steam'], tags: ['rpg'] }) }, 'two'),
     newTabDef({ filters: tabFiltersOf({ developers: ['FromSoftware'], favorites: true }) }, 'dev'),
     newTabDef({ filters: tabFiltersOf({ developers: ['A', 'B', 'C', 'D', 'E', 'F'] }) }, 'devs'),
     newTabDef({ filters: tabFiltersOf({ platforms: ['snes', 'no-such-system', 'psx'] }) }, 'mixed'),
     newTabDef(
       {
         filters: tabFiltersOf({
-          platforms: ['snes', 'psx'],
+          platforms: ['snes', 'psx', 'gba'],
           sizes: ['gb-0-1', 'gb-1-5'],
           hltb: ['h-0-3'],
           hidden: true
@@ -128,12 +129,12 @@ const labelOf = (id: string): string => TABS.find((t) => t.id === id)!.label
 describe('TabStrip "Icons for tabs"', () => {
   it('shows a tab’s choices as icons, its name kept as aria-label and tooltip', () => {
     mount(true)
-    const pc = tab('pc')
+    const pc = tab('two')
     expect(pc.querySelector('.library__tab-icons')).not.toBeNull()
-    expect(pc.querySelectorAll('.library__tab-choice')).toHaveLength(3)
+    expect(pc.querySelectorAll('.library__tab-choice')).toHaveLength(2)
     expect(pc.textContent).toBe('')
-    expect(pc.getAttribute('aria-label')).toBe(labelOf('pc'))
-    expect(pc.getAttribute('title')).toBe(labelOf('pc'))
+    expect(pc.getAttribute('aria-label')).toBe(labelOf('two'))
+    expect(pc.getAttribute('title')).toBe(labelOf('two'))
     // Two filters, both drawn: no dot, and the same gap as between one filter's choices.
     expect(pc.querySelector('.library__tab-filter--gap')).not.toBeNull()
     expect(libraryCss).toMatch(
@@ -154,10 +155,39 @@ describe('TabStrip "Icons for tabs"', () => {
     expect(dev.getAttribute('aria-label')).toBe(labelOf('dev'))
   })
 
-  it('draws at most five choices, then +N', () => {
+  it('draws the first three icons in one bubble, as All Platforms draws its three', () => {
+    mount(true)
+    const pc = tab('pc')
+    const shared = pc.querySelectorAll('.library__tab-choice')
+    expect(shared).toHaveLength(1)
+    expect(
+      [...shared[0]!.querySelectorAll('.tab-trio--choices > .tab-trio__item')].map((el) =>
+        el.getAttribute('data-choice')
+      )
+    ).toEqual(['store:steam', 'store:epic', 'genre:rpg'])
+    expect(pc.querySelector('.library__tab-sep')).toBeNull()
+    // Each choice drawn as in a bubble of its own, shrunk into its circle (nothing cut).
+    expect(shared[0]!.querySelectorAll('.tab-trio__item > .tab-trio__choice')).toHaveLength(3)
+    expect(libraryCss).toMatch(/\.tab-trio__choice\s*\{[^}]*width:\s*calc\(54[^}]*zoom:\s*0\.43/)
+  })
+
+  it('draws at most six choices, three to a shared bubble, then +N', () => {
     mount(true)
     const many = tab('many')
-    expect(many.querySelectorAll('.library__tab-choice, .library__tab-word')).toHaveLength(5)
+    expect(many.querySelectorAll('[data-choice]')).toHaveLength(6)
+    // Two shared bubbles: the three systems, then the two sizes and the H.L.T.B. band; Hidden is the +1.
+    expect(many.querySelectorAll('.library__tab-choice')).toHaveLength(2)
+    expect(
+      [...many.querySelectorAll('.tab-trio--choices')].map((b) =>
+        [...b.children].map((el) => el.getAttribute('data-choice'))
+      )
+    ).toEqual([
+      ['platform:snes', 'platform:psx', 'platform:gba'],
+      ['size:gb-0-1', 'size:gb-1-5', 'hltb:h-0-3']
+    ])
+    expect(many.querySelectorAll('.library__tab-filter')[1]?.classList).toContain(
+      'library__tab-filter--gap'
+    )
     expect(many.querySelector('.library__tab-more')?.textContent).toBe('+1')
   })
 
@@ -208,8 +238,10 @@ describe('TabStrip "Icons for tabs"', () => {
     // A child cannot undo its parent's opacity: the row itself must have none.
     expect(libraryCss).not.toMatch(/\.library__tab-icons\s*\{[^}]*opacity/)
     expect(libraryCss).toMatch(
-      /\.library__tab-choice:not\(:has\(\.library__tab-flag\)\)\s*>\s*\*\s*\{[^}]*opacity/
+      /\.library__tab-choice:where\(:not\(\.library__tab-choice--trio\)\):not\(:has\(\.library__tab-flag\)\)\s*>\s*\*,\s*\.tab-trio__choice:not\(:has\(\.library__tab-flag\)\)\s*>\s*\*\s*\{[^}]*opacity/
     )
+    // The shared bubble's choices are dimmed one by one, so a flag among them stays at full strength alone.
+    expect(libraryCss).toMatch(/\.library__tab--active \.tab-trio__choice > \*/)
   })
 
   it('leaves All Games and the Settings tab as they are', () => {
@@ -223,7 +255,7 @@ describe('TabStrip "Icons for tabs"', () => {
   it('off: every tab shows its name as before', () => {
     mount(false)
     expect(host.querySelector('.library__tab-icons')).toBeNull()
-    for (const id of ['all', 'pc', 'dev', 'many']) {
+    for (const id of ['all', 'pc', 'two', 'dev', 'many']) {
       expect(tab(id).textContent).toBe(labelOf(id))
       expect(tab(id).hasAttribute('aria-label')).toBe(false)
       expect(tab(id).hasAttribute('title')).toBe(false)

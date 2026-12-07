@@ -4,6 +4,8 @@ import { tabPartIcon } from './filterChoiceIcons'
 import {
   MAX_TAB_ICONS,
   cappedTabGroups,
+  tabRuns,
+  type TabRun,
   emptyTabFilters,
   tabFiltersOf,
   tabName,
@@ -105,13 +107,13 @@ describe('cappedTabGroups', () => {
   it(`keeps the first ${MAX_TAB_ICONS} choices and counts the rest`, () => {
     const groups = [
       ['a', 'b', 'c'].map((id) => part('store', id)),
-      ['d', 'e', 'f'].map((id) => part('genre', id)),
+      ['d', 'e', 'f', 'g'].map((id) => part('genre', id)),
       [part('favorites', 'favorites')]
     ]
     const capped = cappedTabGroups(groups)
     expect(capped.groups.map((g) => g.map((p) => p.id))).toEqual([
       ['a', 'b', 'c'],
-      ['d', 'e']
+      ['d', 'e', 'f']
     ])
     expect(capped.more).toBe(2)
   })
@@ -126,16 +128,16 @@ describe('cappedTabGroups', () => {
     // Six developers: all words, none hidden behind a "+N".
     const devs = [['a', 'b', 'c', 'd', 'e', 'f'].map((id) => part('developer', id))]
     expect(cappedTabGroups(devs, isIcon)).toEqual({ groups: devs, more: 0 })
-    // Words before the fifth icon stay; what follows it is counted.
+    // Words before the sixth icon stay; what follows it is counted.
     const mixed = [
       [part('developer', 'x'), part('developer', 'y')],
-      ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => part('genre', id)),
+      ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id) => part('genre', id)),
       [part('developer', 'z')]
     ]
     const capped = cappedTabGroups(mixed, isIcon)
     expect(capped.groups.map((g) => g.map((p) => p.id))).toEqual([
       ['x', 'y'],
-      ['a', 'b', 'c', 'd', 'e']
+      ['a', 'b', 'c', 'd', 'e', 'f']
     ])
     expect(capped.more).toBe(2)
   })
@@ -146,5 +148,43 @@ describe('storeChoiceIcon', () => {
     expect(markup(part('store', 'epic'))).toContain('badge')
     expect(markup(part('store', OTHER_PC))).toContain('badge')
     expect(markup(part('store', 'removed-store'))).toBeNull()
+  })
+})
+
+describe('tabRuns', () => {
+  const isIcon = (p: TabNamePart): boolean => p.kind !== 'developer'
+  const show = (runs: TabRun<TabNamePart>[]): string[] =>
+    runs.map((r) => (r.trio ? '[' : '') + r.parts.map((p) => p.id).join(' ') + (r.trio ? ']' : ''))
+
+  it('keeps the filters as they are with fewer than three icons', () => {
+    const groups = [[part('store', 'a')], [part('developer', 'x'), part('genre', 'b')]]
+    expect(show(tabRuns(groups, isIcon))).toEqual(['a', 'x b'])
+  })
+
+  it('puts the first three icons in one bubble, across filters, the rest after it', () => {
+    const groups = [
+      [part('store', 'a'), part('store', 'b')],
+      [part('genre', 'c'), part('genre', 'd')],
+      [part('favorites', 'favorites')]
+    ]
+    expect(show(tabRuns(groups, isIcon))).toEqual(['[a b c]', 'd', 'favorites'])
+  })
+
+  it('makes two bubbles of six icons, the second with the last three', () => {
+    const groups = [
+      [part('store', 'a'), part('store', 'b')],
+      [part('genre', 'c'), part('genre', 'd'), part('genre', 'e')],
+      [part('favorites', 'f')]
+    ]
+    expect(show(tabRuns(groups, isIcon))).toEqual(['[a b c]', '[d e f]'])
+  })
+
+  it('draws a bubble where its first icon was, words before it staying before it', () => {
+    const groups = [
+      [part('developer', 'w')],
+      [part('developer', 'v'), part('genre', 'a'), part('developer', 'x'), part('genre', 'b')],
+      [part('genre', 'c'), part('genre', 'd')]
+    ]
+    expect(show(tabRuns(groups, isIcon))).toEqual(['w', 'v', '[a b c]', 'x', 'd'])
   })
 })

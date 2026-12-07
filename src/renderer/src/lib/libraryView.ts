@@ -48,7 +48,7 @@ export const MAX_PLATFORM_TABS = 5
  * Most choices the Filters menu holds at once (genres, tags, stores, release dates, size and time bands, Hidden and
  * Favorites).
  */
-export const MAX_FILTER_CHOICES = 3
+export const MAX_FILTER_CHOICES = 6
 
 /**
  * How many choices the Filters menu holds: Platform's systems and its stores one each when any is picked, every genre, tag, store, release date, size and time band picked, Hidden,

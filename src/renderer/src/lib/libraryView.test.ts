@@ -283,8 +283,8 @@ describe('Filters menu choices', () => {
     expect(toggleChoice(['RPG'], 'Action')).toEqual(['RPG', 'Action'])
   })
 
-  it('counts every choice, Hidden and Favorites included, against the limit of 3', () => {
-    expect(MAX_FILTER_CHOICES).toBe(3)
+  it('counts every choice, Hidden and Favorites included, against the limit of 6', () => {
+    expect(MAX_FILTER_CHOICES).toBe(6)
     const none = {
       genres: [],
       tags: [],
