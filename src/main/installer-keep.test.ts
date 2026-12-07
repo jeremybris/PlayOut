@@ -25,6 +25,12 @@ describe('build/installer.nsh', () => {
     expect(loops).toHaveLength(2)
   })
 
+  // A reinstall after an uninstall goes to the recorded folder only when it kept these (never a build's win-unpacked).
+  for (const folder of KEPT_BESIDE_EXE)
+    it(`reinstalls into a recorded folder that kept ${folder}`, () => {
+      expect(nsh).toContain(`\${FileExists} "$R2\\${folder}\\*.*"`)
+    })
+
   for (const folder of KEPT_BESIDE_EXE)
     it(`keeps ${folder} on update and on uninstall`, () => {
       for (const loop of loops) expect(loop).toContain(`\${AndIf} $R1 != "${folder}"`)

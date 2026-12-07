@@ -1,5 +1,5 @@
 import { execFile } from 'child_process'
-import { mkdirSync, readFileSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { join, resolve } from 'path'
 
 /** PlayOut's own registry value naming the folder it runs from (build/installer.nsh reads the same one). */
@@ -21,6 +21,22 @@ export function installDirRegArgs(exeDir: string): string[] {
   ]
 }
 
+/** The uninstaller the installer puts beside PlayOut.exe (electron-builder's NSIS name for this product). */
+export const UNINSTALLER_NAME = 'Uninstall PlayOut.exe'
+
+/**
+ * Whether the folder PlayOut runs from may be recorded for the installer: an installed copy (its uninstaller beside
+ * it, which a moved folder keeps), never under Program Files. A copy run from anywhere else (a build's win-unpacked
+ * folder, a temporary folder an interrupted update left) must not become where updates and setup install to.
+ */
+export function shouldRememberInstallDir(
+  exeDir: string,
+  env: NodeJS.ProcessEnv = process.env,
+  exists: (path: string) => boolean = existsSync
+): boolean {
+  return !underProgramFiles(exeDir, env) && exists(join(exeDir, UNINSTALLER_NAME))
+}
+
 /** An install for all users (under Program Files): the per-user installer must never be pointed there. */
 export function underProgramFiles(dir: string, env: NodeJS.ProcessEnv = process.env): boolean {
   const target = resolve(dir).toLowerCase()
@@ -40,7 +56,7 @@ export function rememberInstallDir(
   warn: (msg: string) => void,
   env: NodeJS.ProcessEnv = process.env
 ): void {
-  if (underProgramFiles(exeDir, env)) return
+  if (!shouldRememberInstallDir(exeDir, env)) return
   try {
     execFile('reg.exe', installDirRegArgs(exeDir), { windowsHide: true }, (err) => {
       if (err) warn(`could not record the install folder: ${err.message}`)

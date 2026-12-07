@@ -5,6 +5,7 @@ import { join } from 'path'
 import {
   installDirRegArgs,
   oldDefaultInstallDir,
+  shouldRememberInstallDir,
   readInstallMove,
   recordInstallMove,
   underProgramFiles
@@ -84,5 +85,20 @@ describe('installDirRegArgs', () => {
       'D:\\My Games\\PlayOut',
       '/f'
     ])
+  })
+})
+
+describe('shouldRememberInstallDir', () => {
+  const env = { ProgramFiles: 'C:\\Program Files' }
+  it('records an installed copy (its uninstaller beside it), wherever the user moved it', () => {
+    const has = (p: string): boolean => p === join('D:\\Games\\PlayOut', 'Uninstall PlayOut.exe')
+    expect(shouldRememberInstallDir('D:\\Games\\PlayOut', env, has)).toBe(true)
+  })
+
+  it('never records a copy without the uninstaller (a build folder, a temporary folder) or one under Program Files', () => {
+    expect(shouldRememberInstallDir('C:\\src\\PlayOut\\dist\\win-unpacked', env, () => false)).toBe(
+      false
+    )
+    expect(shouldRememberInstallDir('C:\\Program Files\\PlayOut', env, () => true)).toBe(false)
   })
 })

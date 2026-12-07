@@ -2,7 +2,14 @@ import { PEERPARTY_REPO_URL } from '@shared/peerparty'
 import type { AppInfo, UpdateStatus } from '@shared/types'
 import { siDiscord, siKofi } from 'simple-icons'
 import { Bug, Download, ExternalLink, FolderOpen, Info, RefreshCw, RotateCw } from 'lucide-react'
-import { useCallback, useEffect, useState, type CSSProperties, type ReactElement } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactElement
+} from 'react'
 import { api } from '../../../api/client'
 import { Button } from '../../../components/Button'
 import { useT, type Translate } from '../../../i18n'
@@ -136,11 +143,25 @@ const UPDATE_ICONS: Record<NonNullable<UpdateAction>, ReactElement> = {
   release: <ExternalLink />
 }
 
-/** The update check, its one button and the progress bar of the update under way. */
+/** How long after the update button changes step it ignores presses (the previous press still held or repeated). */
+const STEP_GUARD_MS = 1500
+
+/**
+ * The update check, its one button and the progress bar of the update under way. Each step is its own press, and
+ * installing (PlayOut closes) is asked first: an update never installs from the button alone.
+ */
 function UpdateRow({ openExternal }: { openExternal: (url: string) => void }): ReactElement {
   const t = useT()
   const toast = useUiStore((s) => s.toast)
+  const openModal = useUiStore((s) => s.openModal)
   const [status, setStatus] = useState<UpdateStatus | null>(null)
+  // When the button last changed what it does: a press within STEP_GUARD_MS of that is the one before it still held or
+  // repeated, so it does not take the next step (check, download and install from one held button).
+  const stepAt = useRef(0)
+  const action = status ? updateView(status).action : null
+  useEffect(() => {
+    stepAt.current = Date.now()
+  }, [action])
 
   // The service outlives this tab: a download under way shows its progress when the user comes back.
   useEffect(() => {
@@ -161,23 +182,36 @@ function UpdateRow({ openExternal }: { openExternal: (url: string) => void }): R
   const view = status ? updateView(status) : null
   const onPress = (): void => {
     if (!status || !view?.action) return
+    if (Date.now() - stepAt.current < STEP_GUARD_MS) return
     if (view.action === 'release') {
       openExternal(status.releaseUrl)
       return
     }
-    const step =
-      view.action === 'check'
-        ? api.checkForUpdates()
-        : view.action === 'download'
-          ? api.downloadUpdate()
-          : api.installUpdate()
-    step.then(setStatus).catch((err) => {
+    const failed = (err: unknown): void => {
       log.error(`update ${view.action} failed`, err)
       toast(
         (err as Error).message.replace(/^Error invoking remote method '[^']*': (Error: )?/, ''),
         'error'
       )
-    })
+    }
+    if (view.action === 'install') {
+      // Never from the button alone: PlayOut closes and installs with nothing on screen, so the user says so first
+      // (Not now focused first, so a held or repeated press lands there) and is told not to restart meanwhile.
+      openModal({
+        type: 'confirm',
+        title: t('settingsAbout.install.confirmTitle', { version: status.version ?? '' }),
+        message: t('settingsAbout.install.confirmMessage'),
+        confirmLabel: t('settingsAbout.install.confirmInstall'),
+        cancelLabel: t('settingsAbout.install.confirmLater'),
+        danger: true,
+        onConfirm: () => {
+          api.installUpdate().then(setStatus).catch(failed)
+        }
+      })
+      return
+    }
+    const step = view.action === 'check' ? api.checkForUpdates() : api.downloadUpdate()
+    step.then(setStatus).catch(failed)
   }
 
   const progress = view?.progress ?? null

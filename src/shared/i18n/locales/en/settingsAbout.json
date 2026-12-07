@@ -12,7 +12,11 @@
     "check": "Check for Updates",
     "dataFolder": "Data folder",
     "dataFolderDescription": "Library database, settings, logs and cached artwork live here.",
-    "openFolder": "Open folder"
+    "openFolder": "Open folder",
+    "confirmTitle": "Install PlayOut {version}?",
+    "confirmMessage": "PlayOut closes, installs the update and opens again by itself in about a minute. Nothing shows on screen meanwhile: don’t restart or shut down the PC until PlayOut is back.",
+    "confirmInstall": "Install now",
+    "confirmLater": "Not now"
   },
   "toasts": {
     "linkFailed": "Could not open the link",

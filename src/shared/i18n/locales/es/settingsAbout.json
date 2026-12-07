@@ -12,7 +12,11 @@
     "check": "Buscar actualizaciones",
     "dataFolder": "Carpeta de datos",
     "dataFolderDescription": "Aquí están la base de datos de la biblioteca, los ajustes, los registros y las imágenes en caché.",
-    "openFolder": "Abrir carpeta"
+    "openFolder": "Abrir carpeta",
+    "confirmTitle": "¿Instalar PlayOut {version}?",
+    "confirmMessage": "PlayOut se cierra, instala la actualización y se vuelve a abrir solo en aproximadamente un minuto. Mientras tanto no se ve nada en pantalla: no reinicies ni apagues el PC hasta que PlayOut vuelva.",
+    "confirmInstall": "Instalar ahora",
+    "confirmLater": "Ahora no"
   },
   "toasts": {
     "linkFailed": "No se pudo abrir el enlace",

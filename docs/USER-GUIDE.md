@@ -2051,7 +2051,10 @@ the Library (the gear and wrench left of _All_), which shows the same menu in pl
   **Filters → Hidden** in the Library lists every hidden game; **Filters → Genre** picks genres.
 - **About**: **Donate** (Ko-fi) and **Join** (the PlayOut Discord server), version, updates, data folder, licences and attributions. **Check for Updates** looks for a new
   release; if there is one the button becomes **Download update**, a bar shows the download, and **Restart to
-  install** closes PlayOut, installs the update and reopens. Close a running game first. The portable build
+  install** asks first (**Not now** is selected, so a held or repeated press never installs): **Install now** closes
+  PlayOut, installs the update with nothing on screen and reopens it in about a minute; don't restart or shut down the
+  PC meanwhile. PlayOut never updates itself in the background, and each step is its own press. Close a running game
+  first. The portable build
   opens the release page instead, where you download the new exe yourself.
 
 ## 8. Controls

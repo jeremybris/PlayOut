@@ -138,6 +138,18 @@
     ${AndIf} $installMode == "CurrentUser"
       ReadRegStr $R1 HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation
       ReadRegStr $R2 HKCU "Software\PlayOut" InstallDir
+      ; Whether the recorded folder kept PlayOut's data folders (what an uninstall leaves behind). A folder without them
+      ; (a build's win-unpacked folder an older PlayOut recorded when started from there) is never reinstalled into.
+      StrCpy $R0 ""
+      ${If} $R2 != ""
+        ${If} ${FileExists} "$R2\Emulators\*.*"
+        ${OrIf} ${FileExists} "$R2\Emulation\*.*"
+        ${OrIf} ${FileExists} "$R2\Recompilations\*.*"
+        ${OrIf} ${FileExists} "$R2\VR Mods\*.*"
+        ${OrIf} ${FileExists} "$R2\Upgrades\*.*"
+          StrCpy $R0 "1"
+        ${EndIf}
+      ${EndIf}
       ${If} $R1 != ""
         ; Installed for this user ($INSTDIR is the registered folder): the folder PlayOut runs from now, if the user
         ; moved it.
@@ -150,8 +162,7 @@
           WriteRegStr HKCU "${UNINSTALL_REGISTRY_KEY}" UninstallString '"$R2\${UNINSTALL_FILENAME}" /currentuser'
           WriteRegStr HKCU "${UNINSTALL_REGISTRY_KEY}" QuietUninstallString '"$R2\${UNINSTALL_FILENAME}" /currentuser /S'
         ${EndIf}
-      ${ElseIf} $R2 != ""
-      ${AndIf} ${FileExists} "$R2\*.*"
+      ${ElseIf} $R0 == "1"
         ; A reinstall after an uninstall: the folder that kept PlayOut's data folders.
         StrCpy $INSTDIR $R2
       ${ElseIfNot} ${FileExists} "$LOCALAPPDATA\Programs\${APP_FILENAME}\*.*"
