@@ -136,7 +136,8 @@ export function LibraryScreen(): ReactElement {
   // One cover size for every tab (Settings > Library > Cover size); followed by both windows like other ui settings.
   const coverScale = useSettingsStore((s) => s.settings?.ui.libraryCoverScale ?? 1)
   // Settings > Library "Icons for tabs": the tabs show their filters' icons instead of their names.
-  const tabIcons = useSettingsStore((s) => s.settings?.ui.libraryTabIcons ?? true)
+  // Always icon bubbles: the words/icons choice is no longer offered, and a saved "words" from before is not followed.
+  const tabIcons = true
   const visibility = useMemo(
     () => ({ library: { showUninstalled, showHidden } }),
     [showUninstalled, showHidden]

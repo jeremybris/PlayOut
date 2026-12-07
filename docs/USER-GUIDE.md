@@ -1874,7 +1874,7 @@ PlayOut stops asking it for an hour. Images are cached in `%APPDATA%\PlayOut\med
 Open Settings from the pill above the rows, the Menu (Start) button or `Tab`, or switch to the **Settings** tab of
 the Library (the gear and wrench left of _All_), which shows the same menu in place of the games.
 
-- **Tabs**: **Icons for tabs** (off by default; this PC only) makes the tabs at the top of the Library show the
+- **Tabs**: the tabs at the top of the Library always show the
   icons of their filters instead of their names, each in a silver bubble (All Stores shows Steam, GOG and Epic together, All Platforms PS2, Xbox and Switch, and the All tab its name in a bubble), with a taller top bar to fit them; the active tab's bubbles have a glowing blue ring instead of the underline, like the Playable first button while it is on (see _In the library_ below). Then the Library's tabs, left to right
   (named in words here). Each row shows the tab's name and sort, with **‹ ›** to move it
   left or right, its **Sort** and **Filters** pills (the same menus as the Library header) and a bin to delete it
@@ -2100,8 +2100,7 @@ The controller rumbles briefly on activation when _Vibration_ is on and the cont
 
 - **Tabs.** Each tab is a set of filters and a sort, and is named by its filters: every choice, the choices of one
   filter joined by "+" and the filters by "·" (_Epic · RPG · 2020-2025_, _Epic + G.O.G_); a tab with no filter is
-  _All_. Change a tab's filters or sort and its name follows. With Settings → Library → **Icons for tabs** on (the
-  default), a tab shows its choices as the icons the Filters menu draws for them (a store's badge, a console's
+  _All_. Change a tab's filters or sort and its name follows. A tab shows its choices as the icons the Filters menu draws for them (a store's badge, a console's
   picture, a genre's icon, a size pie, a stopwatch, a star, a custom filter's icon, the heart of Favorites...) instead
   of its name: all of a tab's icons evenly spaced, close together, and a short dash between one tab and the next; at most
   five icons, then "+N". A choice without an icon (a developer, a publisher, _All Stores_, a system or genre without a picture)
