@@ -271,6 +271,25 @@ describe('effective metadata: scraped < cloud < local edit', () => {
     expect(shown.metadata.localPlayers?.max).toBeUndefined()
   })
 
+  it("keeps the shown score's own source for a score edit without one (a cloud Game Mag Ratings score)", () => {
+    const rom = (source: 'gmr' | 'igdb' | undefined): Game =>
+      game({
+        source: 'rom',
+        metadata: source ? { reviewScore: { source, score: 80, updatedAt: '2026-01-01' } } : {}
+      })
+    expect(effectiveGame(rom('gmr'), { reviewScore: { score: 90 } }).metadata.reviewScore).toEqual({
+      source: 'gmr',
+      score: 90,
+      updatedAt: '2026-01-01'
+    })
+    expect(
+      effectiveGame(rom('igdb'), { reviewScore: { score: 90 } }).metadata.reviewScore?.source
+    ).toBe('igdb')
+    expect(
+      effectiveGame(rom(undefined), { reviewScore: { score: 90 } }).metadata.reviewScore
+    ).toEqual({ score: 90 })
+  })
+
   it('sets touch and full mouse and keyboard from the controls edit, and clears them when it has none', () => {
     const g = game({
       metadata: {

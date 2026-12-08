@@ -3777,9 +3777,10 @@ export function createStreamingService(deps: StreamingServiceDeps): StreamingSer
     for (const [key, value] of Object.entries(theirs)) {
       // Achievement counts are each PC's own (its accounts): never taken as this PC's.
       if (key === 'sources' || key === 'updatedAt' || key === 'achievements') continue
-      // An IGDB score comes with the review scores sync (exchangeReviewScores), dated and keyed for this PC's copy.
-      if (key === 'reviewScore' && (value as { source?: unknown } | undefined)?.source === 'igdb')
-        continue
+      // An IGDB score comes with the review scores sync (exchangeReviewScores), dated and keyed for this PC's copy; a
+      // Game Mag Ratings score is read by this PC itself (the same public data, its own marker).
+      const reviewSource = (value as { source?: unknown } | undefined)?.source
+      if (key === 'reviewScore' && (reviewSource === 'igdb' || reviewSource === 'gmr')) continue
       const have = (mine as Record<string, unknown>)[key]
       const empty =
         have === undefined || have === null || have === '' || (Array.isArray(have) && !have.length)

@@ -37,6 +37,7 @@ describe('formatReviewScore', () => {
   it("shows Steam's score as a percentage, IGDB's out of 100, and a dash when there is none", () => {
     expect(formatReviewScore(93, 'steam')).toBe('93%')
     expect(formatReviewScore(84.4, 'igdb')).toBe('84')
+    expect(formatReviewScore(95.6, 'gmr')).toBe('96')
     expect(formatReviewScore(undefined, undefined)).toBe('—')
     expect(formatReviewScore(0, 'steam')).toBe('—')
     expect(reviewScoreLabel()).toBe('Reviews')

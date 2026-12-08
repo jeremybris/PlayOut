@@ -36,7 +36,8 @@ export type MetadataEditField = (typeof METADATA_EDIT_FIELDS)[number]
 
 export type ControllerSupport = 'full' | 'partial' | 'none'
 export type VrSupport = 'only' | 'supported' | 'none'
-export type ReviewSource = 'steam' | 'igdb'
+/** 'gmr': Game Mag Ratings' Final Score (ROM games); local only, never sent to the cloud (forCloud). */
+export type ReviewSource = 'steam' | 'igdb' | 'gmr'
 
 /**
  * A game's controls as an edit sets them (MetadataEdit.controls): Steam's controller and VR support, plus `touch`
@@ -593,7 +594,10 @@ export function applyEditToMetadata(
   if (edit.reviewScore !== undefined) {
     const r: NonNullable<GameMetadata['reviewScore']> = {}
     if (m.reviewScore?.updatedAt) r.updatedAt = m.reviewScore.updatedAt
-    if (edit.reviewScore.source) r.source = edit.reviewScore.source
+    // An edit without a source (the cloud carries a Game Mag Ratings score without one, metadata-edits/schema.ts
+    // forCloud) keeps the source of the score it replaces, never reads as Steam's.
+    const source = edit.reviewScore.source ?? m.reviewScore?.source
+    if (source) r.source = source
     if (typeof edit.reviewScore.score === 'number') r.score = edit.reviewScore.score
     m.reviewScore = r
   }

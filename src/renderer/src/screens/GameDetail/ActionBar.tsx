@@ -19,6 +19,8 @@ import {
   X
 } from 'lucide-react'
 import { type CSSProperties, type ReactElement, type RefObject, useEffect, useRef } from 'react'
+import { api } from '../../api/client'
+import { GMR_SITE_URL } from '@shared/gmr'
 import { Chip } from '../../components/Chip'
 import { setFocus } from '../../input/focus'
 import { Divider } from '../../components/Divider'
@@ -45,6 +47,7 @@ import { useFocusableControl } from '../../hooks/useFocusableControl'
 import { useT } from '../../i18n'
 import { cx } from '../../lib/cx'
 import { formatPlayVsBeat, formatReviewScore, reviewScoreLabel } from '../../lib/format'
+import { createLog } from '../../lib/log'
 import { reviewScoreOf } from '../../lib/reviews'
 import { hltbUsesSolo } from '../../lib/hltb'
 import { installSizeText } from '../../lib/installSize'
@@ -180,6 +183,8 @@ export interface ActionBarProps {
  * streamed shows "Connecting…" and then "Stop streaming". A game waiting in the install queue shows its place beside
  * an "Unqueue" button; a paused one "Resume" beside "Paused". Every variant registers the Play focus key.
  */
+const log = createLog('game-detail')
+
 export function ActionBar({
   game,
   running,
@@ -366,7 +371,16 @@ export function ActionBar({
   const players = game.source === 'steam' ? playersOf(meta) : null
   const ratingLabel = reviewScoreLabel()
   const ratingValue = formatReviewScore(reviewScoreOf(meta), meta.reviewScore?.source)
-  const ratingSource = meta.reviewScore?.source === 'igdb' ? 'IGDB' : 'Steam'
+  const scoreSource = meta.reviewScore?.source
+  const ratingSource =
+    scoreSource === 'gmr'
+      ? t('gameDetail.stats.ratingSource.gmr')
+      : scoreSource === 'igdb'
+        ? 'IGDB'
+        : 'Steam'
+  // Game Mag Ratings' data is CC BY-NC (UVL, uvlist.net): its credit goes with the score, and the score opens the site.
+  const ratingCredit = scoreSource === 'gmr' ? t('gameDetail.stats.gmrAttribution') : undefined
+  const ratingTitle = t('gameDetail.stats.rating', { score: ratingValue, source: ratingSource })
   const statsRef = useRef<HTMLDivElement>(null)
   const fit = useDropToFit(
     statsRef,
@@ -575,17 +589,32 @@ export function ActionBar({
           value={<FitText full={playValue} short={playValueShort} />}
           className="gdetail__playtime"
         />
-        {/* Steam's user reviews (percent positive), else IGDB's user rating out of 100: five stars filled in
-              proportion (84 = 4.2 stars). */}
+        {/* Steam's user reviews (percent positive), else IGDB's user rating out of 100 (a ROM game: Game Mag Ratings'
+              Final Score first): five stars filled in proportion (84 = 4.2 stars). */}
         <Stat
           label={ratingLabel}
+          // Pressable only while shown: a stat the row drops (display: none) must not take the D-pad's focus.
+          {...(ratingCredit && ratingValue !== '—' ? { focusKey: 'detail:rating' } : {})}
+          {...(ratingCredit && ratingValue !== '—' && fit.upTo < 2
+            ? {
+                onPress: () => {
+                  void api
+                    .openExternal(GMR_SITE_URL)
+                    .catch((err) => log.error('openExternal failed', err))
+                }
+              }
+            : {})}
           value={
             ratingValue === '—' ? (
               ratingValue
             ) : (
               <>
                 <span className="fit-full">
-                  <StarRating score={meta.reviewScore?.score ?? 0} source={ratingSource} />
+                  <StarRating
+                    score={meta.reviewScore?.score ?? 0}
+                    source={ratingSource}
+                    credit={ratingCredit}
+                  />
                 </span>
                 {/* Compact row: one star and the score ('★ 98%'). */}
                 <span
@@ -595,7 +624,7 @@ export function ActionBar({
                     score: ratingValue,
                     source: ratingSource
                   })}
-                  title={t('gameDetail.stats.rating', { score: ratingValue, source: ratingSource })}
+                  title={ratingCredit ? `${ratingTitle}\n${ratingCredit}` : ratingTitle}
                 >
                   <Star aria-hidden="true" />
                   {ratingValue}

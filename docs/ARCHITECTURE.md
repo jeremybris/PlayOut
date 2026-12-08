@@ -84,7 +84,7 @@ src/main/
                        match.ts, releases.ts, assets.ts, install.ts, state.ts, gamefiles.ts, saves.ts, cloud.ts,
                        http-cache.ts                                                         [recomp]
   scrapers/            types.ts, steamgriddb.ts, igdb.ts, screenscraper.ts, thegamesdb.ts, steam-store.ts, hltb.ts, gog-api.ts,
-                       review-scores.ts (Steam / IGDB review scores), steam-tags.ts (Steam user tags),
+                       review-scores.ts (Steam / IGDB / Game Mag Ratings review scores), gmr.ts, steam-tags.ts (Steam user tags),
                        metadata-service.ts (the two lanes + merge), image-cache.ts            [scrapers]
   scrapers/art-ids.ts  ArtIds of a Game (source/externalId, extra, metadata.sources); image-sniff.ts (JPEG/PNG/WebP/ICO
                        header reader + the per-kind quality rules); media-batch.ts (setMediaBatch coalescer);
@@ -451,12 +451,39 @@ thegamesdb]` that returns them; art per kind from `settings.scrapers.artPriority
   credentials stop IGDB until they change; another HTTP 400 marks that title as not found; three other failures in a row (Steam or IGDB) pause 15 minutes, two pauses end the pass, except that
   Steam giving up (or refusing with a 4xx other than 429) only ends the Steam part: the games it was not asked about
   stay due and IGDB carries on with the rest. Progress: 'ratings:progress' (stage 'steam' |
-  'igdb', throttled to two a second, total 0 at the end) for `components/ScanBars.tsx`; info log lines for the Steam
+  'igdb', or 'gmr' first when ROM games are due; throttled to two a second, total 0 at the end) for `components/ScanBars.tsx`; info log lines for the Steam
   summary, the IGDB lookups, every 100 title searches, a stop and the end. The game page shows it
   (`formatReviewScore`: '93%' for Steam, '84' for IGDB; `reviewScoreLabel`: 'Steam' / 'IGDB', kept short so the score fits beside Main story on 16:10 with an install size) after Main story. MobyGames scores,
   IGDB's own rating field and Backloggd ratings were replaced: `LibraryStore` drops `metadata.moby`,
   `metadata.igdbRating` and `metadata.backloggdRating` on load, and `SettingsStore.load` rewrites a settings.json
   that still holds a `mobygames` key.
+- `gmr.ts`: Game Mag Ratings (neurocontrarian.github.io/game-mag-ratings; data UVL, CC BY-NC 4.0, credited in the
+  game page's score tooltip and About), the ROM games' review score (`source` 'gmr'). `createGmrSource`: the public
+  `data/uvl.json` (~8 MB) through `recomp/http-cache` `cachedFetch` in `userData/gmr-cache`, fetched only when a
+  review-scores pass has GMR-due games, revalidated (ETag / If-Modified-Since) at most once a day, no new attempt for
+  30 min after a failure (a stale copy serves meanwhile), parsed straight into a `GmrIndex` (the text and the parsed
+  JSON dropped), let go after 10 idle minutes or when the window parks (`ratings.trim()`; Android: on pause). Sends
+  `x-playout-timeout`, which the Android fetch shim turns into the bridge's timeout (stripped there). `gmrRows`: the
+  site's rows (platform, name index, release date; null dates one value), its 'replace' Metacritic rule (fewer than
+  `minReviews` magazine reviews and a Metacritic one: Metacritic alone, else magazines alone), Final Score =
+  (average + median) / 2 (the site's median). `buildGmrIndex`: only platforms in `GMR_PLATFORMS` (system id ->
+  GMR platform names, preferred first; every id explicit), each row's name and its games' alternative names under
+  three tiers: `e` normalizeTitle, `r` roman numerals ii-ix as numbers (never x), `s` stripEdition. `matchGmr`: the
+  title override or title, a No-Intro article moved to the front, tags removed; tiers in order, the first platform with
+  a hit; two different names on one key -> only a single primary name is taken, else none; several rows of the name ->
+  the release year closest to the game's (more than 3 years away: none), without a year the most reviews.
+  `gmrEligible`: ROM, not remote, not `recompOnly`, no hack / homebrew / unlicensed tag or GoodTools [h] flag, a
+  mapped platform. In `review-scores.ts`: `gmrDue` (never asked = no `gmrAt` -> one lookup, also for an IGDB score
+  read before; a Refresh / Refresh all since `gmrAt`; a miss a month old; never the user's own score; a fresh ROM
+  waits for its release year or its scrape: `gmrReady`, which also keeps IGDB away meanwhile) beside `ratingDue` (a
+  'gmr' score is due there only for a Refresh while IGDB can be asked). Phase 0 of a pass, before Steam: a hit is
+  written (`gmrScoreRecord`, rounded, `count` = reviews counted, `gmrUvlId`); a miss of a game due only for GMR keeps
+  its record and only stamps `gmrAt`; the rest go on to Steam / IGDB, and `write()` carries `gmrAt` onto whatever
+  record it stores (keep-on-empty covers 'gmr' scores too). No data (download failed, or no `gmr` dep): nothing
+  stamped, GMR-only games wait, the others go on. The paired-PC review-score sync stays IGDB-only: every PC reads GMR
+  itself (public data, deterministic); `remote-library` keeps a host game's 'gmr' source (not `gmrAt`) and
+  `metadataGaps` does not copy 'gmr' scores. A 'gmr' edit source is local only: `forCloud` (metadata-edits/schema.ts)
+  sends the score without it, so older versions and the cloud repo's check never see it.
 - `launchbox-players.ts`: how many players a game takes, in `metadata.localPlayers` (`max` = LaunchBox's MaxPlayers,
   `coop`, `launchboxId`). `createLocalPlayers` (main/index.ts: after the startup rescan and on `library:changed`
   except sessions and removals) keeps `userData/launchbox-players.json`: built from LaunchBox's public

@@ -107,6 +107,8 @@
     "playedVsMain": "Played / Main",
     "playedVsSolo": "Played / Solo",
     "rating": "{score} ({source})",
+    "ratingSource": { "gmr": "Final Score" },
+    "gmrAttribution": "Final Score from Game Mag Ratings by neurocontrarian; data: UVL (uvlist.net) and contributors, CC BY-NC 4.0",
     "players": {
       "label": "Players",
       "peakTitle": "All-time peak (SteamCharts)",
@@ -431,7 +433,8 @@
         "aria": "Review score, 0 to 100",
         "shownAs": "Shown as",
         "steam": "Steam reviews (% positive)",
-        "igdb": "IGDB rating (0-100)"
+        "igdb": "IGDB rating (0-100)",
+        "gmr": "Final Score (Game Mag Ratings, 0-100)"
       },
       "difficulty": {
         "label": "Difficulty",

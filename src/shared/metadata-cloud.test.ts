@@ -64,6 +64,9 @@ describe('describeMetadataValue', () => {
     expect(
       describeMetadataValue({ reviewScore: { score: 91, source: 'steam' } }, 'reviewScore', t)
     ).toBe('91 (Steam)')
+    expect(
+      describeMetadataValue({ reviewScore: { score: 96, source: 'gmr' } }, 'reviewScore', t)
+    ).toBe('96 (Final Score)')
     expect(describeMetadataValue({ description: 'x'.repeat(200) }, 'description', t)).toHaveLength(
       160
     )

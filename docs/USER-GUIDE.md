@@ -482,9 +482,12 @@ _Released <date> · developer · publisher_ and the action bar:
   (_12.5 / 59 Hrs_, _45 Min / 26 Hrs_), so you see how close you are to beating the game (_Play time / Solo_ for a
   game HowLongToBeat times as Solo; just _Play time_ when it has no time).
 - The review score comes next: **Steam** (the share of positive Steam user reviews, "93%") for games on Steam, else
-  **IGDB** (IGDB's user rating out of 100, "84"; needs the IGDB credentials of Settings → Metadata, section 6.1). It
-  reads _—_ until the score has arrived, or when neither has one. An IGDB score stays as it is once read (section
-  6.1, _Review scores_): only **Refresh metadata** on the game, or **Refresh all metadata**, reads it again.
+  **IGDB** (IGDB's user rating out of 100, "84"; needs the IGDB credentials of Settings → Metadata, section 6.1). ROM
+  games show the **Final Score** from [Game Mag Ratings](https://neurocontrarian.github.io/game-mag-ratings/) first
+  (the average and median of the game's period magazine reviews, out of 100), else IGDB's. Hover the stars for the
+  credit; with a Final Score, pressing the score opens the Game Mag Ratings site. It reads _—_ until the score has
+  arrived, or when none has one. An IGDB score or a Final Score stays as it is once read (section 6.1, _Review
+  scores_): only **Refresh metadata** on the game, or **Refresh all metadata**, reads it again.
 - **Players** (Steam games): a green bar for the most players the game ever had online at once, with an orange bar
   over it for the players online now, and right of the bars the two numbers shortened (_952.5K_ over a line,
   _20.8K_ under it). The number online now is Steam's Web API count (read again after ten minutes when you open
@@ -544,7 +547,8 @@ about the game:
   them under Filters › Controls (Lightgun for a light-gun game such as Duck Hunt or Time Crisis, Touch, VR). When the
   only picks are Touch and Lightgun the badge shows Touch; the game is under both filters.
 - **Time to beat, review score and difficulty**: the How Long to Beat hours (main story, main + extras, completionist,
-  solo), the review score (0-100), shown as Steam's percent positive or IGDB's rating, and the difficulty for Filters ›
+  solo), the review score (0-100), shown as Steam's percent positive, IGDB's rating or a Final Score (Game Mag
+  Ratings), and the difficulty for Filters ›
   Difficulty: **Default** or Story, Easy, Medium, Hard or Impossible. Default is the level the game's Steam tags give
   (Visual Novel = Story, Casual, Free to Play and Relaxing = Easy, Souls-like and
   Difficult = Hard; it says which, e.g. "Default (Story,
@@ -1812,6 +1816,27 @@ on the others when they have none (or IGDB found none for them), both ways: a sc
 one you entered yourself is never replaced. A game only on the host shows the host's score. The bar at the bottom of
 the screen shows the progress.
 
+**Final Score for ROM games** ("Final Score 96"): a ROM game of a console or computer that
+[Game Mag Ratings](https://neurocontrarian.github.io/game-mag-ratings/) covers (NES to PS5, Mega Drive, Neo-Geo,
+arcade, Amiga, C64, MSX, ZX Spectrum and many more) takes its Final Score first, IGDB's rating only when Game Mag
+Ratings has none. The Final Score is the site's own: the average and the median of the game's magazine reviews,
+halved (Metacritic's score alone when the game has fewer than three magazine reviews). PlayOut downloads the site's
+one data file (about 8 MB) only when ROM games need a score, keeps it in its cache, and checks it for a new version
+at most once a day; no account is needed. A game is matched by its title (your own title first; "Legend of Zelda,
+The - A Link to the Past" is read as "The Legend of Zelda: A Link to the Past") or one of the site's other names on
+its system, roman numerals counting as numbers ("Final Fantasy 6" is "Final Fantasy VI"); when the site lists the
+title more than once on that system, the release of the game's year is taken (none more than three years away), and
+a title two different games share gives no score. Hacks, homebrew and unlicensed ROMs get no Final Score. A Final
+Score is kept as it is once read, like an IGDB score: **Refresh metadata** on the game and **Refresh all metadata**
+read it again. If the site no longer has the game (for example after you gave it its real title), the old Final
+Score is dropped and IGDB's score is used, as a score of another game is worse than none; while the site's data
+cannot be downloaded, a refresh keeps the Final Score and asks again later. A ROM game Game Mag Ratings has no score
+for is asked again after a month (and **Refresh missing** asks at once); IGDB's score shows meanwhile. ROM games that had an IGDB score before this version are looked up once: a Final Score replaces the IGDB
+score, otherwise the IGDB score stays. Every paired PC reads the Final Scores itself (they are not sent between
+PCs). Game Mag Ratings is by neurocontrarian. Data: [UVL](https://www.uvlist.net/) — uvlist.net and its
+contributors, adapted, under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) (see Settings > About >
+Credits and [LICENSES](LICENSES.md)).
+
 ### 6.2 Fixing a wrong match
 
 Open the game's Play ▾ menu → **Refresh metadata** or **Search metadata…**: type a title (an
@@ -2210,8 +2235,8 @@ The controller rumbles briefly on activation when _Vibration_ is on and the cont
   counts arrive. A game is read again after six hours (a day when SteamCharts does not track it or has had no count
   for it for two days). A card with several copies (other stores or systems) uses its Steam copy's count when the copy
   shown has none. Games without a count (not on Steam, emulated, not read yet, or not tracked by SteamCharts) always
-  come last. **Reviews** sorts by the review score the game page shows (Steam's percent positive, else IGDB's user
-  rating out of 100), highest first; games with the same score go by how many reviews they have, most first, then by
+  come last. **Reviews** sorts by the review score the game page shows (Steam's percent positive, a ROM game's
+  Final Score, else IGDB's user rating out of 100), highest first; games with the same score go by how many reviews they have, most first, then by
   title. Twice, lowest score first. The rail jumps between the bands of **Filters > Reviews** (95, 90, 85 ... 0). A
   card with several copies uses another copy's score when the copy shown has none. Games without a score always come
   last. **Difficulty** sorts by the level **Filters > Difficulty** gives each game (your pick in the game's **Edit**
@@ -2295,7 +2320,8 @@ The controller rumbles briefly on activation when _Vibration_ is on and the cont
   **90-95**, **85-90**, **80-85**, **75-80**, **70-75**, **60-70**, **40-60** or **0-40** (under **All Reviews**, best
   first). Each band has a star before it, full for 95-100 and filled a little less from the bottom up for each band
   below, down to a sliver for 0-40. The score is the one the game's page shows under **Reviews**: Steam's percent of
-  positive reviews, else IGDB's user rating out of 100 (not the 0-100 rating from the other metadata sites). A band
+  positive reviews, a ROM game's Final Score (Game Mag Ratings), else IGDB's user rating out of 100 (not the 0-100
+  rating from the other metadata sites). A band
   holds its lower number and not its upper one (a 90 is in 90-95, a 94.9 too; 100 is in 95-100). A card with several
   copies uses the score of the copy shown, else another copy's. Games without a review score are left out while a band
   is picked.

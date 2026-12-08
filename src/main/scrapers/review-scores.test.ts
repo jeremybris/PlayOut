@@ -4,10 +4,12 @@ import { join } from 'path'
 import { describe, expect, it, vi, type Mock } from 'vitest'
 import type { Game, GameMetadata, RatingsProgress, Settings } from '../../shared/types'
 import { defaultSettings } from '../../shared/defaults'
+import { buildGmrIndex, type GmrIndex, type GmrSource } from './gmr'
 import { HttpError } from './http'
 import {
   bestOfLinked,
   createReviewScores,
+  gmrDue,
   igdbScoreOfOtherGame,
   igdbScoreRecord,
   linksByApp,
@@ -24,6 +26,7 @@ import {
   type ReviewScoresDeps,
   type SteamReviewSummary
 } from './review-scores'
+import { gmrData } from './test-helpers'
 
 const NOW = Date.parse('2026-11-01T00:00:00Z')
 const iso = (ms: number): string => new Date(ms).toISOString()
@@ -1048,5 +1051,461 @@ describe('createReviewScores', () => {
     await s.idle()
     expect(odd.metadata.reviewScore).toEqual({ via: 'title:Odd', missedAt: iso(NOW) })
     expect(fine.metadata.reviewScore).toMatchObject({ source: 'igdb', score: 90, igdbId: 1 })
+  })
+})
+
+describe('Game Mag Ratings for ROM games', () => {
+  // Super Mario World: 8 magazine reviews, avg 95.125, median 97.5 -> Final Score 96.3125 -> 96.
+  const INDEX = buildGmrIndex(
+    gmrData([
+      {
+        name: 'Super Mario World',
+        plat: 'SNES',
+        d: 7629,
+        y: 1990,
+        reviews: [99, 99, 98, 98, 97, 83, 91, 96]
+      },
+      { name: 'Chrono Trigger', plat: 'SNES', d: 9200, y: 1995, reviews: [90, 92, 94] }
+    ])
+  )
+  const gmrOk = (): GmrSource & { get: Mock<() => Promise<GmrIndex | null>> } => ({
+    get: vi.fn(async () => INDEX),
+    trim: vi.fn(),
+    dispose: vi.fn()
+  })
+  const gmrDown = (): GmrSource & { get: Mock<() => Promise<GmrIndex | null>> } => ({
+    get: vi.fn(async () => null),
+    trim: vi.fn(),
+    dispose: vi.fn()
+  })
+  const romGame = (
+    id: string,
+    title: string,
+    over: Partial<Game> = {},
+    metadata: Partial<GameMetadata> = {}
+  ): Game =>
+    makeGame(
+      id,
+      { source: 'rom', platformId: 'snes', externalId: `snes/${title}.sfc`, title, ...over },
+      metadata
+    )
+  const igdbRecord = (
+    title: string,
+    score: number,
+    at = NOW - 3 * RATING_REFRESH_MS
+  ): NonNullable<GameMetadata['reviewScore']> => ({
+    source: 'igdb' as const,
+    score,
+    igdbId: score,
+    via: `title:${title}`,
+    updatedAt: iso(at)
+  })
+
+  it('scores a new ROM game from Game Mag Ratings, without asking IGDB', async () => {
+    const smw = romGame('smw', 'Super Mario World')
+    const { deps } = setup([smw])
+    const query = fakeIgdb({})
+    const gmr = gmrOk()
+    const s = service(deps, fakeSteam({}), query, { gmr })
+    s.kick()
+    await s.idle()
+    expect(smw.metadata.reviewScore).toEqual({
+      source: 'gmr',
+      score: 96,
+      count: 8,
+      gmrUvlId: 1000,
+      via: 'title:Super Mario World',
+      gmrAt: iso(NOW),
+      updatedAt: iso(NOW)
+    })
+    expect(query).not.toHaveBeenCalled()
+    expect(gmr.get).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes IGDB for a ROM game Game Mag Ratings does not have, marked as asked; nothing on the next pass', async () => {
+    const hit = romGame('hit', 'Obscure Hit')
+    const miss = romGame('miss', 'Obscure Miss')
+    const { deps } = setup([hit, miss])
+    const query = fakeIgdb({
+      search: { 'Obscure Hit': [{ id: 5, name: 'Obscure Hit', rating: 70, rating_count: 4 }] }
+    })
+    const s = service(deps, fakeSteam({}), query, { gmr: gmrOk() })
+    s.kick()
+    await s.idle()
+    expect(hit.metadata.reviewScore).toMatchObject({ source: 'igdb', score: 70, gmrAt: iso(NOW) })
+    expect(miss.metadata.reviewScore).toMatchObject({ missedAt: iso(NOW), gmrAt: iso(NOW) })
+    expect(miss.metadata.reviewScore?.score).toBeUndefined()
+    query.mockClear()
+    deps.library.applyMetadata.mockClear()
+    s.kick()
+    await s.idle()
+    expect(query).not.toHaveBeenCalled()
+    expect(deps.library.applyMetadata).not.toHaveBeenCalled()
+  })
+
+  it('looks a ROM game scored by IGDB before up once: Game Mag Ratings replaces the score, else it stays', async () => {
+    const found = romGame(
+      'found',
+      'Super Mario World',
+      {},
+      { reviewScore: igdbRecord('Super Mario World', 80) }
+    )
+    const kept = romGame('kept', 'Obscure Hit', {}, { reviewScore: igdbRecord('Obscure Hit', 70) })
+    const { deps } = setup([found, kept])
+    const query = fakeIgdb({})
+    const s = service(deps, fakeSteam({}), query, { gmr: gmrOk() })
+    s.kick()
+    await s.idle()
+    expect(found.metadata.reviewScore).toMatchObject({ source: 'gmr', score: 96, gmrAt: iso(NOW) })
+    expect(kept.metadata.reviewScore).toMatchObject({
+      source: 'igdb',
+      score: 70,
+      updatedAt: iso(NOW - 3 * RATING_REFRESH_MS),
+      gmrAt: iso(NOW),
+      gmrOnce: true
+    })
+    expect(query).not.toHaveBeenCalled()
+    deps.library.applyMetadata.mockClear()
+    s.kick()
+    await s.idle()
+    expect(deps.library.applyMetadata).not.toHaveBeenCalled()
+  })
+
+  it('keeps a Game Mag Ratings score static; Refresh and "Refresh all" read it again', async () => {
+    const old = iso(NOW - 2 * RATING_REFRESH_MS)
+    const smw = romGame(
+      'smw',
+      'Super Mario World',
+      {},
+      {
+        reviewScore: {
+          source: 'gmr',
+          score: 50,
+          count: 1,
+          via: 'title:Super Mario World',
+          gmrAt: old,
+          updatedAt: old
+        }
+      }
+    )
+    const { deps } = setup([smw])
+    let clock = NOW
+    const gmr = gmrOk()
+    const s = service(deps, fakeSteam({}), fakeIgdb({}), { gmr, now: () => clock })
+    s.kick()
+    await s.idle()
+    expect(smw.metadata.reviewScore?.score).toBe(50)
+    expect(gmr.get).not.toHaveBeenCalled()
+    s.refreshIgdb(['smw'])
+    await s.idle()
+    expect(smw.metadata.reviewScore).toMatchObject({ source: 'gmr', score: 96, gmrAt: iso(NOW) })
+    expect(smw.metadata.reviewScore?.refreshAt).toBeUndefined()
+    smw.metadata.reviewScore!.score = 40
+    clock = NOW + 60_000
+    s.refreshIgdb()
+    await s.idle()
+    expect(smw.metadata.reviewScore).toMatchObject({ source: 'gmr', score: 96, gmrAt: iso(clock) })
+  })
+
+  it('drops a Game Mag Ratings score its refresh no longer finds (a new title): IGDB, else a miss', async () => {
+    const old = iso(NOW - 2 * RATING_REFRESH_MS)
+    const record = (title: string): NonNullable<GameMetadata['reviewScore']> => ({
+      source: 'gmr',
+      score: 80,
+      count: 3,
+      via: `title:${title}`,
+      gmrAt: old,
+      updatedAt: old
+    })
+    const lost = romGame('lost', 'Lost Game', {}, { reviewScore: record('Lost Game') })
+    const moved = romGame('moved', 'Moved Game', {}, { reviewScore: record('Moved Game') })
+    const { deps } = setup([lost, moved])
+    const query = fakeIgdb({
+      search: { 'Moved Game': [{ id: 8, name: 'Moved Game', rating: 75, rating_count: 3 }] }
+    })
+    const s = service(deps, fakeSteam({}), query, { gmr: gmrOk() })
+    s.refreshIgdb(['lost', 'moved'])
+    await s.idle()
+    // Another game's score is worse than none.
+    expect(lost.metadata.reviewScore).toMatchObject({ missedAt: iso(NOW), gmrAt: iso(NOW) })
+    expect(lost.metadata.reviewScore?.score).toBeUndefined()
+    expect(lost.metadata.reviewScore?.source).toBeUndefined()
+    expect(lost.metadata.reviewScore?.refreshAt).toBeUndefined()
+    expect(moved.metadata.reviewScore).toMatchObject({ source: 'igdb', score: 75, gmrAt: iso(NOW) })
+  })
+
+  it("drops a Game Mag Ratings score after the user's new title no longer matches, also with IGDB off", async () => {
+    const old = iso(NOW - 2 * RATING_REFRESH_MS)
+    // Matched by its old title; the user then set the real one, which GMR does not have.
+    const fixed = romGame(
+      'fixed',
+      'Super Mario World',
+      { user: { titleOverride: 'Contra Force' } } as Partial<Game>,
+      {
+        reviewScore: {
+          source: 'gmr',
+          score: 96,
+          count: 8,
+          via: 'title:Super Mario World|no-igdb',
+          gmrAt: old,
+          updatedAt: old
+        }
+      }
+    )
+    const { deps, value } = setup([fixed])
+    value.scrapers.igdb = { clientId: '', clientSecret: '' }
+    const query = fakeIgdb({})
+    const s = service(deps, fakeSteam({}), query, { gmr: gmrOk() })
+    s.refreshIgdb(['fixed'])
+    await s.idle()
+    expect(fixed.metadata.reviewScore?.score).toBeUndefined()
+    expect(fixed.metadata.reviewScore?.source).toBeUndefined()
+    expect(fixed.metadata.reviewScore).toMatchObject({ missedAt: iso(NOW), gmrAt: iso(NOW) })
+    expect(query).not.toHaveBeenCalled()
+  })
+
+  it('never lets IGDB replace a Game Mag Ratings score on a Refresh while the data cannot be read', async () => {
+    const old = iso(NOW - 2 * RATING_REFRESH_MS)
+    const smw = romGame(
+      'smw',
+      'Super Mario World',
+      {},
+      {
+        reviewScore: {
+          source: 'gmr',
+          score: 95,
+          count: 8,
+          via: 'title:Super Mario World',
+          gmrAt: old,
+          updatedAt: old
+        }
+      }
+    )
+    const { deps } = setup([smw])
+    const query = fakeIgdb({
+      search: {
+        'Super Mario World': [{ id: 3, name: 'Super Mario World', rating: 88, rating_count: 9 }]
+      }
+    })
+    const down = service(deps, fakeSteam({}), query, { gmr: gmrDown() })
+    down.refreshIgdb(['smw'])
+    await down.idle()
+    expect(query).not.toHaveBeenCalled()
+    expect(smw.metadata.reviewScore).toMatchObject({ source: 'gmr', score: 95, gmrAt: old })
+    // The Refresh still waits for Game Mag Ratings.
+    expect(smw.metadata.reviewScore?.refreshAt).toBe(iso(NOW))
+    const up = service(deps, fakeSteam({}), query, { gmr: gmrOk() })
+    up.kick()
+    await up.idle()
+    expect(smw.metadata.reviewScore).toMatchObject({ source: 'gmr', score: 96, gmrAt: iso(NOW) })
+    expect(query).not.toHaveBeenCalled()
+  })
+
+  it('asks Game Mag Ratings again after a Refresh IGDB answered while its data could not be read', async () => {
+    const old = iso(NOW - 2 * RATING_REFRESH_MS)
+    // An IGDB score whose GMR lookup missed back then (GMR has the game now).
+    const smw = romGame(
+      'smw',
+      'Super Mario World',
+      {},
+      { reviewScore: { ...igdbRecord('Super Mario World', 80), gmrAt: old } }
+    )
+    const { deps } = setup([smw])
+    const query = fakeIgdb({
+      search: {
+        'Super Mario World': [{ id: 3, name: 'Super Mario World', rating: 88, rating_count: 9 }]
+      }
+    })
+    const down = service(deps, fakeSteam({}), query, { gmr: gmrDown() })
+    down.refreshIgdb(['smw'])
+    await down.idle()
+    expect(smw.metadata.reviewScore).toMatchObject({ source: 'igdb', score: 88 })
+    // Not marked as asked: GMR comes next time.
+    expect(smw.metadata.reviewScore?.gmrAt).toBeUndefined()
+    const up = service(deps, fakeSteam({}), query, { gmr: gmrOk() })
+    up.kick()
+    await up.idle()
+    expect(smw.metadata.reviewScore).toMatchObject({ source: 'gmr', score: 96, gmrAt: iso(NOW) })
+  })
+
+  it("asks Game Mag Ratings again after a month about a new game IGDB scored, not about the old one's one lookup", async () => {
+    const at = iso(NOW - 10 * 24 * 60 * 60 * 1000)
+    // A new ROM game: GMR missed, IGDB scored it. Its row is in GMR's data now.
+    const fresh = romGame(
+      'fresh',
+      'Super Mario World',
+      {},
+      { reviewScore: { ...igdbRecord('Super Mario World', 80), gmrAt: at } }
+    )
+    // An IGDB score from before GMR was used, whose one lookup missed.
+    const once = romGame(
+      'once',
+      'Chrono Trigger',
+      {},
+      { reviewScore: { ...igdbRecord('Chrono Trigger', 85), gmrAt: at, gmrOnce: true } }
+    )
+    const { deps } = setup([fresh, once])
+    let clock = NOW
+    const gmr = gmrOk()
+    const query = fakeIgdb({})
+    const s = service(deps, fakeSteam({}), query, { gmr, now: () => clock })
+    s.kick()
+    await s.idle()
+    expect(gmr.get).not.toHaveBeenCalled()
+    clock = NOW + 21 * 24 * 60 * 60 * 1000
+    s.kick()
+    await s.idle()
+    expect(gmr.get).toHaveBeenCalledTimes(1)
+    expect(fresh.metadata.reviewScore).toMatchObject({
+      source: 'gmr',
+      score: 96,
+      gmrAt: iso(clock)
+    })
+    expect(once.metadata.reviewScore).toMatchObject({ source: 'igdb', score: 85, gmrAt: at })
+    expect(query).not.toHaveBeenCalled()
+  })
+
+  it('asks Game Mag Ratings again about a miss after a month, not before', async () => {
+    const at = iso(NOW - 10 * 24 * 60 * 60 * 1000)
+    const miss = romGame(
+      'miss',
+      'Obscure Miss',
+      {},
+      { reviewScore: { via: 'title:Obscure Miss', missedAt: at, gmrAt: at } }
+    )
+    const { deps } = setup([miss])
+    let clock = NOW
+    const gmr = gmrOk()
+    const s = service(deps, fakeSteam({}), fakeIgdb({}), { gmr, now: () => clock })
+    s.kick()
+    await s.idle()
+    expect(gmr.get).not.toHaveBeenCalled()
+    clock = NOW + 21 * 24 * 60 * 60 * 1000
+    s.kick()
+    await s.idle()
+    expect(gmr.get).toHaveBeenCalledTimes(1)
+    expect(miss.metadata.reviewScore).toMatchObject({ missedAt: iso(clock), gmrAt: iso(clock) })
+  })
+
+  it("leaves nothing marked when the data cannot be read; Game Mag Ratings' one lookup comes later", async () => {
+    const smw = romGame('smw', 'Super Mario World')
+    const waiting = romGame(
+      'waiting',
+      'Chrono Trigger',
+      {},
+      { reviewScore: igdbRecord('Chrono Trigger', 85) }
+    )
+    const { deps } = setup([smw, waiting])
+    const query = fakeIgdb({
+      search: {
+        'Super Mario World': [{ id: 3, name: 'Super Mario World', rating: 88, rating_count: 9 }]
+      }
+    })
+    const progress: RatingsProgress[] = []
+    const down = service(deps, fakeSteam({}), query, {
+      gmr: gmrDown(),
+      onProgress: (p) => progress.push(p)
+    })
+    down.kick()
+    await down.idle()
+    expect(smw.metadata.reviewScore).toMatchObject({ source: 'igdb', score: 88 })
+    expect(smw.metadata.reviewScore?.gmrAt).toBeUndefined()
+    // Due only for Game Mag Ratings: neither written nor sent to IGDB.
+    expect(waiting.metadata.reviewScore).toEqual(igdbRecord('Chrono Trigger', 85))
+    expect(query).toHaveBeenCalledTimes(1)
+    expect(progress[0]).toMatchObject({ stage: 'gmr', total: 2 })
+    expect(progress.some((p) => p.total === 1)).toBe(true)
+
+    const up = service(deps, fakeSteam({}), query, { gmr: gmrOk() })
+    up.kick()
+    await up.idle()
+    expect(smw.metadata.reviewScore).toMatchObject({ source: 'gmr', score: 96, gmrAt: iso(NOW) })
+    expect(waiting.metadata.reviewScore).toMatchObject({ source: 'gmr', score: 92 })
+    expect(query).toHaveBeenCalledTimes(1)
+  })
+
+  it("never looks up a user's own score, nor a new ROM game before its release year is known", async () => {
+    const edited = romGame('edited', 'Super Mario World', {
+      user: { metadataEdits: { reviewScore: { score: 55 } } }
+    } as Partial<Game>)
+    const pending = romGame('pending', 'Chrono Trigger', { metadataStatus: 'pending' })
+    const { deps } = setup([edited, pending])
+    const query = fakeIgdb({})
+    const gmr = gmrOk()
+    const s = service(deps, fakeSteam({}), query, { gmr })
+    s.kick()
+    await s.idle()
+    expect(gmr.get).not.toHaveBeenCalled()
+    expect(query).not.toHaveBeenCalled()
+    expect(edited.metadata.reviewScore).toBeUndefined()
+    expect(pending.metadata.reviewScore).toBeUndefined()
+    pending.metadata = { ...pending.metadata, releaseDate: '1995-03-11' }
+    s.kick()
+    await s.idle()
+    expect(pending.metadata.reviewScore).toMatchObject({ source: 'gmr', score: 92 })
+    expect(edited.metadata.reviewScore).toBeUndefined()
+  })
+
+  it('works while IGDB is not set up', async () => {
+    const smw = romGame('smw', 'Super Mario World')
+    const miss = romGame('miss', 'Obscure Miss')
+    const old = iso(NOW - 2 * RATING_REFRESH_MS)
+    const asked = romGame(
+      'asked',
+      'Lost Game',
+      {},
+      {
+        reviewScore: {
+          source: 'gmr',
+          score: 70,
+          via: 'title:Lost Game|no-igdb',
+          gmrAt: old,
+          updatedAt: old,
+          refreshAt: iso(NOW - 1000)
+        }
+      }
+    )
+    const { deps, value } = setup([smw, miss, asked])
+    value.scrapers.igdb = { clientId: '', clientSecret: '' }
+    const query = fakeIgdb({})
+    const s = service(deps, fakeSteam({}), query, { gmr: gmrOk() })
+    s.kick()
+    await s.idle()
+    expect(smw.metadata.reviewScore).toMatchObject({ source: 'gmr', score: 96 })
+    expect(miss.metadata.reviewScore).toMatchObject({ missedAt: iso(NOW), gmrAt: iso(NOW) })
+    // Lost Game is not in GMR's data: its old score is no longer the game's (a miss, IGDB not asked).
+    expect(asked.metadata.reviewScore).toMatchObject({ missedAt: iso(NOW), gmrAt: iso(NOW) })
+    expect(asked.metadata.reviewScore?.score).toBeUndefined()
+    expect(query).not.toHaveBeenCalled()
+    deps.library.applyMetadata.mockClear()
+    s.kick()
+    await s.idle()
+    expect(deps.library.applyMetadata).not.toHaveBeenCalled()
+  })
+
+  it('leaves Steam games to Steam, without reading the data', async () => {
+    const portal = makeGame('portal', { externalId: '620' })
+    const { deps } = setup([portal])
+    const gmr = gmrOk()
+    const s = service(deps, fakeSteam({ 620: steamSummary(95, 300) }), fakeIgdb({}), { gmr })
+    s.kick()
+    await s.idle()
+    expect(portal.metadata.reviewScore).toMatchObject({ source: 'steam', score: 95 })
+    expect(portal.metadata.reviewScore?.gmrAt).toBeUndefined()
+    expect(gmr.get).not.toHaveBeenCalled()
+  })
+
+  it('reads the due state: gmrDue', () => {
+    const smw = romGame(
+      'smw',
+      'Super Mario World',
+      {},
+      { reviewScore: igdbRecord('Super Mario World', 80) }
+    )
+    expect(gmrDue(smw, NOW)).toBe(true)
+    smw.metadata.reviewScore = { ...smw.metadata.reviewScore!, gmrAt: iso(NOW - 1000) }
+    expect(gmrDue(smw, NOW)).toBe(false)
+    expect(gmrDue(smw, NOW, NOW)).toBe(true)
+    expect(gmrDue(romGame('pc', 'Portal', { platformId: 'windows' }), NOW)).toBe(false)
   })
 })

@@ -56,7 +56,10 @@ export function sizeScanBar(scan: {
   }
 }
 
-/** The review scores pass's bar (Steam's summaries in seconds, then IGDB for the games without one). */
+/**
+ * The review scores pass's bar (Game Mag Ratings for ROM games from one file, Steam's summaries in seconds, then IGDB
+ * for the games without one).
+ */
 export function ratingsScanBar(scan: RatingsProgress): ScanBar | null {
   const { done, total, stage, paused, current } = scan
   if (total <= 0) return null
@@ -67,9 +70,11 @@ export function ratingsScanBar(scan: RatingsProgress): ScanBar | null {
     name: t('lib.scanBars.ratings.name'),
     label: paused
       ? t('lib.scanBars.ratings.paused', { left })
-      : stage === 'steam'
-        ? t('lib.scanBars.ratings.steam', { count })
-        : withCurrent(t('lib.scanBars.ratings.igdb', { count }), current),
+      : stage === 'gmr'
+        ? t('lib.scanBars.ratings.gmr', { count })
+        : stage === 'steam'
+          ? t('lib.scanBars.ratings.steam', { count })
+          : withCurrent(t('lib.scanBars.ratings.igdb', { count }), current),
     done,
     total,
     paused: !!paused

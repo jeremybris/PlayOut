@@ -619,6 +619,27 @@ describe('everyone else: suggest', () => {
     expect(notices.at(-1)?.kind).toBe('suggested')
   })
 
+  it("sends a review score without its local-only 'gmr' source", async () => {
+    routes.push(allJson({}, { relayUrl: 'https://relay.test' }))
+    routes.push((c) =>
+      c.url === 'https://relay.test/suggest'
+        ? json({ ok: true, pr: { number: 4, url: 'https://github.com/x/pull/4' } })
+        : undefined
+    )
+    const s = create()
+    await s.start()
+    await s.sync()
+    await library.hook!(
+      library.list[0]!,
+      'steam-620',
+      {},
+      { set: { reviewScore: { score: 93, source: 'gmr' } } }
+    )
+    await settle()
+    const post = calls.find((c) => c.url === 'https://relay.test/suggest')!
+    expect((post.body as { fields: unknown }).fields).toEqual({ reviewScore: { score: 93 } })
+  })
+
   it('suggests at once through the shared relay; keeps it on 503, drops it on 400', async () => {
     routes.push(allJson({}, { relayUrl: 'https://relay.test' }))
     let answer = 503

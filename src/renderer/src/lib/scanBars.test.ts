@@ -21,6 +21,9 @@ describe('scan bars', () => {
       done: 1200,
       paused: false
     })
+    expect(ratingsScanBar({ done: 3, total: 40, stage: 'gmr' })?.label).toBe(
+      'Reading magazine Final Scores (Game Mag Ratings) · 3 of 40'
+    )
     expect(
       ratingsScanBar({ done: 5100, total: 5470, stage: 'igdb', current: 'Fuzion Frenzy' })?.label
     ).toBe('Reading review scores from IGDB · 5,100 of 5,470 · Fuzion Frenzy')

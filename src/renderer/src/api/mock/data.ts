@@ -301,6 +301,20 @@ export function buildGame(seed: Seed): Game {
       ...game.metadata,
       reviewScore: { ...game.metadata.reviewScore, score: review }
     }
+  // ROM games show Game Mag Ratings' Final Score (period magazine reviews) instead.
+  const scored = game.metadata.reviewScore
+  if (game.source === 'rom' && typeof scored?.score === 'number')
+    game.metadata = {
+      ...game.metadata,
+      reviewScore: {
+        source: 'gmr',
+        score: scored.score,
+        count: 18,
+        gmrUvlId: 6783,
+        gmrAt: daysAgo(3),
+        updatedAt: daysAgo(3)
+      }
+    }
   const level = MOCK_DIFFICULTY[seed.title]
   if (level && game.user.metadataEdits?.difficulty === undefined)
     game.user = withMetadataEdit(game.user, { difficulty: level })

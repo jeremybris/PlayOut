@@ -103,6 +103,9 @@ describe('metadata form', () => {
     expect(fieldEdit({ ...form, score: '' }, 'reviewScore')).toEqual({
       reviewScore: { source: 'steam' }
     })
+    expect(fieldEdit({ ...form, score: '93', scoreSource: 'gmr' }, 'reviewScore')).toEqual({
+      reviewScore: { score: 93, source: 'gmr' }
+    })
     expect(fieldEdit({ ...form, controls: ['partial', 'none', 'none'] }, 'controls')).toEqual({
       controls: { controller: 'partial', vr: 'none' }
     })

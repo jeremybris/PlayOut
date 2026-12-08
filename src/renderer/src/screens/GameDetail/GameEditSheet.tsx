@@ -155,7 +155,8 @@ function controlsOptions(t: Translate): SelectOption<ControlsOption>[] {
 function scoreSourceOptions(t: Translate): SelectOption<MetadataForm['scoreSource']>[] {
   return [
     { value: 'steam', label: t('gameDetail.edit.fields.rating.steam') },
-    { value: 'igdb', label: t('gameDetail.edit.fields.rating.igdb') }
+    { value: 'igdb', label: t('gameDetail.edit.fields.rating.igdb') },
+    { value: 'gmr', label: t('gameDetail.edit.fields.rating.gmr') }
   ]
 }
 

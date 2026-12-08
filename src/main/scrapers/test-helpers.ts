@@ -8,6 +8,7 @@ import { defaultSettings } from '../../shared/defaults'
 import type { Game, Settings, SourceId } from '../../shared/types'
 import { clone } from '../util/object'
 import type { BinaryVdfObject } from './local-art/steam-cache'
+import type { GmrData } from './gmr'
 
 /** JPEG: SOI, an APP0 segment, then SOF0 with the height / width. */
 export function jpegBytes(width: number, height: number): Buffer {
@@ -157,4 +158,77 @@ export function testSettings(patch: Partial<Settings['scrapers']> = {}): Setting
   const settings = clone(defaultSettings())
   Object.assign(settings.scrapers, patch)
   return settings
+}
+
+// --- Game Mag Ratings (gmr.ts) ---------------------------------------------------------------------------------
+
+const GMR_MAG = 0
+const GMR_META = 9
+
+export interface GmrEntry {
+  name: string
+  plat: string
+  d: number | null
+  y: number | null
+  reviews: number[]
+  /** Metacritic's score, if any. */
+  meta?: number
+  alt?: string[]
+}
+
+const GMR_TEST_PLATFORMS = [
+  'SNES',
+  'Mega Drive',
+  'GB',
+  'GBC',
+  'Arcade',
+  'Neo-Geo',
+  'Windows',
+  'NES'
+]
+
+/** uvl.json from a list of games (one review per score; magazine 0, Metacritic 9). */
+export function gmrData(entries: GmrEntry[]): GmrData {
+  const names: string[] = []
+  const altnames: string[] = []
+  const nameOf = (n: string): number => {
+    const i = names.indexOf(n)
+    if (i >= 0) return i
+    names.push(n)
+    return names.length - 1
+  }
+  const games: GmrData['games'] = { id: [], n: [], p: [], d: [], y: [] }
+  const reviews: GmrData['reviews'] = { off: [0], m: [], s: [] }
+  const alt: Record<string, number[]> = {}
+  entries.forEach((e, i) => {
+    games.id.push(1000 + i)
+    games.n.push(nameOf(e.name))
+    games.p.push(GMR_TEST_PLATFORMS.indexOf(e.plat))
+    games.d.push(e.d)
+    games.y.push(e.y)
+    for (const s of e.reviews) {
+      reviews.m.push(GMR_MAG)
+      reviews.s.push(s)
+    }
+    if (e.meta !== undefined) {
+      reviews.m.push(GMR_META)
+      reviews.s.push(e.meta)
+    }
+    reviews.off.push(reviews.m.length)
+    if (e.alt?.length)
+      alt[String(i)] = e.alt.map((a) => {
+        altnames.push(a)
+        return altnames.length - 1
+      })
+  })
+  return {
+    platforms: GMR_TEST_PLATFORMS.map((p) => [p, 'x']),
+    names,
+    altnames,
+    games,
+    reviews,
+    alt,
+    aggregators: [GMR_META],
+    minReviews: 3
+  }
 }

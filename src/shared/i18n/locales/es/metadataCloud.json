@@ -46,6 +46,7 @@
     "hltbExtra": "Historia + extras {hours} h",
     "hltbCompletionist": "Completista {hours} h",
     "hltbSolo": "Solo {hours} h",
-    "defaultDifficulty": "Predeterminada ({level})"
+    "defaultDifficulty": "Predeterminada ({level})",
+    "reviewGmr": "Puntuación final"
   }
 }

@@ -1,4 +1,10 @@
-// Review scores for the library, in the background: Steam's user reviews first, IGDB's user rating as the backup.
+// Review scores for the library, in the background: Steam's user reviews first, IGDB's user rating as the backup; for
+// ROM games Game Mag Ratings' Final Score (period magazine reviews, gmr.ts) first, then Steam (rare) and IGDB.
+//
+// Game Mag Ratings (ROM games of the platforms it covers): one public data file, downloaded and indexed only when a
+// pass has ROM games to look up (gmr.ts). A GMR score is static like an IGDB one (read again only on Refresh or "Refresh
+// all metadata"); a miss is asked again after a month, and IGDB scores the game meanwhile. ROM games read before GMR
+// was used (an IGDB score or a miss, no `gmrAt`) get one GMR lookup: a GMR score replaces the IGDB one, else it stays.
 //
 // Steam: the store's IStoreBrowseService/GetItems Web API (no key) answers the review summary of up to 100 apps per
 // request, as the store page shows it to an English reader: the English reviews' summary (percent positive, how many
@@ -22,6 +28,7 @@ import { dirname } from 'path'
 import type { Game, GameMetadata, RatingsProgress, Settings } from '../../shared/types'
 import type { Logger } from '../logger'
 import { artIdsOf } from './art-ids'
+import { gmrEligible, gmrScoreRecord, matchGmr, type GmrSource } from './gmr'
 import { normalizeTitle, stripEdition, titleSimilarity } from './hltb'
 import { HttpError, httpJson, RateLimiter } from './http'
 import { apicalypseString, igdbScraper, isIgdbLoginRejected } from './igdb'
@@ -188,7 +195,49 @@ export function refreshAsked(record: ReviewScoreRecord, refreshAllAt = 0): boole
   const at = readAt(record)
   const asked = Date.parse(record.refreshAt ?? '')
   if (Number.isFinite(asked) && asked > at) return true
-  return record.source === 'igdb' && typeof record.score === 'number' && refreshAllAt > at
+  return (
+    (record.source === 'igdb' || record.source === 'gmr') &&
+    typeof record.score === 'number' &&
+    refreshAllAt > at
+  )
+}
+
+/**
+ * Whether a ROM game may be looked up yet: its metadata scrape is over, or it gave a release year already (which of
+ * several same-titled GMR rows is the game). Until then neither GMR nor IGDB is asked (IGDB's score would only be
+ * replaced by GMR's a minute later).
+ */
+export function gmrReady(game: Game): boolean {
+  return game.metadataStatus !== 'pending' || yearOf(game.metadata.releaseDate) !== undefined
+}
+
+/**
+ * Whether Game Mag Ratings should be asked for a game now: a ROM game of a GMR platform never asked (also one scored by
+ * IGDB before: one lookup), a Refresh or "Refresh all metadata" since it was asked (once its scrape is over), or a GMR
+ * miss a month old (no score, or IGDB's score meanwhile). A GMR score is static, and so is an IGDB score whose one
+ * lookup (it was scored before GMR was used) missed (`gmrOnce`). The user's own score is never looked up.
+ */
+export function gmrDue(game: Game, now: number, refreshAllAt = 0): boolean {
+  if (!gmrEligible(game)) return false
+  if (game.user.metadataEdits?.reviewScore !== undefined) return false
+  const record = game.metadata.reviewScore
+  if (!record) return gmrReady(game)
+  const at = Date.parse(record.gmrAt ?? '')
+  if (!Number.isFinite(at)) return gmrReady(game)
+  const settled = game.metadataStatus !== 'pending'
+  const asked = Date.parse(record.refreshAt ?? '')
+  if (Number.isFinite(asked) && asked > at) return settled
+  if (
+    typeof record.score === 'number' &&
+    (record.source === 'gmr' || record.source === 'igdb') &&
+    refreshAllAt > at
+  )
+    return settled
+  // A miss, or an IGDB score GMR had none for (a game GMR may add later), is asked again after a month; not the one
+  // lookup of an IGDB score from before GMR was used (gmrOnce), nor a GMR score.
+  if (typeof record.score !== 'number' || (record.source === 'igdb' && !record.gmrOnce))
+    return now - at >= RATING_REFRESH_MS
+  return false
 }
 
 /**
@@ -204,8 +253,14 @@ export function ratingDue(game: Game, now: number, igdbOn: boolean, refreshAllAt
   // The user's own score (the game page's Edit sheet) is what the game shows: nothing to read for it.
   if (game.user.metadataEdits?.reviewScore !== undefined) return false
   const record = game.metadata.reviewScore
+  // A fresh ROM game waits for its release year (GMR first, gmrDue), so IGDB is not searched for nothing meanwhile.
+  if (!record?.gmrAt && gmrEligible(game) && !gmrReady(game)) return false
   if (!record) return true
   const settled = game.metadataStatus !== 'pending'
+  // A GMR score is as static as an IGDB one (gmrDue reads it again on Refresh); a Refresh asks IGDB too (when GMR no
+  // longer has it), keeping the GMR score when IGDB has none.
+  if (record.source === 'gmr' && typeof record.score === 'number')
+    return igdbOn && settled && refreshAsked(record, refreshAllAt)
   // An IGDB score stays as it is: neither its age nor a new Steam app or IGDB match reads it again, only a Refresh, and
   // never while IGDB cannot be asked (not set up, or the login refused): it is kept meanwhile.
   if (record.source === 'igdb' && typeof record.score === 'number')
@@ -518,6 +573,11 @@ export interface ReviewScoresDeps {
    * read after a restart. Absent: in memory only (tests).
    */
   stateFile?: string
+  /**
+   * Game Mag Ratings' data (gmr.ts), for ROM games' Final Score. Absent: never read (as a failed download: ROM games
+   * go to IGDB unmarked, and those only due for GMR wait).
+   */
+  gmr?: GmrSource
 }
 
 export interface ReviewScoresService {
@@ -529,9 +589,9 @@ export interface ReviewScoresService {
    */
   igdbAccepted(): void
   /**
-   * The user's Refresh: the IGDB review scores (and the misses) of these games are read again, or every game's IGDB
-   * score for "Refresh all metadata" (no ids), each once its refresh's scrape is over and while IGDB can be asked.
-   * Steam scores keep their monthly re-read.
+   * The user's Refresh: the IGDB and Game Mag Ratings review scores (and the misses) of these games are read again, or
+   * every game's for "Refresh all metadata" (no ids), each once its refresh's scrape is over (IGDB: while it can be
+   * asked). Steam scores keep their monthly re-read.
    */
   refreshIgdb(gameIds?: readonly string[]): void
   /**
@@ -541,6 +601,8 @@ export interface ReviewScoresService {
   refreshMissing(): void
   /** Resolves once no pass is running (tests). */
   idle(): Promise<void>
+  /** Let the Game Mag Ratings index go now (the window is parked). */
+  trim(): void
   dispose(): void
 }
 
@@ -616,20 +678,53 @@ export function createReviewScores(deps: ReviewScoresDeps): ReviewScoresService 
         'IGDB review scores (the backup for games without a Steam score) are off: Settings > Metadata > IGDB needs both the client ID and the client secret'
       )
     }
-    // Installed games first: those are the ones being looked at.
+    // Installed games first: those are the ones being looked at. Due for Steam / IGDB (ratingDue), for Game Mag Ratings
+    // (gmrDue), or both.
+    const now0 = now()
+    const igdbDue = new Set<string>()
+    const gmrWanted = new Set<string>()
     const due = library
       .games()
-      .filter((g) => ratingDue(g, now(), igdbOn, refreshAllAt))
+      .filter((g) => {
+        const forIgdb = ratingDue(g, now0, igdbOn, refreshAllAt)
+        const forGmr = gmrDue(g, now0, refreshAllAt)
+        if (forIgdb) igdbDue.add(g.id)
+        if (forGmr) gmrWanted.add(g.id)
+        return forIgdb || forGmr
+      })
       .sort((a, b) => Number(b.installed) - Number(a.installed))
     if (!due.length) return
+    /** Due only for GMR (an IGDB or GMR score asked once / again): a GMR miss leaves an IGDB score as it is. */
+    const gmrOnly = (id: string): boolean => gmrWanted.has(id) && !igdbDue.has(id)
+    /** Whether the Game Mag Ratings data was read this pass (games due for GMR were asked). */
+    let gmrLoaded = false
+    /**
+     * A game that waits for GMR this pass: due only for GMR, or (the data could not be read) a GMR score a Refresh asked
+     * for again: IGDB never replaces a GMR score GMR was not asked about; it stays due for both.
+     */
+    const gmrWaits = (id: string): boolean => {
+      if (gmrOnly(id)) return true
+      if (gmrLoaded || !gmrWanted.has(id)) return false
+      const had = library.getGame(id)?.metadata.reviewScore
+      return had?.source === 'gmr' && typeof had.score === 'number'
+    }
     log.info(`reading the review score of ${due.length} game(s)`)
     let fromSteam = 0
     let fromIgdb = 0
+    let fromGmr = 0
+    /** Games Game Mag Ratings answered this pass (a hit or a miss): when. */
+    const gmrStamp = new Map<string, string>()
+    /** The log lines' Game Mag Ratings part (only for a pass that asked it). */
+    const gmrNote = (): string => (gmrWanted.size ? `${fromGmr} from Game Mag Ratings, ` : '')
     let failedInRow = 0
     let pauses = 0
 
     /** What the bottom bar shows: games looked at of the pass's total, and the one being searched for. */
-    const progress: RatingsProgress = { done: 0, total: due.length, stage: 'steam' }
+    const progress: RatingsProgress = {
+      done: 0,
+      total: due.length,
+      stage: gmrWanted.size ? 'gmr' : 'steam'
+    }
     let lastReport = 0
     function report(force = false): void {
       const at = Date.now()
@@ -750,7 +845,8 @@ export function createReviewScores(deps: ReviewScoresDeps): ReviewScoresService 
       let record = make(steam ? base : ratingLookupKey(currentGame, igdbOn))
       // An IGDB score is never lost to a lookup that finds none (IGDB no longer rating the game, or not finding it by
       // its title again): it is kept, and the refresh counts as done. Not one of another IGDB game than the game's
-      // match now (the user picked another match): that one was wrong.
+      // match now (the user picked another match): that one was wrong. Nor a GMR score: one reaches here only when GMR
+      // was asked again and no longer matches the game (a new title): another game's score is worse than none.
       const had = currentGame.metadata.reviewScore
       if (
         !steam &&
@@ -763,6 +859,19 @@ export function createReviewScores(deps: ReviewScoresDeps): ReviewScoresService 
         delete kept.refreshAt
         record = kept
       }
+      // Game Mag Ratings was asked (this pass, or before): said on every record, so the one lookup is not made again.
+      // A game GMR was due for but not asked about (its data could not be read) carries no old stamp: it is asked
+      // next time, not left with what Steam or IGDB wrote meanwhile.
+      const gmrSkipped = gmrWanted.has(gameId) && !gmrStamp.has(gameId)
+      const gmrAt = gmrSkipped
+        ? undefined
+        : (gmrStamp.get(gameId) ?? record.gmrAt ?? currentGame.metadata.reviewScore?.gmrAt)
+      if (gmrAt) record = { ...record, gmrAt }
+      else if (record.gmrAt || record.gmrOnce) {
+        record = { ...record }
+        delete record.gmrAt
+        delete record.gmrOnce
+      }
       library.applyMetadata(
         gameId,
         { metadata: { reviewScore: record } },
@@ -770,6 +879,7 @@ export function createReviewScores(deps: ReviewScoresDeps): ReviewScoresService 
       )
       if (record.source === 'steam') fromSteam++
       else if (record.source === 'igdb') fromIgdb++
+      else if (record.source === 'gmr') fromGmr++
     }
 
     const nowIso = (): string => new Date(now()).toISOString()
@@ -803,9 +913,69 @@ export function createReviewScores(deps: ReviewScoresDeps): ReviewScoresService 
     // Games without a Steam score, for IGDB, in `due` order (installed first).
     const forIgdb: string[] = []
     try {
+      // 0. Game Mag Ratings for ROM games (one data file, no request per game).
+      const gmrScored = new Set<string>()
+      if (gmrWanted.size) {
+        const index = deps.gmr ? await deps.gmr.get() : null
+        if (disposed) throw new Stop()
+        if (!index) {
+          // Not read: nothing is marked as asked. Games due only for GMR wait for the next pass; the rest go on.
+          progress.total = due.filter((g) => !gmrWaits(g.id)).length
+        } else {
+          gmrLoaded = true
+          const at = nowIso()
+          for (const game of due) {
+            if (!gmrWanted.has(game.id)) continue
+            const cur = library.getGame(game.id)
+            if (!cur) continue
+            gmrStamp.set(game.id, at)
+            const row = matchGmr(cur, index)
+            if (row) {
+              write(game.id, false, (via) => gmrScoreRecord(row, at, via))
+              gmrScored.add(game.id)
+              progress.done++
+            } else if (gmrOnly(game.id)) {
+              const had = cur.metadata.reviewScore
+              if (had?.source === 'gmr' && typeof had.score === 'number') {
+                // A GMR score GMR no longer has for the game (a Refresh after a new title, or the row gone): another
+                // game's score is worse than none. A miss (IGDB not asked: it is off or refused the login).
+                write(game.id, false, (via) => igdbScoreRecord(null, at, via, steamAppFor(cur)))
+              } else if (had) {
+                // No GMR row for a game scored before (its one lookup, a month-old miss, or a Refresh while IGDB
+                // cannot be asked): the record stays as it is, marked as asked. Its refreshAt is kept (an IGDB refresh
+                // still waits for IGDB). The one lookup of an IGDB score from before GMR was used is not repeated by
+                // age (gmrOnce); a later miss is asked again after a month.
+                const once =
+                  had.gmrOnce ||
+                  (had.source === 'igdb' && typeof had.score === 'number' && !had.gmrAt)
+                library.applyMetadata(
+                  game.id,
+                  {
+                    metadata: {
+                      reviewScore: { ...had, gmrAt: at, ...(once ? { gmrOnce: true } : {}) }
+                    }
+                  },
+                  { overwrite: true, quiet: true }
+                )
+              }
+              progress.done++
+            }
+            // Else also due for Steam / IGDB: it goes on below, and the record written there says GMR was asked.
+          }
+          log.info(
+            `review scores: ${fromGmr} of ${gmrWanted.size} ROM game(s) from Game Mag Ratings`
+          )
+        }
+        report(true)
+      }
+      /** The games left for Steam and IGDB. */
+      const rest = due.filter((g) => !gmrScored.has(g.id) && !gmrWaits(g.id))
+      const looked = gmrLoaded ? due.length : progress.total
+      progress.stage = 'steam'
+
       // 1. Steam, 100 apps a request.
       const bySteam = new Map<number, string[]>()
-      for (const game of due) {
+      for (const game of rest) {
         const app = steamAppFor(game)
         if (app) bySteam.set(app, [...(bySteam.get(app) ?? []), game.id])
       }
@@ -841,16 +1011,16 @@ export function createReviewScores(deps: ReviewScoresDeps): ReviewScoresService 
           `Steam's review scores are not answering (${err.message}); IGDB carries on for the games Steam cannot help`
         )
       }
-      for (const game of due) {
+      for (const game of rest) {
         if (steamScored.has(game.id)) continue
         const app = steamAppFor(game)
         if (steamDown && app && !steamAsked.has(app)) continue
         forIgdb.push(game.id)
       }
       // Games left for Steam next time count as looked at; the IGDB phase counts the rest as it goes.
-      progress.done = due.length - forIgdb.length
+      progress.done = looked - forIgdb.length
       log.info(
-        `review scores: ${fromSteam} of ${due.length} game(s) from Steam (${steamAsked.size} Steam app(s) in ` +
+        `review scores: ${fromSteam} of ${rest.length} game(s) from Steam (${steamAsked.size} Steam app(s) in ` +
           `${Math.ceil(steamAsked.size / STEAM_REVIEWS_BATCH)} request(s)); ${forIgdb.length} for IGDB`
       )
 
@@ -863,12 +1033,13 @@ export function createReviewScores(deps: ReviewScoresDeps): ReviewScoresService 
           // An IGDB score read earlier is kept while IGDB cannot be asked (not set up, or the login refused): it is
           // read again once IGDB works, never replaced by a miss meanwhile.
           const had = g?.metadata.reviewScore
-          if (had?.source === 'igdb' && typeof had.score === 'number') continue
+          if ((had?.source === 'igdb' || had?.source === 'gmr') && typeof had.score === 'number')
+            continue
           write(gameId, false, (via) =>
             igdbScoreRecord(null, nowIso(), via, g ? steamAppFor(g) : undefined)
           )
         }
-        progress.done = due.length
+        progress.done = looked
       } else {
         await igdbPass()
       }
@@ -879,7 +1050,7 @@ export function createReviewScores(deps: ReviewScoresDeps): ReviewScoresService 
       }
       if (!(err instanceof Stop)) throw err
       log.info(
-        `review scores stopped after ${progress.done} of ${due.length} game(s) (${fromSteam} from Steam, ${fromIgdb} from IGDB)` +
+        `review scores stopped after ${progress.done} of ${due.length} game(s) (${gmrNote()}${fromSteam} from Steam, ${fromIgdb} from IGDB)` +
           (disposed ? '' : '; the rest are read at the next library change or start')
       )
       return
@@ -888,7 +1059,7 @@ export function createReviewScores(deps: ReviewScoresDeps): ReviewScoresService 
       report(true)
     }
     log.info(
-      `review scores: ${fromSteam + fromIgdb} of ${due.length} game(s) have one now (${fromSteam} from Steam, ${fromIgdb} from IGDB)`
+      `review scores: ${fromGmr + fromSteam + fromIgdb} of ${due.length} game(s) have one now (${gmrNote()}${fromSteam} from Steam, ${fromIgdb} from IGDB)`
     )
 
     async function igdbPass(): Promise<void> {
@@ -1076,8 +1247,12 @@ export function createReviewScores(deps: ReviewScoresDeps): ReviewScoresService 
     async idle() {
       while (running) await running
     },
+    trim() {
+      deps.gmr?.trim()
+    },
     dispose() {
       disposed = true
+      deps.gmr?.dispose()
     }
   }
 }

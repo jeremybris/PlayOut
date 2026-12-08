@@ -1408,7 +1408,8 @@ export function createMockApi(options: MockOptions = {}): PlayOutApi {
     const titles = allGames().map((g) => g.title)
     const total = titles.length
     // After the store has subscribed (the emitter drops events nobody listens to yet).
-    setTimeout(() => emitter.emit('ratings:progress', { done: 0, total, stage: 'steam' }), 0)
+    // Game Mag Ratings' file for the ROM games first.
+    setTimeout(() => emitter.emit('ratings:progress', { done: 0, total, stage: 'gmr' }), 0)
     let step = 0
     const timer = setInterval(() => {
       step++

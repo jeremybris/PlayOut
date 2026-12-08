@@ -2818,6 +2818,52 @@ describe('copying from the hosts', () => {
   })
 })
 
+describe('copying from the hosts: a Game Mag Ratings score', () => {
+  it('is not copied: every PC reads Game Mag Ratings itself', async () => {
+    const dir = await tempDir()
+    const secrets = await pairedSecrets(dir, [{ id: 'host-1', address: '192.168.1.5' }])
+    const offer = [
+      {
+        ...game({ id: 'steam:1', source: 'steam', title: 'Hades' }),
+        metadata: {
+          description: 'Escape the underworld.',
+          reviewScore: {
+            source: 'gmr',
+            score: 91,
+            count: 6,
+            gmrAt: '2026-10-01T00:00:00.000Z',
+            updatedAt: '2026-10-01T00:00:00.000Z'
+          }
+        },
+        mediaKinds: []
+      }
+    ]
+    const conn = fakeConnection({
+      library: async () => JSON.parse(JSON.stringify(offer)),
+      media: async () => ({ data: Buffer.from('png'), type: 'image/png' })
+    })
+    const mine = game({ id: 'steam:1', source: 'steam', title: 'Hades' })
+    mine.metadata = {}
+    const importFromHost = vi.fn(async () => {})
+    const s = await setup({
+      secrets,
+      games: [mine],
+      importFromHost,
+      io: { hostClient: clientIo({ '192.168.1.5': conn }) }
+    })
+    const progress = recorder(s.events, 'host-sync:progress')
+    await s.service.start()
+    await s.service.refreshRemoteLibrary()
+    await until(() => progress.length > 1 && progress[progress.length - 1]!.total === 0)
+    expect(importFromHost).toHaveBeenCalledTimes(1)
+    const [, update] = importFromHost.mock.calls[0] as unknown as [
+      string,
+      { metadata: Record<string, unknown> }
+    ]
+    expect(update.metadata).toEqual({ description: 'Escape the underworld.' })
+  })
+})
+
 describe('copying from the hosts: an image the host lists anew but does not serve', () => {
   it('is asked for once, not on every pass, while the earlier image stands in for it', async () => {
     const dir = await tempDir()

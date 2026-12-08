@@ -604,7 +604,8 @@ function sanitizeMetadata(raw: unknown): GameMetadata {
   const review = obj(m.reviewScore)
   if (review && num(review.score) !== undefined) {
     const kept: NonNullable<GameMetadata['reviewScore']> = { score: num(review.score) }
-    if (review.source === 'steam' || review.source === 'igdb') kept.source = review.source
+    if (review.source === 'steam' || review.source === 'igdb' || review.source === 'gmr')
+      kept.source = review.source
     const count = num(review.count)
     if (count !== undefined) kept.count = count
     // The IGDB game it is from: a client's copy that takes the score (review-scores-sync.ts) keeps it.

@@ -1,4 +1,5 @@
 import { PEERPARTY_REPO_URL } from '@shared/peerparty'
+import { GMR_LICENSE_URL, GMR_SITE_URL, UVL_URL } from '@shared/gmr'
 import type { AppInfo, UpdateStatus } from '@shared/types'
 import { siDiscord, siKofi } from 'simple-icons'
 import { Bug, Download, ExternalLink, FolderOpen, Info, RefreshCw, RotateCw } from 'lucide-react'
@@ -25,6 +26,8 @@ interface Credit {
   name: string
   url: string
   text: string
+  /** More links of the credit (a data source, its licence), after the website's. */
+  more?: { id: string; label: string; url: string }[]
 }
 
 /** The projects and services PlayOut builds on; their text in the current language (built per render, never kept). */
@@ -77,6 +80,17 @@ function credits(t: Translate): Credit[] {
       name: 'IGDB',
       url: 'https://www.igdb.com/',
       text: t('settingsAbout.credits.igdb')
+    },
+    {
+      id: 'gmr',
+      name: 'Game Mag Ratings',
+      url: GMR_SITE_URL,
+      text: t('settingsAbout.credits.gmr'),
+      // CC BY-NC 4.0: the data's source and the licence, linked.
+      more: [
+        { id: 'uvl', label: t('settingsAbout.credits.gmrData'), url: UVL_URL },
+        { id: 'license', label: t('settingsAbout.credits.gmrLicense'), url: GMR_LICENSE_URL }
+      ]
     },
     {
       id: 'screenscraper',
@@ -424,6 +438,17 @@ export function AboutSection(): ReactElement {
                 >
                   {t('settingsAbout.credits.website')}
                 </Button>
+                {credit.more?.map((more) => (
+                  <Button
+                    key={more.id}
+                    focusKey={fk(SECTION, `credit:${credit.id}:${more.id}`)}
+                    variant="ghost"
+                    iconRight={<ExternalLink />}
+                    onPress={() => openExternal(more.url)}
+                  >
+                    {more.label}
+                  </Button>
+                ))}
               </div>
               <p className="credit__text">{credit.text}</p>
             </div>

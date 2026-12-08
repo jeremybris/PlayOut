@@ -32,6 +32,8 @@ import { MetadataCloudService } from '../../../src/main/metadata-cloud/service'
 import { createRomProvider } from '../../../src/main/providers/rom'
 import type { GameProvider, ProviderRegistry } from '../../../src/main/providers/types'
 import { createImageCache, createMetadataService } from '../../../src/main/scrapers'
+import { createGmrSource } from '../../../src/main/scrapers/gmr'
+import { createReviewScores } from '../../../src/main/scrapers/review-scores'
 import { LibraryService } from '../../../src/main/services/library-service'
 import { createScanService } from '../../../src/main/services/scan-service'
 import { LibraryStore } from '../../../src/main/store/library-store'
@@ -170,6 +172,19 @@ async function start(emit: (event: string, payload: unknown) => void): Promise<A
     log: createLogger('metadata'),
     gameDatabase
   })
+  // Review scores in the background: ROM games take Game Mag Ratings' Final Score, IGDB's rating as the backup (while
+  // its credentials are set). After the startup scan and whenever games arrive or get their titles.
+  const ratings = createReviewScores({
+    library,
+    settings,
+    log: createLogger('review-scores'),
+    onProgress: (progress) => events.emit('ratings:progress', progress),
+    stateFile: join(userData, 'review-scores.json'),
+    gmr: createGmrSource({ dir: join(userData, 'gmr-cache'), log: createLogger('gmr') })
+  })
+  events.on('library:changed', ({ reason }) => {
+    if (reason !== 'session' && reason !== 'remove') ratings.kick()
+  })
   const scan = createScanService({
     providers,
     library,
@@ -205,6 +220,7 @@ async function start(emit: (event: string, payload: unknown) => void): Promise<A
     metadata,
     imageCache,
     system,
+    ratings,
     metadataCloud: metadataCloudService,
     events,
     log: createLogger('ipc'),
@@ -389,10 +405,16 @@ async function start(emit: (event: string, payload: unknown) => void): Promise<A
     )
   })
   window.setTimeout(() => {
-    scan.run().catch((err) => log.error('startup scan failed', err))
+    scan
+      .run()
+      .catch((err) => log.error('startup scan failed', err))
+      // Review scores after the startup scan (a scan that changes nothing says no library change).
+      .finally(() => ratings.kick())
   }, 400)
   // Settings and the library are written when PlayOut goes to the background: Android may end the process there.
   native.on('pause', () => {
+    // Game Mag Ratings' index is let go in the background (read again from its cached file when needed).
+    ratings.trim()
     void Promise.all([settings.tryFlush(), libraryStore.tryFlush(), sessionsStore.tryFlush()])
   })
   return handlers

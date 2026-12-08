@@ -765,6 +765,21 @@ describe('metadata shared with clients', () => {
     expect(kept.steamScreenshots?.items).toHaveLength(1)
   })
 
+  it("keeps a Game Mag Ratings score's source (the card shows Final Score), not its marker", () => {
+    const kept = sanitizeHostGame({
+      id: 'rom:snes:smw',
+      source: 'rom',
+      title: 'Super Mario World',
+      platformId: 'snes',
+      externalId: 'snes/smw.sfc',
+      metadata: {
+        reviewScore: { source: 'gmr', score: 96, count: 18, gmrAt: '2026-10-01T00:00:00.000Z' }
+      }
+    })!.metadata
+    expect(kept.reviewScore).toMatchObject({ source: 'gmr', score: 96, count: 18 })
+    expect(kept.reviewScore?.gmrAt).toBeUndefined()
+  })
+
   it('drops what a broken or hostile host sends in the wrong shape', () => {
     const kept = sanitizeHostGame({
       id: 'steam:1',

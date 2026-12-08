@@ -92,6 +92,11 @@ async function nativeFetch(input: RequestInfo | URL, init: RequestInit = {}): Pr
   const url = request ? request.url : String(input)
   const headers: Record<string, string> = {}
   new Headers(init.headers ?? request?.headers).forEach((v, k) => (headers[k] = v))
+  // A caller may ask for a longer time than the default minute (a large download): PlayOut's own header, not sent.
+  const askedTimeout = Number.parseInt(headers['x-playout-timeout'] ?? '', 10)
+  delete headers['x-playout-timeout']
+  const timeoutMs =
+    Number.isFinite(askedTimeout) && askedTimeout > 0 ? Math.min(askedTimeout, 600_000) : 60_000
   let body: string | undefined
   const rawBody = init.body ?? (request ? await request.arrayBuffer().catch(() => null) : null)
   if (rawBody != null) {
@@ -113,7 +118,7 @@ async function nativeFetch(input: RequestInfo | URL, init: RequestInit = {}): Pr
     headers,
     body,
     redirect: init.redirect ?? 'follow',
-    timeoutMs: 60_000
+    timeoutMs
   })
   const answer = await (
     signal

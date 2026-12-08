@@ -51,7 +51,7 @@ import type { TokenCrypto } from '../accounts/token-store'
 import type { EventBus } from '../events'
 import type { Logger } from '../logger'
 import type { MetadataCloudOverlay } from '../metadata-edits/cloud-overlay'
-import { safeParseMetadataEdit } from '../metadata-edits/schema'
+import { forCloud, safeParseMetadataEdit } from '../metadata-edits/schema'
 import type { MetadataEditChange } from '../services/library-service'
 import { JsonStore } from '../store/json-store'
 import {
@@ -826,7 +826,8 @@ export class MetadataCloudService {
       const cleared = everything ? undefined : (change.cleared ?? [])
       if (everything || (cleared && cleared.length)) this.pruneQueue(key, cleared)
     }
-    const fields = change.set ? safeParseMetadataEdit(change.set) : null
+    const parsed = change.set ? safeParseMetadataEdit(change.set) : null
+    const fields = parsed ? forCloud(parsed) : null
     // An empty title is "no title edit" (it removes the override), never a value for the cloud.
     if (fields && fields.title !== undefined && !fields.title.trim()) delete fields.title
     // Removing a local edit only goes back to the cloud's value: nothing to send.

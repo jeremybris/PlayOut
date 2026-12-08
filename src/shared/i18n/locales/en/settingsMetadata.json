@@ -72,7 +72,7 @@
     "apiKey": "API key"
   },
   "igdb": {
-    "note": "Descriptions, genres and release dates, and the user rating shown for games without a Steam review score. Register an application on the Twitch developer console, then copy its client ID and generate a client secret.",
+    "note": "Descriptions, genres and release dates, and the user rating shown for games without a Steam review score (ROM games show Game Mag Ratings' Final Score first). Register an application on the Twitch developer console, then copy its client ID and generate a client secret.",
     "clientId": "Client ID",
     "clientSecret": "Client secret",
     "rejected": "IGDB rejected this login: Twitch no longer accepts this Client ID / Client Secret, so PlayOut gets no review scores, descriptions or art from IGDB. Make a new Client Secret at dev.twitch.tv (Your Console › Applications › Manage) and enter it here.",

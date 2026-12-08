@@ -84,6 +84,7 @@ import { gogHiddenIds, readGalaxyHiddenGogIds } from './providers/gog-galaxy-hid
 import { readSteamHiddenApps } from './providers/steam'
 import { createImageCache, createMetadataService } from './scrapers'
 import { createLocalPlayers } from './scrapers/launchbox-players'
+import { createGmrSource } from './scrapers/gmr'
 import {
   createReviewScores,
   fillSyncedIgdbScores,
@@ -558,15 +559,18 @@ async function main(cli: CliOptions): Promise<void> {
     log: createLogger('metadata'),
     gameDatabase
   })
-  // Review scores in the background (Steam's, else IGDB's while its credentials are set): after the startup scan,
-  // whenever games arrive or get their titles, and when the IGDB credentials change.
+  // Review scores in the background (ROM games: Game Mag Ratings' Final Score first; Steam's, else IGDB's while its
+  // credentials are set): after the startup scan, whenever games arrive or get their titles, and when the IGDB
+  // credentials change.
   const ratings = createReviewScores({
     library,
     settings,
     log: createLogger('review-scores'),
     onProgress: (progress) => events.emit('ratings:progress', progress),
     // "Refresh all metadata" reads every IGDB score again, also after a restart.
-    stateFile: join(userData, 'review-scores.json')
+    stateFile: join(userData, 'review-scores.json'),
+    // Game Mag Ratings' data file (downloaded only when ROM games need it, revalidated at most once a day).
+    gmr: createGmrSource({ dir: join(userData, 'gmr-cache'), log: createLogger('gmr') })
   })
   // How many players each game takes, from LaunchBox's public database (downloaded once a month): after the
   // startup scan and whenever games arrive or get their titles.
@@ -1904,6 +1908,7 @@ async function main(cli: CliOptions): Promise<void> {
             // The caches that are otherwise let go after a quiet spell go now.
             localPlayers.trim()
             steamScreenshots.trim()
+            ratings.trim()
             clearSteamCaches()
             cancelParkTimers()
             // A full collection returns their pages; skipped while the overlay is open (a pause could show in it).

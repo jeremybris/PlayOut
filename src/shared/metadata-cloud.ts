@@ -315,7 +315,15 @@ export function describeMetadataValue(
     case 'reviewScore': {
       const r = value as NonNullable<MetadataEdit['reviewScore']>
       if (r.score === undefined) return none
-      return `${r.score}${r.source ? ` (${r.source === 'steam' ? 'Steam' : 'IGDB'})` : ''}`
+      const source =
+        r.source === 'steam'
+          ? 'Steam'
+          : r.source === 'igdb'
+            ? 'IGDB'
+            : r.source === 'gmr'
+              ? t('metadataCloud.values.reviewGmr')
+              : ''
+      return `${r.score}${source ? ` (${source})` : ''}`
     }
     case 'difficulty':
       return value

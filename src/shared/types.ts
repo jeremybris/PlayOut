@@ -348,14 +348,16 @@ export interface GameMetadata {
   /**
    * The game's review score (review-scores.ts): Steam's user reviews (`source` 'steam': `score` = percent positive,
    * `count` = reviews, `label` = Steam's wording, "Very Positive"), else IGDB's user rating (`source` 'igdb':
-   * `score` 0-100, `count` = ratings; needs the IGDB credentials of Settings > Metadata). `steamAppId` /
-   * `igdbId`: where it is from. `score` absent with `missedAt`: neither has one; asked again after a month. A Steam
-   * score is read again after a month; an IGDB score stays as it is until the game's Refresh or "Refresh all
-   * metadata" (and is shared with the paired PCs that have none). Kept apart from `rating`, which the text scrapers
-   * own (Metacritic, critic scores).
+   * `score` 0-100, `count` = ratings; needs the IGDB credentials of Settings > Metadata). A ROM game takes Game Mag
+   * Ratings' Final Score first (`source` 'gmr': `score` 0-100, the average and median of period magazine reviews,
+   * `count` = magazine reviews counted; scrapers/gmr.ts), IGDB's rating when GMR has none. `steamAppId` /
+   * `igdbId` / `gmrUvlId`: where it is from. `score` absent with `missedAt`: none has one; asked again after a
+   * month. A Steam score is read again after a month; an IGDB or GMR score stays as it is until the game's Refresh or
+   * "Refresh all metadata" (an IGDB score is shared with the paired PCs that have none). Kept apart from `rating`,
+   * which the text scrapers own (Metacritic, critic scores).
    */
   reviewScore?: {
-    source?: 'steam' | 'igdb'
+    source?: 'steam' | 'igdb' | 'gmr'
     score?: number
     count?: number
     label?: string
@@ -367,6 +369,18 @@ export interface GameMetadata {
     missedAt?: string
     /** The game's Refresh asked for its score again (ISO); served once `updatedAt` is later (scrapers/review-scores.ts). */
     refreshAt?: string
+    /**
+     * Game Mag Ratings was asked for this ROM game (ISO; a hit or a miss). Absent: not asked yet (one lookup is due,
+     * also for a game scored by IGDB before).
+     */
+    gmrAt?: string
+    /**
+     * The one GMR lookup of a game IGDB scored before GMR was used found no row: not asked again by age (only a
+     * Refresh). Other GMR misses are asked again after a month.
+     */
+    gmrOnce?: boolean
+    /** The uvlist.net game of a 'gmr' score (its row's first game). */
+    gmrUvlId?: number
   }
   /**
    * Steam's user tags ("Roguelike", "Souls-like"), strongest first (up to 20). `appId`: the Steam app they are
@@ -1170,7 +1184,7 @@ export interface RetroAchievementsStatus {
 export interface RatingsProgress {
   done: number
   total: number
-  stage: 'steam' | 'igdb'
+  stage: 'gmr' | 'steam' | 'igdb'
   paused?: boolean
   current?: string
 }

@@ -107,6 +107,8 @@
     "playedVsMain": "Jugado / Principal",
     "playedVsSolo": "Jugado / Solo",
     "rating": "{score} ({source})",
+    "ratingSource": { "gmr": "Puntuación final" },
+    "gmrAttribution": "Puntuación final de Game Mag Ratings, de neurocontrarian; datos: UVL (uvlist.net) y colaboradores, CC BY-NC 4.0",
     "players": {
       "label": "Jugadores",
       "peakTitle": "Récord histórico (SteamCharts)",
@@ -434,7 +436,8 @@
         "aria": "Puntuación de reseñas, de 0 a 100",
         "shownAs": "Se muestra como",
         "steam": "Reseñas de Steam (% positivas)",
-        "igdb": "Calificación de IGDB (0-100)"
+        "igdb": "Calificación de IGDB (0-100)",
+        "gmr": "Puntuación final (Game Mag Ratings, 0-100)"
       },
       "difficulty": {
         "label": "Dificultad",

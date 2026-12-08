@@ -55,7 +55,7 @@ export const metadataEditSchema = z.object({
   reviewScore: z
     .object({
       score: z.number().min(0).max(100).optional(),
-      source: z.enum(['steam', 'igdb']).optional()
+      source: z.enum(['steam', 'igdb', 'gmr']).optional()
     })
     .optional(),
   // A level, or '' for Default (no pick: Medium).
@@ -112,4 +112,19 @@ export function parseMetadataEdit(raw: unknown): MetadataEdit {
 export function safeParseMetadataEdit(raw: unknown): MetadataEdit | null {
   const parsed = metadataEditSchema.safeParse(raw)
   return parsed.success ? compact(parsed.data as MetadataEdit) : null
+}
+
+/**
+ * An edit as the cloud may carry it: a review score's 'gmr' source (Game Mag Ratings) is local only (older PlayOut
+ * versions drop a whole cloud entry with a source they do not know, and the repository's check refuses it), so the
+ * score goes without a source (a PC laying it on keeps its own score's source: shared/metadata-edit.ts).
+ */
+export function forCloud(edit: MetadataEdit): MetadataEdit {
+  if (edit.reviewScore?.source !== 'gmr') return edit
+  const score = { ...edit.reviewScore }
+  delete score.source
+  const out: MetadataEdit = { ...edit }
+  if (Object.keys(score).length) out.reviewScore = score
+  else delete out.reviewScore
+  return out
 }

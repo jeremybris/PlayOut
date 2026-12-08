@@ -65,12 +65,12 @@ export function formatHoursShort(hours: number | null | undefined): string {
 }
 
 /**
- * A game's review score for its page: Steam's as '93%' (positive reviews, as the store shows it), IGDB's as '84'
- * (out of 100); '—' when there is none.
+ * A game's review score for its page: Steam's as '93%' (positive reviews, as the store shows it), IGDB's and Game Mag
+ * Ratings' Final Score as '84' (out of 100); '—' when there is none.
  */
 export function formatReviewScore(
   score: number | null | undefined,
-  source: 'steam' | 'igdb' | undefined
+  source: 'steam' | 'igdb' | 'gmr' | undefined
 ): string {
   if (score === null || score === undefined || !Number.isFinite(score) || score <= 0) return '—'
   const n = Math.round(Math.min(100, score))
