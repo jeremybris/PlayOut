@@ -507,12 +507,33 @@ export function isPlayable(game: Game): boolean {
   return playableHere(game)
 }
 
-/** `games` with the playable ones (isPlayable) moved before the rest, each part keeping its order. */
-export function playableFirstOrder(games: readonly Game[]): Game[] {
+/**
+ * The games being downloaded (state/downloads.ts downloadingIds) by card id, each with its place in the Downloads part
+ * (0 = first: the active download, then the paused ones, then the waiting queue in queue order).
+ */
+export type DownloadRanks = ReadonlyMap<string, number>
+
+/** A card in the Downloads part of a playable-first list: being downloaded and not playable here yet. */
+export function isDownloadingCard(game: Game, downloading?: DownloadRanks): boolean {
+  return !!downloading?.has(game.id) && !isPlayable(game)
+}
+
+/**
+ * `games` in playable-first order: the games being downloaded (`downloading`, in its order), then the playable ones
+ * (isPlayable), then the rest, the last two parts keeping the sort's order. A playable game in `downloading` (a store
+ * install that just finished) stays with the playable ones. The input is not changed.
+ */
+export function playableFirstOrder(games: readonly Game[], downloading?: DownloadRanks): Game[] {
+  const active: Game[] = []
   const playable: Game[] = []
   const rest: Game[] = []
-  for (const game of games) (isPlayable(game) ? playable : rest).push(game)
-  return [...playable, ...rest]
+  for (const game of games) {
+    if (isDownloadingCard(game, downloading)) active.push(game)
+    else (isPlayable(game) ? playable : rest).push(game)
+  }
+  if (active.length > 1)
+    active.sort((a, b) => (downloading!.get(a.id) ?? 0) - (downloading!.get(b.id) ?? 0))
+  return [...active, ...playable, ...rest]
 }
 
 /**
@@ -520,7 +541,8 @@ export function playableFirstOrder(games: readonly Game[]): Game[] {
  * release date (Release Date), without a player count (Active Players), without a review score (Reviews) or without a
  * HowLongToBeat time (H.L.T.B.) stay last either way (alphabetical among themselves): reversed means smallest, oldest,
  * fewest players, lowest score or longest first, not unknown first. `playableFirst` (the Library's playable-first button) puts the playable games
- * (isPlayable) before the rest, each part in the sort's own order and direction, unknown values last within it.
+ * (isPlayable) before the rest, each part in the sort's own order and direction, unknown values last within it; the
+ * games being downloaded (`downloading`, used only with `playableFirst`) come before both, in the queue's order.
  */
 export function sortLibrary(
   games: readonly Game[],
@@ -532,7 +554,8 @@ export function sortLibrary(
   playersOf: PlayersOf = activePlayersOf,
   reviewsOf: ReviewsOf = gameReviewOf,
   difficultyOf: DifficultyOf = gameDifficultyOf,
-  hltbOf: HltbOf = hltbHours
+  hltbOf: HltbOf = hltbHours,
+  downloading?: DownloadRanks
 ): Game[] {
   const sorted = sortedBy(
     games,
@@ -545,7 +568,7 @@ export function sortLibrary(
     difficultyOf,
     hltbOf
   )
-  return playableFirst ? playableFirstOrder(sorted) : sorted
+  return playableFirst ? playableFirstOrder(sorted, downloading) : sorted
 }
 
 function sortedBy(

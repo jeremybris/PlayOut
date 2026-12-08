@@ -7,8 +7,10 @@ import { sortKey } from './library'
 import {
   activePlayersOf,
   type DifficultyOf,
+  type DownloadRanks,
   gameDifficultyOf,
   type HltbOf,
+  isDownloadingCard,
   isPlayable,
   type LibrarySort,
   type PlayersOf,
@@ -28,10 +30,12 @@ import { REVIEW_BANDS, reviewBandOf } from './reviews'
  * With the playable-first button on, the list is two parts (the playable games, then the rest) and each part gets
  * the sort's own sections: the playable part's letters (days, bands...) first, then the not-installed part's, each
  * section tagged with its part (`group`). The rail then marks where the not-installed part starts (railEntries).
+ * The games being downloaded (and the waiting install queue) come first, as one Downloads section of their own
+ * (group 'downloading', "DL" on the rail).
  */
 
 /** Which part of a playable-first list a section is in. */
-export type SectionGroup = 'playable' | 'not-installed'
+export type SectionGroup = 'downloading' | 'playable' | 'not-installed'
 
 export interface LibrarySection {
   /**
@@ -55,9 +59,12 @@ export interface LibrarySection {
  */
 export let NOT_INSTALLED_RAIL = t('lib.sections.rail.notInstalled')
 export let PLAYABLE_RAIL = t('lib.sections.rail.playable')
+/** The rail entry of the Downloads part at the top of a playable-first list. */
+export let DOWNLOADING_RAIL = t('lib.sections.rail.downloading')
 useLanguageStore.subscribe(() => {
   NOT_INSTALLED_RAIL = t('lib.sections.rail.notInstalled')
   PLAYABLE_RAIL = t('lib.sections.rail.playable')
+  DOWNLOADING_RAIL = t('lib.sections.rail.downloading')
 })
 
 interface Bucket {
@@ -353,7 +360,8 @@ function bucketFor(
  * An input that is not actually sorted still yields contiguous runs; a bucket seen again later becomes a
  * section of its own with the same label. `now` decides Today / Yesterday. `playableFirst`: the games are in
  * playable-first order (sortLibrary): the playable part and the not-installed part each get the sort's sections,
- * tagged with their `group` (the part ends at the first game that is not playable).
+ * tagged with their `group` (the part ends at the first game that is not playable). `downloading` (the same ranks the
+ * sort used): the leading run of games being downloaded is one Downloads section (group 'downloading') before them.
  */
 export function librarySections(
   games: readonly Game[],
@@ -365,15 +373,33 @@ export function librarySections(
   playersOf: PlayersOf = activePlayersOf,
   reviewsOf: ReviewsOf = gameReviewOf,
   difficultyOf: DifficultyOf = gameDifficultyOf,
-  hltbOf: HltbOf = hltbHours
+  hltbOf: HltbOf = hltbHours,
+  downloading?: DownloadRanks
 ): LibrarySection[] {
   const of = { sizeOf, releaseOf, playersOf, reviewsOf, difficultyOf, hltbOf }
   if (!playableFirst) return sectionsOf(games, 0, sort, now, of)
-  const split = games.findIndex((game) => !isPlayable(game))
-  const cut = split < 0 ? games.length : split
+  let k = 0
+  while (k < games.length && isDownloadingCard(games[k]!, downloading)) k++
+  const head: LibrarySection[] =
+    k > 0
+      ? [
+          {
+            key: 'downloading/',
+            label: t('lib.sections.downloading'),
+            short: DOWNLOADING_RAIL,
+            start: 0,
+            size: k,
+            group: 'downloading'
+          }
+        ]
+      : []
+  const rest = games.slice(k)
+  const split = rest.findIndex((game) => !isPlayable(game))
+  const cut = split < 0 ? rest.length : split
   return [
-    ...sectionsOf(games.slice(0, cut), 0, sort, now, of, 'playable'),
-    ...sectionsOf(games.slice(cut), cut, sort, now, of, 'not-installed')
+    ...head,
+    ...sectionsOf(rest.slice(0, cut), k, sort, now, of, 'playable'),
+    ...sectionsOf(rest.slice(cut), k + cut, sort, now, of, 'not-installed')
   ]
 }
 
@@ -450,10 +476,14 @@ export interface RailEntry {
   target: number | null
 }
 
-/** The index of the first section of the not-installed part when a playable-first list has both parts; else -1. */
+/**
+ * The index of the first section of the not-installed part when a playable-first list has both parts (a Downloads
+ * section alone does not make a playable part); else -1.
+ */
 function notInstalledStart(sections: readonly LibrarySection[]): number {
   const index = sections.findIndex((section) => section.group === 'not-installed')
-  return index > 0 ? index : -1
+  if (index <= 0) return -1
+  return sections.some((section) => section.group === 'playable') ? index : -1
 }
 
 /** The first game of each label in `sections`. */
@@ -486,6 +516,9 @@ function sample(entries: readonly RailEntry[], limit: number): RailEntry[] {
  * `current` (the section at the top of the view) is in, else to the other part's, and end with one more entry
  * that jumps to the other part ("Not inst" from the playable part, "Play" back). Other sorts label the first
  * not-installed section "Not inst" and keep it, sharing the `max` entries between the two parts.
+ *
+ * A Downloads section at the top (group 'downloading') is the rail's first entry ("DL") in every sort; title sorts
+ * leave it out of the letters, and their "Play" entry jumps to the first playable section.
  */
 export function railEntries(
   sections: readonly LibrarySection[],
@@ -495,12 +528,15 @@ export function railEntries(
   current = 0
 ): RailEntry[] {
   const boundary = notInstalledStart(sections)
+  const downloads = sections[0]?.group === 'downloading' ? sections[0] : undefined
   if (sort === 'title-asc') {
     const inRest = boundary >= 0 && current >= boundary
-    const here =
+    const here = (
       boundary < 0 ? sections : inRest ? sections.slice(boundary) : sections.slice(0, boundary)
-    const there =
+    ).filter((section) => section.group !== 'downloading')
+    const there = (
       boundary < 0 ? [] : inRest ? sections.slice(0, boundary) : sections.slice(boundary)
+    ).filter((section) => section.group !== 'downloading')
     const starts = labelStarts(here)
     const others = labelStarts(there)
     // '…' (other scripts, after Z) only when some title has it: most libraries never do.
@@ -510,14 +546,21 @@ export function railEntries(
       label,
       target: starts.get(label) ?? others.get(label) ?? null
     }))
-    if (boundary < 0) return letters
+    const top = downloads ? [{ label: DOWNLOADING_RAIL, target: downloads.start }] : []
+    if (boundary < 0) return [...top, ...letters]
+    const playable = sections.find((section) => section.group === 'playable') ?? sections[0]!
     const jump = inRest
-      ? { label: PLAYABLE_RAIL, target: sections[0]!.start }
+      ? { label: PLAYABLE_RAIL, target: playable.start }
       : { label: NOT_INSTALLED_RAIL, target: sections[boundary]!.start }
-    return [...letters, jump]
+    return [...top, ...letters, jump]
   }
   const all = sections.map((section, i) => ({
-    label: i === boundary ? NOT_INSTALLED_RAIL : section.short,
+    label:
+      i === boundary
+        ? NOT_INSTALLED_RAIL
+        : section.group === 'downloading'
+          ? DOWNLOADING_RAIL
+          : section.short,
     target: section.start
   }))
   const limit = Math.floor(max)

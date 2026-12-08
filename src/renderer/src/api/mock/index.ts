@@ -98,7 +98,7 @@ import { createUpgradesMock } from './upgrades'
 import { createPcSavesMock } from './pcSaves'
 import { createPeerPartyMock } from './peerparty'
 import { createMetadataCloudMock } from './metadataCloud'
-import { createStreamingMock } from './streaming'
+import { MOCK_HOST_ROM_ID, createStreamingMock } from './streaming'
 import { displayTitle } from '../../lib/library'
 import { createOverlayMock } from './overlay'
 import { createFriendsMock, type MockFriendsMode } from './friends'
@@ -168,7 +168,20 @@ export interface MockFlags {
   friends?: MockFriendsMode
   /** `igdb=rejected`: Twitch refused the saved IGDB credentials (the toast, and the IGDB row of Settings › Metadata). */
   igdbRejected?: boolean
+  /**
+   * `paused=1` (with `queue=1` or `screen=detail-installing`): the seeded active install starts paused in the queue.
+   * With `rom=1`: the host ROM download pauses part-way (it waits, paused, and the next queued game starts).
+   */
+  queuePaused?: boolean
+  /**
+   * `rom=1`: the paired host's Mega Man X downloads to this PC as the queue's active entry, from ROM_SEED_PERCENT
+   * (with `queue=1` the seeded store games wait behind it), for the Library's Downloads part and its cover bar.
+   */
+  rom?: boolean
 }
+
+/** Where the `rom=1` seed's host ROM download starts (percent). */
+export const ROM_SEED_PERCENT = 30
 
 /** Size of the generated library behind `screen=library-large` (100 grid rows at six columns). */
 export const LARGE_LIBRARY_COUNT = 600
@@ -203,7 +216,9 @@ export function readMockFlags(search?: string): MockFlags {
     recompPinned: params.get('recomp') === 'pinned',
     peerParty: params.get('peerparty') === '1',
     friends: friendsMode(params.get('friends')),
-    igdbRejected: params.get('igdb') === 'rejected' || undefined
+    igdbRejected: params.get('igdb') === 'rejected' || undefined,
+    queuePaused: params.get('paused') === '1' || undefined,
+    rom: params.get('rom') === '1' || undefined
   }
 }
 
@@ -1395,10 +1410,36 @@ export function createMockApi(options: MockOptions = {}): PlayOutApi {
 
   if (flags.installing) {
     const [seeded, ...rest] = ownedGamesInOrder(games.values())
-    if (seeded) {
-      queue = [queueEntry(seeded, 'active')]
+    if (seeded && flags.rom) {
+      // The host ROM download (below) is the active one: the store games wait behind it.
+      queue = [seeded, ...rest.slice(0, flags.queue ? 2 : 0)].map((g) => queueEntry(g, 'waiting'))
+    } else if (seeded) {
+      queue = [{ ...queueEntry(seeded, 'active'), ...(flags.queuePaused ? { paused: true } : {}) }]
       startInstall(seeded, INSTALLING_SCREEN_PERCENT, INSTALL_HOLD_MS)
       if (flags.queue) queue.push(...rest.slice(0, 2).map((g) => queueEntry(g, 'waiting')))
+    }
+  }
+
+  if (flags.rom) {
+    let rom: { title: string; hostName: string } | null = null
+    try {
+      rom = streaming.rom.check(MOCK_HOST_ROM_ID)
+    } catch {
+      // No host paired (screen=empty) or no ROM folder: nothing to seed.
+    }
+    if (rom) {
+      queue = [romQueueEntry(MOCK_HOST_ROM_ID, rom, 'active'), ...queue]
+      // After the stores have subscribed (the emitter drops events nobody listens to yet).
+      setTimeout(() => {
+        if (!streaming.rom.start(MOCK_HOST_ROM_ID, ROM_SEED_PERCENT)) {
+          leaveQueue(MOCK_HOST_ROM_ID)
+          return
+        }
+        if (flags.queuePaused) {
+          pauseEntry(MOCK_HOST_ROM_ID)
+          emitQueue()
+        }
+      }, 0)
     }
   }
 

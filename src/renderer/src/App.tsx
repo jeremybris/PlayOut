@@ -19,6 +19,7 @@ import { pauseGamepadWhileOverlayOpen } from './input/overlayPause'
 
 import { gamesByPlatform, recentGames, visibleGames } from './lib/library'
 import { LIBRARY_ALL_TAB, LIBRARY_SETTINGS_TAB, libraryTabs, sortLibrary } from './lib/libraryView'
+import { currentDownloadingIds, downloadRanks } from './state/downloads'
 import { createLog } from './lib/log'
 import { isolatedStep } from './lib/startup'
 import { AddGamesModal } from './screens/AddGames'
@@ -405,7 +406,13 @@ function useStartScreen(): void {
           view.sortReversed,
           undefined,
           undefined,
-          view.playableFirst
+          view.playableFirst,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          // The same Downloads part the Library puts first (a ?queue=1 capture's install).
+          view.playableFirst ? downloadRanks(currentDownloadingIds()) : undefined
         )
         const middle = shown[Math.floor(shown.length / 2)]
         if (middle) rememberLibraryFocus(view.tab, middle.id)

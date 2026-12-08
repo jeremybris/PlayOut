@@ -219,7 +219,9 @@
     }
   },
   "sections": {
+    "downloading": "Downloads",
     "rail": {
+      "downloading": "DL",
       "notInstalled": "Not inst",
       "playable": "Play"
     },

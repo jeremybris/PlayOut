@@ -219,7 +219,9 @@
     }
   },
   "sections": {
+    "downloading": "Descargas",
     "rail": {
+      "downloading": "DL",
       "notInstalled": "No inst",
       "playable": "Jugar"
     },

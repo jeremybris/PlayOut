@@ -84,7 +84,8 @@ export interface StreamingMock {
   }
   rom: {
     check: (gameId: string) => { title: string; hostName: string }
-    start: (gameId: string) => boolean
+    /** `startPercent`: a fresh download begins that far in (the `?rom=1` seed), not at 0. */
+    start: (gameId: string, startPercent?: number) => boolean
     cancel: (gameId: string) => void
     pause: (gameId: string) => void
     discard: (gameId: string) => void
@@ -173,6 +174,8 @@ function meta(m: GameMetadata): GameMetadata {
 
 const MEGA_MAN_X_PATH = 'snes/Mega Man X (USA).sfc'
 const MEGA_MAN_X_ID = 'rom:snes:TuI_4tTC6WjTPMtp'
+/** The host-only Mega Man X as this PC lists it (a `remote:` id): `?rom=1` downloads it (index.ts). */
+export const MOCK_HOST_ROM_ID = `remote:${MOCK_HOST_ID}:${MEGA_MAN_X_ID}`
 const MEGA_MAN_X_BYTES = 1_572_864
 
 /** What Living Room PC offers (as its own games; the client side turns them into `remote:` games). */
@@ -642,7 +645,7 @@ export function createStreamingMock(deps: StreamingMockDeps): StreamingMock {
   }
 
   /** Start a checked ROM download now; false when it cannot (its host went away meanwhile). */
-  function startDownload(gameId: string): boolean {
+  function startDownload(gameId: string, startPercent = 0): boolean {
     const found = findRemote(gameId)
     if (!found || found.game.source !== 'rom') return false
     if (downloads.has(gameId)) return true
@@ -650,7 +653,10 @@ export function createStreamingMock(deps: StreamingMockDeps): StreamingMock {
     // A paused download continues from what it had (main resumes from the .part with a Range request).
     const kept = pausedDownloads.get(gameId)
     pausedDownloads.delete(gameId)
-    const bytesDone = kept && kept.bytesTotal === bytesTotal ? kept.bytesDone : 0
+    const bytesDone =
+      kept && kept.bytesTotal === bytesTotal
+        ? kept.bytesDone
+        : Math.ceil((bytesTotal * Math.max(0, Math.min(99, startPercent))) / 100)
     const progress: RomDownloadProgress = {
       gameId,
       hostId: found.host.host.id,

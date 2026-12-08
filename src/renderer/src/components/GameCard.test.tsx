@@ -14,6 +14,11 @@ const { initFocus } = await import('../input/focus')
 const { GameCard } = await import('./GameCard')
 const { useSettingsStore } = await import('../state/settings')
 const { defaultSettings } = await import('@shared/defaults')
+const stores = {
+  useInstallsStore: (await import('../state/installs')).useInstallsStore,
+  useInstallQueueStore: (await import('../state/installQueue')).useInstallQueueStore,
+  useStreamingStore: (await import('../state/streaming')).useStreamingStore
+}
 
 import type { Game, Settings } from '@shared/types'
 
@@ -93,5 +98,104 @@ describe('GameCard cover sign-in notice', () => {
     expect(render(remote, noKeys()).querySelector('[data-testid="cover-sign-in"]')).toBeNull()
     act(() => root?.unmount())
     expect(render(game(), null).querySelector('[data-testid="cover-sign-in"]')).toBeNull()
+  })
+})
+
+describe('GameCard download bar', () => {
+  const { useInstallsStore } = stores
+
+  function renderCard(g: Game, progressId?: string): HTMLElement {
+    useSettingsStore.setState({ settings: withKey() })
+    const host = document.createElement('div')
+    root = createRoot(host)
+    act(() => root!.render(<GameCard game={g} rowId="test" progressId={progressId} />))
+    return host
+  }
+
+  afterEach(() => {
+    useInstallsStore.setState({ installs: new Map() })
+    stores.useStreamingStore.setState({ downloads: {} })
+    stores.useInstallQueueStore.setState({ entries: [] })
+  })
+
+  it('shows a paused host ROM download with its percent, not greyed', () => {
+    const id = 'remote:host:1'
+    stores.useStreamingStore.setState({
+      downloads: {
+        [id]: {
+          gameId: id,
+          hostId: 'host',
+          state: 'paused',
+          bytesDone: 42,
+          bytesTotal: 100,
+          percent: 42
+        }
+      }
+    })
+    const host = renderCard(
+      game({
+        id,
+        installed: false,
+        remote: { hostId: 'host', hostName: 'Den', hostGameId: '1' } as Game['remote']
+      })
+    )
+    const bar = host.querySelector('[role="progressbar"]')
+    expect(bar?.classList.contains('card__progress--paused')).toBe(true)
+    expect(bar?.getAttribute('aria-valuenow')).toBe('42')
+    expect(bar?.getAttribute('aria-valuetext')).toBe('Paused · 42%')
+    expect(host.querySelector('.card__progress-text')?.textContent).toBe('42%')
+    expect(host.querySelector('.card')?.classList.contains('card--downloading')).toBe(true)
+  })
+
+  it("follows another copy's install (progressId)", () => {
+    useInstallsStore.setState({
+      installs: new Map([
+        [
+          'epic:x',
+          {
+            gameId: 'epic:x',
+            source: 'epic',
+            state: 'downloading',
+            percent: 10,
+            startedAt: '2026-12-01T00:00:00.000Z',
+            updatedAt: '2026-12-01T00:00:00.000Z'
+          }
+        ]
+      ])
+    })
+    const card = game({ id: 'steam:x', installed: false })
+    expect(renderCard(card).querySelector('[role="progressbar"]')).toBeNull()
+    act(() => root?.unmount())
+    const host = renderCard(card, 'epic:x')
+    expect(host.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('10')
+  })
+
+  it('draws no bar for a game only waiting in the queue: its marker shows the place', () => {
+    stores.useInstallQueueStore.setState({
+      entries: [
+        {
+          gameId: 'other',
+          title: 'Other',
+          kind: 'store',
+          source: 'steam',
+          from: 'Steam',
+          state: 'active',
+          addedAt: '2026-12-01T00:00:00.000Z'
+        },
+        {
+          gameId: 'steam:w',
+          title: 'Waiting',
+          kind: 'store',
+          source: 'steam',
+          from: 'Steam',
+          state: 'waiting',
+          addedAt: '2026-12-01T00:00:00.000Z'
+        }
+      ]
+    })
+    const host = renderCard(game({ id: 'steam:w', installed: false }))
+    expect(host.querySelector('[role="progressbar"]')).toBeNull()
+    expect(host.querySelector('.card__marker--queued')?.textContent).toBe('1')
+    expect(host.querySelector('.card')?.classList.contains('card--downloading')).toBe(false)
   })
 })

@@ -16,9 +16,16 @@ import {
   UBISOFT_REASON,
   createMockApi,
   ownedGames,
+  ROM_SEED_PERCENT,
   readMockFlags
 } from './index'
-import { MOCK_HOST_ID, MOCK_STREAMING_PIN, ROM_DOWNLOAD_MS, STREAM_MS } from './streaming'
+import {
+  MOCK_HOST_ID,
+  MOCK_HOST_ROM_ID,
+  MOCK_STREAMING_PIN,
+  ROM_DOWNLOAD_MS,
+  STREAM_MS
+} from './streaming'
 import { ROMS_ROOT } from './data'
 
 function createStorageStub(): Storage {
@@ -755,6 +762,61 @@ describe('mock api', () => {
       'waiting'
     ])
     expect(await api.getInstalls()).toHaveLength(1)
+  })
+
+  it('paused=1 with queue=1 seeds the active install paused in the queue', async () => {
+    const api = createMockApi({ search: '?queue=1&paused=1' })
+    const entries = await api.getInstallQueue()
+    expect(entries.map((e) => [e.state, !!e.paused])).toEqual([
+      ['active', true],
+      ['waiting', false],
+      ['waiting', false]
+    ])
+  })
+
+  it('rom=1 with queue=1 downloads the host ROM first, the store games waiting behind it', async () => {
+    vi.useFakeTimers()
+    expect(readMockFlags('?rom=1').rom).toBe(true)
+    expect(readMockFlags('').rom).toBeUndefined()
+    const api = createMockApi({ search: '?queue=1&rom=1' })
+    const downloads: { gameId: string; state: string; percent: number }[] = []
+    api.on('streaming:download', (p) => downloads.push(p))
+    const entries = await api.getInstallQueue()
+    expect(entries.map((e) => [e.gameId === MOCK_HOST_ROM_ID, e.kind, e.state])).toEqual([
+      [true, 'host-rom', 'active'],
+      [false, 'store', 'waiting'],
+      [false, 'store', 'waiting'],
+      [false, 'store', 'waiting']
+    ])
+    expect(await api.getInstalls()).toHaveLength(0)
+    expect((await api.getRemoteLibrary()).games.some((g) => g.id === MOCK_HOST_ROM_ID)).toBe(true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(downloads[0]).toMatchObject({
+      gameId: MOCK_HOST_ROM_ID,
+      state: 'downloading',
+      percent: ROM_SEED_PERCENT
+    })
+  })
+
+  it('rom=1 with paused=1 pauses the host ROM part-way and starts the next game', async () => {
+    vi.useFakeTimers()
+    const api = createMockApi({ search: '?queue=1&rom=1&paused=1' })
+    const downloads: { state: string; bytesDone: number }[] = []
+    api.on('streaming:download', (p) => downloads.push(p))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(downloads.at(-1)?.state).toBe('paused')
+    expect(downloads.at(-1)!.bytesDone).toBeGreaterThan(0)
+    const entries = await api.getInstallQueue()
+    expect(entries[0]).toMatchObject({ kind: 'store', state: 'active' })
+    expect(entries.find((e) => e.gameId === MOCK_HOST_ROM_ID)).toMatchObject({
+      state: 'waiting',
+      paused: true
+    })
+    // Nothing more arrives for the paused download.
+    const count = downloads.length
+    await vi.advanceTimersByTimeAsync(ROM_DOWNLOAD_MS)
+    expect(downloads.length).toBe(count)
+    expect(downloads.at(-1)?.state).toBe('paused')
   })
 
   it('mock=slow delays every call by 800 ms', async () => {

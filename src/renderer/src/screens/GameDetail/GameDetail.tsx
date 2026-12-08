@@ -44,7 +44,7 @@ import { host } from '../../lib/host'
 import { heroUrl, logoUrl } from '../../lib/media'
 import { storeNameOf } from '../../lib/platforms'
 import { localPlayersShown } from '../../lib/localPlayers'
-import { hostChipLabel, localCopyOfHostGame } from '../../lib/streaming'
+import { busyRecompSource, hostChipLabel, localCopyOfHostGame } from '../../lib/streaming'
 import {
   canFavorite,
   toggleFavorite as toggleGameFavorite,
@@ -188,15 +188,13 @@ export function GameDetailModal({ gameId, onClose }: GameDetailModalProps): Reac
   const queueEntries = useInstallQueueStore((s) => s.entries)
   // The copy with a download or queue place already (it stays the one shown when its host goes offline), else a
   // reachable host's.
-  const recompSource = useMemo(() => {
-    const busy = (id: string): boolean =>
-      !!sourceDownloads[id] || queueEntries.some((e) => e.gameId === id)
-    return (
-      recompSources.find((src) => busy(src.remoteId)) ??
+  const recompSource = useMemo(
+    () =>
+      busyRecompSource(recompSources, sourceDownloads, queueEntries) ??
       recompSources.find((src) => src.info.downloadable && !src.info.offline) ??
-      null
-    )
-  }, [recompSources, sourceDownloads, queueEntries])
+      null,
+    [recompSources, sourceDownloads, queueEntries]
+  )
   const sourceBusy = !!recompSource && queueEntries.some((e) => e.gameId === recompSource.remoteId)
   const sourceDownload = useRomDownload(recompSource?.remoteId)
   const sourceLanded = useLibraryStore(

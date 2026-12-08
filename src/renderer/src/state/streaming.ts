@@ -347,9 +347,14 @@ export function useRecompSources(
   return useMemo(
     () =>
       (sources ?? []).map((info) => ({
-        remoteId: `remote:${info.hostId}:${info.hostGameId}`,
+        remoteId: recompSourceRemoteId(info),
         info
       })),
     [sources]
   )
+}
+
+/** The `remote:` id a recompilation source's download and queue place go by. */
+export function recompSourceRemoteId(info: Pick<RemoteGameInfo, 'hostId' | 'hostGameId'>): string {
+  return `remote:${info.hostId}:${info.hostGameId}`
 }

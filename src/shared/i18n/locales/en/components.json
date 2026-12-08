@@ -48,6 +48,8 @@
     "starting": "Starting",
     "downloading": "Downloading",
     "installing": "Installing",
+    "percent": "{percent}%",
+    "progressPercent": "{label} · {percent}%",
     "addGames": "Add games",
     "coverSignIn": "Sign in for covers · Settings › Metadata",
     "coverSignInTitle": "Sign in to SteamGridDB in Settings › Metadata to get this cover"

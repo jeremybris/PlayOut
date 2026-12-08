@@ -14,6 +14,7 @@ import {
   MAX_PLATFORM_TABS,
   activePlayersOf,
   filterLibrary,
+  isDownloadingCard,
   isPlayable,
   libraryGenres,
   libraryTabs,
@@ -867,6 +868,73 @@ describe('sortLibrary with playable first', () => {
       'un-new',
       'un-none'
     ])
+  })
+})
+
+describe('sortLibrary with downloads first', () => {
+  const downloadsFirst = (
+    games: Game[],
+    downloading: Map<string, number>,
+    playableFirst = true,
+    reversed = false
+  ): string[] =>
+    sortLibrary(
+      games,
+      'title-asc',
+      reversed,
+      undefined,
+      undefined,
+      playableFirst,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      downloading
+    ).map((g) => g.id)
+  const GAMES = [
+    game('a', { installed: false }),
+    game('b'),
+    game('c', { installed: false }),
+    game('d'),
+    game('e', { installed: false }),
+    game('f', { installed: false })
+  ]
+
+  it('puts the downloads first in their queue order, then the playable games, then the rest', () => {
+    const ranks = new Map([
+      ['e', 0],
+      ['c', 1]
+    ])
+    expect(downloadsFirst(GAMES, ranks)).toEqual(['e', 'c', 'b', 'd', 'a', 'f'])
+    // The other parts keep the sort's direction; the downloads keep the queue's order.
+    expect(downloadsFirst(GAMES, ranks, true, true)).toEqual(['e', 'c', 'd', 'b', 'f', 'a'])
+  })
+
+  it('leaves a playable game in the set with the playable ones', () => {
+    expect(downloadsFirst(GAMES, new Map([['b', 0]]))).toEqual(['b', 'd', 'a', 'c', 'e', 'f'])
+  })
+
+  it('ignores the downloads when playable first is off, and an empty set changes nothing', () => {
+    expect(downloadsFirst(GAMES, new Map([['e', 0]]), false)).toEqual([
+      'a',
+      'b',
+      'c',
+      'd',
+      'e',
+      'f'
+    ])
+    expect(downloadsFirst(GAMES, new Map())).toEqual(
+      sortLibrary(GAMES, 'title-asc', false, undefined, undefined, true).map((g) => g.id)
+    )
+  })
+
+  it('does not change its input', () => {
+    const input = [...GAMES]
+    playableFirstOrder(input, new Map([['f', 0]]))
+    expect(input.map((g) => g.id)).toEqual(['a', 'b', 'c', 'd', 'e', 'f'])
+    expect(isDownloadingCard(game('f', { installed: false }), new Map([['f', 0]]))).toBe(true)
+    expect(isDownloadingCard(game('f'), new Map([['f', 0]]))).toBe(false)
+    expect(isDownloadingCard(game('f', { installed: false }))).toBe(false)
   })
 })
 

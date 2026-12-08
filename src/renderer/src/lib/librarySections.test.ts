@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { setLanguage } from '../i18n'
 import { sortLibrary } from './libraryView'
 import {
+  DOWNLOADING_RAIL,
   NOT_INSTALLED_RAIL,
   OTHER_SCRIPTS,
   PLAYABLE_RAIL,
@@ -924,5 +925,123 @@ describe('Reviews sort sections', () => {
     expect(sorted.map((g) => g.id)).toEqual(['a', 'b'])
     // b's own score is not what the accessor gives: it has none here.
     expect(labels(librarySections(sorted, 'reviews', NOW, ...args))).toEqual(['90-95', 'No score'])
+  })
+})
+
+describe('the Downloads part of a playable-first list', () => {
+  const sortedWith = (
+    games: Game[],
+    sort: Parameters<typeof sortLibrary>[1],
+    downloading: Map<string, number>
+  ): Game[] =>
+    sortLibrary(
+      games,
+      sort,
+      false,
+      undefined,
+      undefined,
+      true,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      downloading
+    )
+  const sectionsWith = (
+    games: Game[],
+    sort: Parameters<typeof sortLibrary>[1],
+    downloading: Map<string, number>
+  ): LibrarySection[] =>
+    librarySections(
+      games,
+      sort,
+      NOW,
+      undefined,
+      undefined,
+      true,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      downloading
+    )
+  const GAMES = [
+    game('a-in', { title: 'Alpha' }),
+    game('z-in', { title: 'Zed' }),
+    game('a-out', { title: 'Abzu', installed: false }),
+    game('b-out', { title: 'Beta', installed: false }),
+    game('z-dl', { title: 'Zork', installed: false }),
+    game('c-dl', { title: 'Celeste', installed: false })
+  ]
+  const ranks = new Map([
+    ['z-dl', 0],
+    ['c-dl', 1]
+  ])
+
+  it('is one Downloads section, the playable and not-installed parts after it', () => {
+    const games = sortedWith(GAMES, 'title-asc', ranks)
+    expect(games.map((g) => g.id)).toEqual(['z-dl', 'c-dl', 'a-in', 'z-in', 'a-out', 'b-out'])
+    const sections = sectionsWith(games, 'title-asc', ranks)
+    expect(sections.map((s) => [s.key, s.label, s.start, s.size, s.group])).toEqual([
+      ['downloading/', 'Downloads', 0, 2, 'downloading'],
+      ['letter:A', 'A', 2, 1, 'playable'],
+      ['letter:Z', 'Z', 3, 1, 'playable'],
+      ['uninstalled/letter:A', 'A', 4, 1, 'not-installed'],
+      ['uninstalled/letter:B', 'B', 5, 1, 'not-installed']
+    ])
+    expect(sections[0]!.short).toBe(DOWNLOADING_RAIL)
+    covers(sections, games.length)
+    expect(sections.some((s) => s.key.includes('~'))).toBe(false)
+  })
+
+  it('starts the title rail with DL, letters skipping the downloads, Play jumping to the playable part', () => {
+    const games = sortedWith(GAMES, 'title-asc', ranks)
+    const sections = sectionsWith(games, 'title-asc', ranks)
+    const top = railEntries(sections, 'title-asc', 27, false, 0)
+    expect(top[0]).toEqual({ label: DOWNLOADING_RAIL, target: 0 })
+    // Z is the playable Zed (3), not the downloading Zork (0); C (Celeste downloads) has no letter.
+    expect(top.find((e) => e.label === 'Z')!.target).toBe(3)
+    expect(top.find((e) => e.label === 'C')!.target).toBeNull()
+    expect(top.at(-1)).toEqual({ label: NOT_INSTALLED_RAIL, target: 4 })
+    const below = railEntries(sections, 'title-asc', 27, false, 3)
+    expect(below.at(-1)).toEqual({ label: PLAYABLE_RAIL, target: 2 })
+    expect(below.find((e) => e.label === 'A')!.target).toBe(4)
+  })
+
+  it('keeps DL first on other sorts, also when down-sampled', () => {
+    const games = sortedWith(
+      [
+        ...GAMES,
+        ...Array.from({ length: 12 }, (_, i) => game(`p${i}`, { lastPlayed: daysAgo(i) }))
+      ],
+      'recent',
+      ranks
+    )
+    const sections = sectionsWith(games, 'recent', ranks)
+    expect(sections[0]!.group).toBe('downloading')
+    const entries = railEntries(sections, 'recent', 6)
+    expect(entries[0]).toEqual({ label: DOWNLOADING_RAIL, target: 0 })
+    expect(entries).toHaveLength(6)
+    expect(entries.some((e) => e.label === NOT_INSTALLED_RAIL)).toBe(true)
+  })
+
+  it('makes no boundary entry when only downloads and not-installed games are shown', () => {
+    const games = sortedWith(
+      GAMES.filter((g) => !g.installed),
+      'title-asc',
+      ranks
+    )
+    const sections = sectionsWith(games, 'title-asc', ranks)
+    expect(sections.map((s) => s.group)).toEqual(['downloading', 'not-installed', 'not-installed'])
+    const entries = railEntries(sections, 'title-asc')
+    expect(entries[0]!.label).toBe(DOWNLOADING_RAIL)
+    expect(entries).toHaveLength(28)
+  })
+
+  it('changes nothing without downloads (Android, an empty queue)', () => {
+    const games = sortedWith(GAMES, 'title-asc', new Map())
+    expect(sectionsWith(games, 'title-asc', new Map())).toEqual(
+      librarySections(games, 'title-asc', NOW, undefined, undefined, true)
+    )
   })
 })

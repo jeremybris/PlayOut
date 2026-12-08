@@ -2217,6 +2217,11 @@ The controller rumbles briefly on activation when _Vibration_ is on and the cont
   games show as usual: the button only moves games, it never hides one. The rail and the D-pad jump through the
   installed games' sections first, then the others'; the rail's **Not inst** entry jumps to the first game that is not
   installed (and **Play** back). It is on for every new tab and is kept with each tab; press it to turn it off.
+  While it glows, games being downloaded or installed go above all of them, in a **Downloads** section (rail
+  entry **DL**): the active download and paused downloads first, then the games waiting in the download queue in
+  queue order (with their hourglass **Queued** mark). A downloading cover is shown in colour with a progress bar
+  along its bottom edge and the percent above it (a still, muted bar while paused). When the download finishes the
+  game moves to its place among the installed games.
 - **Download queue** (the round button with the numbered list, right of **Playable first**): opens the quick panel at
   its downloads list, where you can pause, resume, reorder or remove the games waiting to download. While games wait
   or download, a badge on the button counts them.

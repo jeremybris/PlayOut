@@ -59,6 +59,11 @@ export interface LibraryGridProps {
   onEmpty: () => void
   /** Copies across stores per shown game id (lib/copies.ts), for the count above the store badge. */
   copies: ReadonlyMap<string, number>
+  /**
+   * Per shown game id, the id of another copy of the game that is the one downloading (Library: a download of a copy the
+   * card does not show): the card's cover bar follows that copy's progress.
+   */
+  progressOf?: ReadonlyMap<string, string>
   /** The sort's sections over `games` (lib/librarySections.ts): D-pad up / down and the rail jump between them. */
   sections: readonly LibrarySection[]
   sort: LibrarySort
@@ -102,6 +107,7 @@ export const LibraryGrid = memo(function LibraryGrid({
   onCardFocus,
   onEmpty,
   copies,
+  progressOf,
   sections,
   sort,
   sortReversed,
@@ -315,6 +321,39 @@ export const LibraryGrid = memo(function LibraryGrid({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [metrics, columns])
 
+  // The focused card moved in the list while it kept focus (a download started and the Downloads part took it to the
+  // top, or a finished one went back among the games): its row is scrolled into view, focus left where it is, so a
+  // controller is never left on a card off screen. Only when its old row was in view: a user who scrolled away from
+  // the focused card (mouse wheel, which moves neither focus nor the pin) keeps the place they scrolled to.
+  const lastPinned = useRef<{ id: string | null; index: number }>({
+    id: pinned.id,
+    index: pinnedIndex
+  })
+  useLayoutEffect(() => {
+    const before = lastPinned.current
+    lastPinned.current = { id: pinned.id, index: pinnedIndex }
+    if (pinned.id === null || before.id !== pinned.id || before.index === pinnedIndex) return
+    const viewport = viewportRef.current
+    if (!viewport || !metrics || !isFocusWithin(GRID_KEY)) return
+    const style = getComputedStyle(viewport)
+    const padTop = parseFloat(style.scrollPaddingTop) || 0
+    const padBottom = parseFloat(style.scrollPaddingBottom) || 0
+    const rowTop = (index: number): number =>
+      metrics.paddingTop + Math.floor(index / columns) * metrics.rowStride
+    const viewTop = viewport.scrollTop + padTop
+    const viewBottom = viewport.scrollTop + viewport.clientHeight - padBottom
+    const wasTop = rowTop(before.index)
+    const wasBottom = wasTop + metrics.rowStride - metrics.gap
+    // Scrolled away from it (its old row not in view at all): leave the scroll alone.
+    if (wasBottom <= viewTop || wasTop >= viewBottom) return
+    const top = rowTop(pinnedIndex)
+    const bottom = top + metrics.rowStride - metrics.gap
+    if (top >= viewTop && bottom <= viewBottom) return
+    viewport.scrollTo({ top: Math.max(0, top - padTop), behavior: 'auto' })
+    measureWindow()
+    reportScroll()
+  }, [pinned.id, pinnedIndex, metrics, columns, measureWindow, reportScroll])
+
   // The set of mounted focusables changed: refresh Norigin's spatial layout.
   useEffect(() => {
     updateAllLayouts()
@@ -442,10 +481,11 @@ export const LibraryGrid = memo(function LibraryGrid({
         onSelect={onOpen}
         onFocus={handleCardFocus}
         copies={copies.get(game.id)}
+        progressId={progressOf?.get(game.id)}
         className="library__card"
       />
     ),
-    [platformsById, onOpen, handleCardFocus, copies]
+    [platformsById, onOpen, handleCardFocus, copies, progressOf]
   )
 
   const children: ReactNode[] = []

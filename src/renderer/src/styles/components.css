@@ -1071,16 +1071,70 @@
   color: var(--color-text);
 }
 
-/* tracked install: a 4u accent bar along the bottom edge of the cover; --p is the percent, the
-   indeterminate variant slides a short accent segment back and forth */
+/* a game being downloaded (state/downloads.ts): not greyed like the other not-installed games, only a little muted
+   (it is coming), and the badge and copy count sit above the bar */
+.card {
+  --card-progress-h: 0.7rem;
+}
+
+.card--uninstalled.card--downloading .card__cover {
+  filter: grayscale(0.3) brightness(0.85);
+}
+
+.card--uninstalled.card--downloading .card__placeholder {
+  filter: none;
+}
+
+.card--downloading .card__badge {
+  bottom: calc(var(--badge-inset) + var(--card-progress-h));
+}
+
+.card--downloading .card__copies {
+  bottom: calc(var(--badge-inset) + var(--badge-size) + 0.6rem + var(--card-progress-h));
+}
+
+/* the download bar: a 7u accent bar along the bottom edge of the cover on a dark track (readable on light art);
+   --p is the percent, the indeterminate variant slides a short accent segment back and forth, a paused one is
+   muted and still */
 .card__progress {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
-  height: 0.4rem;
-  background: rgba(255, 255, 255, 0.18);
+  height: var(--card-progress-h);
+  background: rgba(0, 0, 0, 0.55);
+  box-shadow: inset 0 0.1rem 0 rgba(255, 255, 255, 0.12);
   overflow: hidden;
+  /* its width is the cover's: the percent label hides on small covers (below) */
+  container-type: inline-size;
+}
+
+/* a known percent: the label sits above the bar's left end (clear of the badge at the right) */
+.card__progress:not(.card__progress--indeterminate) {
+  overflow: visible;
+}
+
+.card__progress-text {
+  position: absolute;
+  left: var(--badge-inset);
+  bottom: calc(100% + 0.6rem);
+  padding: 0.2rem 0.6rem;
+  border-radius: 0.6rem;
+  background: rgba(0, 0, 0, 0.6);
+  font-family: var(--font-ui);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--lh-tight);
+  color: var(--color-text);
+  text-shadow: 0 0.1rem 0.3rem rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
+@container (max-width: 12rem) {
+  .card__progress-text {
+    display: none;
+  }
 }
 
 .card__progress::after {
@@ -1112,6 +1166,30 @@
     width: 100%;
     opacity: 0.6;
   }
+}
+
+/* paused: muted and still. After the base, indeterminate and reduced-motion rules (same specificity), so it wins. A
+   paused bar with no known percent stays a full, faint track rather than a frozen segment. */
+.card__progress--paused::after {
+  background: var(--color-text-tertiary);
+  transition: none;
+  animation: none;
+}
+
+.card__progress--paused.card__progress--indeterminate::after {
+  width: 100%;
+  transform: none;
+  opacity: 0.6;
+}
+
+/* a cover-less card that downloads: the placeholder title ends above the percent label (bar, gap and label) and
+   the store badge, so the label never covers it (the Library's own placeholder padding already clears it; Search
+   cards keep the base 2rem otherwise) */
+.card--downloading .card__placeholder {
+  padding-bottom: max(
+    calc(var(--badge-inset) + var(--badge-size) + 0.4rem),
+    calc(var(--card-progress-h) + 1.6rem + var(--fs-caption) * var(--lh-tight))
+  );
 }
 
 /* Add Games tile (dashed card, see design 6.10) */

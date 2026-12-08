@@ -1,26 +1,24 @@
 import { artSourcesConfigured } from '@shared/art-sources'
-import { playableHere, recompToPlay } from '@shared/recomp-play'
+import { playableHere, recompOnlyKey, recompToPlay } from '@shared/recomp-play'
 import type { Game, Platform } from '@shared/types'
 import { Cast, Check, Download, Gamepad2, Hourglass, KeyRound, Pause, Plus } from 'lucide-react'
 import { memo, useEffect, useState, type CSSProperties, type ReactElement } from 'react'
 import { useFocusableControl } from '../hooks/useFocusableControl'
-import { useT } from '../i18n'
+import { useT, type Translate } from '../i18n'
 import { setFocus, type Direction } from '../input/focus'
 import { cx } from '../lib/cx'
 import { addGamesTileFocusKey, cardFocusKey } from '../lib/focusKeys'
 import { displayTitle } from '../lib/library'
 import { coverUrl } from '../lib/media'
+import { useBusyRecompSourceId, useCardDownload, type CardDownload } from '../state/downloads'
 import {
   isInstalledHere,
   queuePlaceText,
-  queueStarting,
   useQueuePaused,
   useQueuePosition
 } from '../state/installQueue'
-import { installPercent, useInstallProgress } from '../state/installs'
 import { host } from '../lib/host'
 import { useSettingsStore } from '../state/settings'
-import { useRomDownload } from '../state/streaming'
 import { useUiStore } from '../state/ui'
 import { PlatformBadge, RecompBadge } from './PlatformBadge'
 
@@ -48,6 +46,11 @@ export interface GameCardProps {
    * the store badge, which shows the store of the copy this card is.
    */
   copies?: number
+  /**
+   * Another copy of the game this card stands for, the one being downloaded (Library: a copy the card does not show):
+   * the cover bar follows its progress, and the queue marker its place when the card's own copy is not queued.
+   */
+  progressId?: string
   className?: string
 }
 
@@ -55,8 +58,9 @@ export interface GameCardProps {
  * 2:3 cover card (240x360u) with the platform badge bottom-right; scales 1.10 with a white/accent ring and
  * shadow when focused (design 2.5 / 6.3). Without a cover it shows a placeholder with the title. Focusing
  * the card sets ui.focusedGameId so the hero follows it. An uninstalled game (owned through a store account,
- * or no longer found by a rescan) is greyed with a "Not installed" marker, and a tracked install draws a thin
- * progress bar along the bottom edge (its own store subscription, so only that card re-renders); a game waiting in
+ * or no longer found by a rescan) is greyed with a "Not installed" marker; a game being downloaded is not greyed and
+ * draws a progress bar with its percent along the bottom edge (state/downloads.ts; its own store subscriptions, so
+ * only that card re-renders on a progress tick); a game waiting in
  * the install queue carries its place there instead of the marker (a pause glyph once paused). Memoised: a
  * focus change re-renders the focused and blurred cards only (through useFocusable), never the hundreds of
  * others in the library.
@@ -71,6 +75,7 @@ export const GameCard = memo(function GameCard({
   focusKey,
   showFavorite = true,
   copies,
+  progressId,
   className
 }: GameCardProps): ReactElement {
   const t = useT()
@@ -90,23 +95,24 @@ export const GameCard = memo(function GameCard({
       !!s.settings &&
       !artSourcesConfigured(s.settings)
   )
-  const install = useInstallProgress(game.installed ? null : game.id)
-  // A host ROM downloading to this PC (Streaming) draws the same bar: started from the cover menu, it shows here.
-  const romDownload = useRomDownload(game.id)
-  const downloading = !!game.remote && romDownload?.state === 'downloading'
-  const percent = downloading
-    ? romDownload.bytesTotal > 0
-      ? Math.max(0, Math.min(100, romDownload.percent))
-      : null
-    : installPercent(install)
+  const installedHere = isInstalledHere(game)
+  // The bar along the bottom of the cover (state/downloads.ts): a tracked store install, a host ROM downloading to
+  // this PC (Streaming), or the queue's active game before its first progress ("Starting", indeterminate). Read by the
+  // card's id, then the copy being downloaded (progressId), then the host copy a recompilation-only card downloads
+  // its original from (that card is playable already, so it keeps its place in the list).
+  const recompSourceId = useBusyRecompSourceId(recompOnlyKey(game) ? game.id : null)
+  const download = useCardDownload(game.id, installedHere, progressId, recompSourceId)
   // 1 = next in the install queue; 0 (downloading now, the bar shows it) and null draw no badge.
-  // An installed game of this PC is never treated as queued.
-  const queuePosition = useQueuePosition(game.id, isInstalledHere(game))
+  // An installed game of this PC is never treated as queued. The card's own place first, else the place of the copy
+  // it stands for in the Library's Downloads part (progressId): a waiting copy moves the card up, so the card shows
+  // that copy's "Queued · Nth" marker (and its pause glyph).
+  const ownPosition = useQueuePosition(game.id, installedHere)
+  const copyQueueId = progressId && progressId !== game.id ? progressId : null
+  const copyPosition = useQueuePosition(ownPosition === null ? copyQueueId : null)
+  const queuePosition = ownPosition ?? copyPosition
+  const queueId = ownPosition !== null ? game.id : copyPosition !== null ? copyQueueId : null
   // Paused in the queue: the marker shows a pause glyph (with the place of a waiting game).
-  const paused = useQueuePaused(queuePosition !== null ? game.id : null)
-  // Its turn came but no progress yet (a store hand-off, a host ROM download resuming): an indeterminate bar, not
-  // the "Not installed" marker.
-  const starting = queueStarting(queuePosition, game.remote ? romDownload : install)
+  const paused = useQueuePaused(queueId)
   const queuedText = queuePosition
     ? paused
       ? t('components.gameCard.pausedInQueue', { place: queuePlaceText(queuePosition) })
@@ -133,6 +139,7 @@ export const GameCard = memo(function GameCard({
       className={cx(
         'card',
         !playableHere(game) && 'card--uninstalled',
+        download && 'card--downloading',
         favorite && 'card--favorite',
         className
       )}
@@ -242,30 +249,64 @@ export const GameCard = memo(function GameCard({
           {copies}
         </span>
       ) : null}
-      {starting ? (
-        <span
-          className="card__progress card__progress--indeterminate"
-          role="progressbar"
-          aria-label={t('components.gameCard.starting')}
-        />
-      ) : downloading || (install && install.state !== 'failed') ? (
-        <span
-          className={cx('card__progress', percent === null && 'card__progress--indeterminate')}
-          style={percent === null ? undefined : ({ '--p': percent } as CSSProperties)}
-          role="progressbar"
-          aria-label={
-            downloading
-              ? t('components.gameCard.downloading')
-              : (install?.message ?? t('components.gameCard.installing'))
-          }
-          aria-valuenow={percent ?? undefined}
-          aria-valuemin={0}
-          aria-valuemax={100}
-        />
-      ) : null}
+      {download ? <CardProgress download={download} /> : null}
     </div>
   )
 })
+
+/** The label of a cover bar: what the download is doing, in the language shown. */
+function progressLabel(download: CardDownload, t: Translate): string {
+  switch (download.state) {
+    case 'starting':
+      return t('components.gameCard.starting')
+    case 'paused':
+      return t('components.gameCard.paused')
+    case 'downloading':
+      return download.kind === 'store'
+        ? (download.message ?? t('components.gameCard.downloading'))
+        : t('components.gameCard.downloading')
+    default:
+      return download.kind === 'store'
+        ? (download.message ?? t('components.gameCard.installing'))
+        : t('components.gameCard.downloading')
+  }
+}
+
+/**
+ * The download bar along the bottom of a cover: filled to the percent (indeterminate while unknown), muted while
+ * paused, with the percent at its right end (hidden on small covers, components.css).
+ */
+function CardProgress({ download }: { download: CardDownload }): ReactElement {
+  const t = useT()
+  const { percent } = download
+  const label = progressLabel(download, t)
+  const rounded = percent === null ? null : Math.round(percent)
+  const text =
+    rounded === null ? label : t('components.gameCard.progressPercent', { label, percent: rounded })
+  return (
+    <span
+      className={cx(
+        'card__progress',
+        percent === null && 'card__progress--indeterminate',
+        download.state === 'paused' && 'card__progress--paused'
+      )}
+      style={percent === null ? undefined : ({ '--p': percent } as CSSProperties)}
+      role="progressbar"
+      aria-label={label}
+      aria-valuetext={text}
+      title={text}
+      aria-valuenow={percent ?? undefined}
+      aria-valuemin={0}
+      aria-valuemax={100}
+    >
+      {rounded !== null ? (
+        <span className="card__progress-text" aria-hidden="true">
+          {t('components.gameCard.percent', { percent: rounded })}
+        </span>
+      ) : null}
+    </span>
+  )
+}
 
 export interface AddGamesTileProps {
   /** The row the tile sits in; the focus key is addGamesTileFocusKey(rowId). */

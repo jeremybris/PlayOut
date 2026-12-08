@@ -64,6 +64,7 @@ import { filterFolders, missingFoldersMessage } from '../../lib/libraryFolders'
 import { useStreamingStore } from '../../state/streaming'
 import { useModalOpen, useUiStore } from '../../state/ui'
 import { useInstallQueue } from '../../state/installQueue'
+import { downloadingKeyIds, useDownloadingKey } from '../../state/downloads'
 import { SettingsTab } from './SettingsTab'
 import { FiltersPill } from './FiltersPill'
 import { libraryPlatformFilters, type PlatformFilter } from '../../lib/platformFilters'
@@ -265,97 +266,125 @@ export function LibraryScreen(): ReactElement {
     () => tabGroupsOf(tabPool, everyCopy, showDuplicates),
     [tabPool, everyCopy, showDuplicates]
   )
-  const { shown, copies, shownOf, sizeOf, releaseOf, playersOf, reviewsOf, difficultyOf, hltbOf } =
-    useMemo(() => {
-      const {
-        kept,
-        sizeOfGroup,
-        releaseOfGroup,
-        playersOfGroup,
-        reviewsOfGroup,
-        difficultyOfGroup,
-        hltbOfGroup
-      } = filterTabGroups(tabGroups, tabPool, {
-        query: filters.query,
-        platforms: filters.platforms,
-        stores: filters.stores,
-        genres: filters.genres,
-        tags: filters.tags,
-        eras: filters.eras,
-        sizes: filters.sizes,
-        hltb: filters.hltb,
-        difficulty: filters.difficulty,
-        reviews: filters.reviews,
-        controls: filters.controls,
-        players: filters.players,
-        online: filters.online,
-        hidden: filters.hidden,
-        favorites: filters.favorites,
-        coop: filters.coop,
-        recomp: filters.recomp,
-        developers: filters.developers,
-        publishers: filters.publishers,
-        custom: filters.custom,
-        customFilters,
-        lanParty
-      })
-      const counts = new Map<string, number>()
-      const owners = new Map<string, string>()
-      for (const group of kept) {
-        if (group.copies.length > 1) counts.set(group.game.id, group.copies.length)
-        for (const copy of group.copies) owners.set(copy.id, group.game.id)
-      }
-      return {
-        shown: sortLibrary(
-          kept.map((g) => g.game),
-          filters.sort,
-          filters.sortReversed,
-          (game) => sizeOfGroup.get(game.id),
-          (game) => releaseOfGroup.get(game.id),
-          filters.playableFirst,
-          (game) => playersOfGroup.get(game.id),
-          (game) => reviewsOfGroup.get(game.id),
-          (game) => difficultyOfGroup.get(game.id) ?? gameDifficultyOf(game),
-          (game) => hltbOfGroup.get(game.id)
-        ),
-        sizeOf: sizeOfGroup,
-        releaseOf: releaseOfGroup,
-        playersOf: playersOfGroup,
-        reviewsOf: reviewsOfGroup,
-        difficultyOf: difficultyOfGroup,
-        hltbOf: hltbOfGroup,
-        copies: counts,
-        shownOf: owners
-      }
-    }, [
-      tabGroups,
-      tabPool,
-      filters.query,
-      filters.platforms,
-      filters.stores,
-      filters.hidden,
-      filters.genres,
-      filters.tags,
-      filters.favorites,
-      filters.coop,
-      filters.recomp,
-      filters.developers,
-      filters.publishers,
-      filters.eras,
-      filters.sizes,
-      filters.hltb,
-      filters.difficulty,
-      filters.reviews,
-      filters.controls,
-      filters.players,
-      filters.online,
-      filters.sort,
-      filters.sortReversed,
-      filters.playableFirst,
-      filters.custom,
+  // The games being downloaded and the waiting install queue (state/downloads.ts), in the queue's order: with the
+  // playable-first button on they lead the list as its Downloads part. The key changes only when a download starts,
+  // ends, pauses or fails, or the queue's order changes, never on a progress tick.
+  const downloadingKey = useDownloadingKey()
+  const {
+    shown,
+    copies,
+    shownOf,
+    downloading,
+    progressOf,
+    sizeOf,
+    releaseOf,
+    playersOf,
+    reviewsOf,
+    difficultyOf,
+    hltbOf
+  } = useMemo(() => {
+    const {
+      kept,
+      sizeOfGroup,
+      releaseOfGroup,
+      playersOfGroup,
+      reviewsOfGroup,
+      difficultyOfGroup,
+      hltbOfGroup
+    } = filterTabGroups(tabGroups, tabPool, {
+      query: filters.query,
+      platforms: filters.platforms,
+      stores: filters.stores,
+      genres: filters.genres,
+      tags: filters.tags,
+      eras: filters.eras,
+      sizes: filters.sizes,
+      hltb: filters.hltb,
+      difficulty: filters.difficulty,
+      reviews: filters.reviews,
+      controls: filters.controls,
+      players: filters.players,
+      online: filters.online,
+      hidden: filters.hidden,
+      favorites: filters.favorites,
+      coop: filters.coop,
+      recomp: filters.recomp,
+      developers: filters.developers,
+      publishers: filters.publishers,
+      custom: filters.custom,
       customFilters,
       lanParty
-    ])
+    })
+    const counts = new Map<string, number>()
+    const owners = new Map<string, string>()
+    for (const group of kept) {
+      if (group.copies.length > 1) counts.set(group.game.id, group.copies.length)
+      for (const copy of group.copies) owners.set(copy.id, group.game.id)
+    }
+    // Each download's card (a copy's download moves the card that stands for its game), first place kept; a card
+    // whose own id is not the one downloading (another copy) reads its bar by that copy's id (progressOf).
+    const downloading = new Map<string, number>()
+    const progressOf = new Map<string, string>()
+    downloadingKeyIds(downloadingKey).forEach((id, rank) => {
+      const card = owners.get(id) ?? id
+      if (!downloading.has(card)) downloading.set(card, rank)
+      if (card !== id && !progressOf.has(card)) progressOf.set(card, id)
+    })
+    return {
+      shown: sortLibrary(
+        kept.map((g) => g.game),
+        filters.sort,
+        filters.sortReversed,
+        (game) => sizeOfGroup.get(game.id),
+        (game) => releaseOfGroup.get(game.id),
+        filters.playableFirst,
+        (game) => playersOfGroup.get(game.id),
+        (game) => reviewsOfGroup.get(game.id),
+        (game) => difficultyOfGroup.get(game.id) ?? gameDifficultyOf(game),
+        (game) => hltbOfGroup.get(game.id),
+        filters.playableFirst ? downloading : undefined
+      ),
+      downloading: filters.playableFirst ? downloading : undefined,
+      progressOf,
+      sizeOf: sizeOfGroup,
+      releaseOf: releaseOfGroup,
+      playersOf: playersOfGroup,
+      reviewsOf: reviewsOfGroup,
+      difficultyOf: difficultyOfGroup,
+      hltbOf: hltbOfGroup,
+      copies: counts,
+      shownOf: owners
+    }
+  }, [
+    tabGroups,
+    tabPool,
+    filters.query,
+    filters.platforms,
+    filters.stores,
+    filters.hidden,
+    filters.genres,
+    filters.tags,
+    filters.favorites,
+    filters.coop,
+    filters.recomp,
+    filters.developers,
+    filters.publishers,
+    filters.eras,
+    filters.sizes,
+    filters.hltb,
+    filters.difficulty,
+    filters.reviews,
+    filters.controls,
+    filters.players,
+    filters.online,
+    filters.sort,
+    filters.sortReversed,
+    filters.playableFirst,
+    filters.custom,
+    customFilters,
+    lanParty,
+    downloadingKey
+  ])
   const sections = useMemo(
     () =>
       librarySections(
@@ -368,10 +397,12 @@ export function LibraryScreen(): ReactElement {
         (game) => playersOf.get(game.id),
         (game) => reviewsOf.get(game.id),
         (game) => difficultyOf.get(game.id) ?? gameDifficultyOf(game),
-        (game) => hltbOf.get(game.id)
+        (game) => hltbOf.get(game.id),
+        downloading
       ),
     [
       shown,
+      downloading,
       filters.sort,
       sizeOf,
       releaseOf,
@@ -773,6 +804,7 @@ export function LibraryScreen(): ReactElement {
                 onCardFocus={onCardFocus}
                 onEmpty={focusSearch}
                 copies={copies}
+                progressOf={progressOf}
                 sections={sections}
                 sort={filters.sort}
                 sortReversed={filters.sortReversed}

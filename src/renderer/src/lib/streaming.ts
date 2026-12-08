@@ -223,6 +223,20 @@ export function streamBusyLabel(
   return t('lib.streaming.connecting')
 }
 
+/**
+ * Of a recompilation-only game's sources (useRecompSources), the one with a ROM download or a queue place already, in
+ * the sources' order; undefined when none is busy.
+ */
+export function busyRecompSource<T extends { remoteId: string }>(
+  sources: readonly T[],
+  downloads: Readonly<Record<string, unknown>>,
+  entries: readonly { gameId: string }[]
+): T | undefined {
+  return sources.find(
+    (src) => !!downloads[src.remoteId] || entries.some((e) => e.gameId === src.remoteId)
+  )
+}
+
 /** A ROM download in progress (not yet done, failed or cancelled). */
 export function downloadRunning(progress: RomDownloadProgress | null | undefined): boolean {
   return progress?.state === 'downloading'

@@ -48,6 +48,8 @@
     "starting": "Iniciando",
     "downloading": "Descargando",
     "installing": "Instalando",
+    "percent": "{percent} %",
+    "progressPercent": "{label} · {percent} %",
     "addGames": "Añadir juegos",
     "coverSignIn": "Inicia sesión para ver portadas · Ajustes › Metadatos",
     "coverSignInTitle": "Inicia sesión en SteamGridDB en Ajustes › Metadatos para obtener esta portada"
