@@ -215,6 +215,11 @@ The wire contract is `ingame-helper/PROTOCOL.md` (authoritative); this is the ov
   processes and the game's modules: a source it could not read counts as anti-cheat). Tags that block are Free to
   Play, Competitive, eSports and MMO; a plain PvP tag (Filters > All Competitive) does not, as for PeerParty. The
   first press for a game waits up to 2 s (`SCAN_WAIT_MS`) for its folder scan, usually a few milliseconds.
+- **Launch options:** the gate checks the way the game was started (Play's chooser or the Play menu): the program
+  started is recorded with the session (`launchedExe`), its folder is scanned as well as the install folder, and an
+  anti-cheat bootstrapper (Halo MCC's normal start, `start_protected_game.exe`, `*_be.exe`, `*_eac.exe`) or a
+  program PlayOut cannot scan (WindowsApps) keeps the overlay out of the game. Halo MCC started without its
+  anti-cheat is judged on its own program.
 - **Injection:** `PlayOutIngame64.exe inject` loads `PlayOutOverlay64.dll` into the game (`LoadLibraryW` on a remote
   thread). The DLL patches the swap chain's Present / ResizeBuffers / Present1 vtable entries and the game's XInput
   and DirectInput 8 reads, then connects to a named pipe PlayOut opened for that injection: it checks the pipe's

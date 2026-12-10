@@ -46,7 +46,8 @@
     "launchFailed": "Could not launch {title}",
     "checkingUpdates": "Checking {title} for updates…",
     "updateFailed": "Could not update {title}",
-    "emulatorListFailed": "Could not read the emulator list"
+    "emulatorListFailed": "Could not read the emulator list",
+    "launchingOption": "Starting {title} ({option})…"
   },
   "recomp": {
     "squareLabel": "Recompilations",
@@ -107,7 +108,9 @@
     "playedVsMain": "Played / Main",
     "playedVsSolo": "Played / Solo",
     "rating": "{score} ({source})",
-    "ratingSource": { "gmr": "Final Score" },
+    "ratingSource": {
+      "gmr": "Final Score"
+    },
     "gmrAttribution": "Final Score from Game Mag Ratings by neurocontrarian; data: UVL (uvlist.net) and contributors, CC BY-NC 4.0",
     "players": {
       "label": "Players",
@@ -210,7 +213,9 @@
       "messageRecomp": "Remove {title} from your library? It can be added again from the recompilations browser.",
       "message": "Remove {title} from your library? The game's files are not deleted.",
       "confirm": "Remove"
-    }
+    },
+    "playOption": "Play: {option}",
+    "defaultOption": "Default"
   },
   "upgrades": {
     "label": "Upgrades",
@@ -358,10 +363,14 @@
       "players": "Players and controls",
       "time": "Time to beat, review score and difficulty",
       "settings": "Settings",
-      "artwork": "Artwork"
+      "artwork": "Artwork",
+      "launch": "Launch options"
     },
     "fields": {
-      "title": { "label": "Title", "reset": "Reset title" },
+      "title": {
+        "label": "Title",
+        "reset": "Reset title"
+      },
       "description": {
         "label": "Description",
         "reset": "Reset description",
@@ -503,6 +512,54 @@
         "resetFailed": "Could not reset the logo"
       }
     },
-    "imagesFilter": "Images"
+    "imagesFilter": "Images",
+    "launch": {
+      "steamDialog": "Ask Steam which version to start",
+      "steamDialogDescription": "Steam shows its own menu at Play (for games like Halo: MCC with or without anti-cheat). Outside Big Picture it may need a mouse or touch.",
+      "onPlay": "When I press Play",
+      "askEveryTime": "Ask every time",
+      "startOption": "Start {option}",
+      "source": {
+        "store": "From {store}",
+        "scan": "Found in the game folder",
+        "user": "Added by you"
+      },
+      "tool": "Tool",
+      "hidden": "Hidden",
+      "name": "Name",
+      "args": "Arguments",
+      "moveUp": "Move up",
+      "moveDown": "Move down",
+      "setDefault": "Use when I press Play",
+      "hide": "Hide this option",
+      "offer": "Offer when I press Play",
+      "changeProgram": "Change program",
+      "startIn": "Start in folder",
+      "isTool": "This is a tool, not the game",
+      "remove": "Remove",
+      "done": "Done",
+      "add": "Add a program",
+      "chooseProgram": "Choose the program to start",
+      "programsFilter": "Programs",
+      "find": "Find programs in the game folder",
+      "found_one": "Found {count} program",
+      "found_other": "Found {count} programs",
+      "findFailed": "Could not search the game folder."
+    }
+  },
+  "launchChooser": {
+    "title": "How do you want to start {title}?",
+    "remembered": "Default",
+    "always": "Always use this",
+    "resetNote": "You can change this later in the game's Edit sheet.",
+    "viaStore": "Starts through {store}",
+    "app": "Microsoft Store app",
+    "galaxyName": "{name} (GOG Galaxy)",
+    "rememberFailed": "Could not remember this choice. The game starts anyway.",
+    "hints": {
+      "launch": "Start",
+      "cancel": "Cancel",
+      "always": "Always use this"
+    }
   }
 }

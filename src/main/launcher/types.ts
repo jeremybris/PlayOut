@@ -39,9 +39,13 @@ export interface LauncherDeps {
   beforeGameLaunch?(game: Game, context: { streamed: boolean }): Promise<LaunchError | null>
 }
 
-/** How a game is started: the emulator picked in the Play menu; `streamed` = for a paired PC's stream. */
+/**
+ * How a game is started: the emulator picked in the Play menu, the launch option picked at Play or in the Play menu
+ * (shared/launch-options.ts; absent = the remembered choice, else the default); `streamed` = for a paired PC's stream.
+ */
 export interface LaunchOptions {
   emulatorId?: string
+  launchOptionId?: string
   streamed?: boolean
 }
 
@@ -50,6 +54,10 @@ export interface RunningGame {
   startedAt: string
   /** The spawned process, for games PlayOut started itself ('spawned' tracking). */
   pid?: number
+  /** The launch option the session was started with ('default' = the game's own launch). */
+  launchOptionId?: string
+  /** The program that launch started, when known (exec: the spawned file; uwp: the option's exe). */
+  launchedExe?: string
 }
 
 export interface LauncherService {
@@ -61,7 +69,16 @@ export interface LauncherService {
    * session): the running session ends first, the new one ends when `child` exits. `handoffDir` also counts the
    * processes under that folder as the game (PeerParty: an Xbox app game is started by Windows, not by `child`).
    */
-  track(game: Game, child: ChildProcess, options?: { handoffDir?: string; reason?: string }): void
+  track(
+    game: Game,
+    child: ChildProcess,
+    options?: {
+      handoffDir?: string
+      reason?: string
+      /** The launch option started (the remembered choice) and its program (RunningGame.launchOptionId/launchedExe). */
+      launched?: { optionId: string; exe?: string }
+    }
+  ): void
   /**
    * Close the game of the running session (a streamed game whose viewer left): `taskkill /T /F` on every process
    * the session counts as the game, then end the session once none is left. Resolves true when no session of

@@ -85,6 +85,8 @@ export interface TrackedLaunch {
   waitForWindow?: boolean
   /** Directory watched when the spawned process hands off to another process and exits (install or emulator dir). */
   handoffDir?: string
+  /** The launch option started and the program it ran (RunningGame.launchOptionId / launchedExe). */
+  launched?: { optionId: string; exe?: string }
 }
 
 export interface TrackedSession extends RunningGame {
@@ -151,6 +153,7 @@ interface Watch {
   treeIdentity: Map<number, { name: string; createdAt: number | null }>
   treeEverSeen: boolean
   handoffDir: string | null
+  launched: { optionId: string; exe?: string } | null
   onChildExit: ((code: number | null, signal: string | null) => void) | null
 }
 
@@ -203,6 +206,7 @@ class SessionTrackerImpl implements SessionTracker {
       treeIdentity: new Map(),
       treeEverSeen: false,
       handoffDir: launch.handoffDir ?? null,
+      launched: launch.launched ?? null,
       onChildExit: null
     }
     this.active = w
@@ -239,7 +243,14 @@ class SessionTrackerImpl implements SessionTracker {
   current(): TrackedSession | null {
     const w = this.active
     if (!w) return null
-    return { gameId: w.game.id, startedAt: w.session.startedAt, pid: w.pid, seen: w.seen }
+    return {
+      gameId: w.game.id,
+      startedAt: w.session.startedAt,
+      pid: w.pid,
+      seen: w.seen,
+      ...(w.launched ? { launchOptionId: w.launched.optionId } : {}),
+      ...(w.launched?.exe ? { launchedExe: w.launched.exe } : {})
+    }
   }
 
   end(options: { restore?: boolean; reason?: string } = {}): void {

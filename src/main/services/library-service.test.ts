@@ -7,7 +7,7 @@ vi.mock('../logger', () => ({
   createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() })
 }))
 
-import type { Game, ScannedGame } from '../../shared/types'
+import type { Game, LaunchOption, ScannedGame } from '../../shared/types'
 import { EventBus } from '../events'
 import { LibraryStore } from '../store/library-store'
 import { SessionsStore } from '../store/sessions-store'
@@ -1431,5 +1431,61 @@ describe('LibraryService: a recompilation added from the browser', () => {
     expect(service.addRecompEntryGame(input).id).toBe(card.id)
     service.mergeScan('rom', [])
     expect(service.getGame(card.id)).toBeTruthy()
+  })
+})
+
+describe('LibraryService launch options', () => {
+  const option = (id: string, source: 'store' | 'scan' = 'store'): LaunchOption => ({
+    id,
+    name: id,
+    spec: { kind: 'exec' as const, file: `C:\\G\\${id.replace(':', '_')}.exe`, args: [] },
+    isPlay: true,
+    source
+  })
+
+  it('replaces them when a scan reports them, keeps them when it does not, deletes them when empty', () => {
+    service.mergeScan('steam', [
+      scanned({ launchOptions: [option('gog:aaaaaaaaaa')], launchName: 'Launcher' })
+    ])
+    expect(service.getGame('steam:620')?.launchOptions?.map((o) => o.id)).toEqual([
+      'gog:aaaaaaaaaa'
+    ])
+    expect(service.getGame('steam:620')?.launchName).toBe('Launcher')
+    service.updateGame('steam:620', {
+      user: { launch: { defaultId: 'gog:aaaaaaaaaa', names: { default: 'L' } } }
+    })
+
+    // A rescan without the fields (a manual game's installed check) keeps them; the user's state is never touched.
+    service.mergeScan('steam', [scanned()])
+    expect(service.getGame('steam:620')?.launchOptions).toHaveLength(1)
+    expect(service.getGame('steam:620')?.user.launch).toEqual({
+      defaultId: 'gog:aaaaaaaaaa',
+      names: { default: 'L' }
+    })
+
+    service.mergeScan('steam', [
+      scanned({
+        launchOptions: [option('gog:aaaaaaaaaa'), option('gog:bbbbbbbbbb')],
+        launchName: 'Launcher'
+      })
+    ])
+    expect(service.getGame('steam:620')?.launchOptions).toHaveLength(2)
+    expect(service.getGame('steam:620')?.user.launch?.defaultId).toBe('gog:aaaaaaaaaa')
+
+    service.mergeScan('steam', [scanned({ launchOptions: [], launchName: '' })])
+    expect(service.getGame('steam:620')?.launchOptions).toBeUndefined()
+    expect(service.getGame('steam:620')?.launchName).toBeUndefined()
+    expect(service.getGame('steam:620')?.user.launch?.defaultId).toBe('gog:aaaaaaaaaa')
+  })
+
+  it('setLaunchOptions replaces the folder entries and keeps the store ones', () => {
+    service.mergeScan('steam', [
+      scanned({ launchOptions: [option('gog:aaaaaaaaaa'), option('scan:1111111111', 'scan')] })
+    ])
+    service.setLaunchOptions('steam:620', [option('scan:2222222222', 'scan')])
+    expect(service.getGame('steam:620')?.launchOptions?.map((o) => o.id)).toEqual([
+      'gog:aaaaaaaaaa',
+      'scan:2222222222'
+    ])
   })
 })

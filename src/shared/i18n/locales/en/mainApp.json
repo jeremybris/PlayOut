@@ -80,7 +80,9 @@
     "romFolderMissing": "ROM folder not found: {folder}",
     "exeMissing": "Executable not found: {path}",
     "steamLibraryFound_one": "{folder}: {count} game",
-    "steamLibraryFound_other": "{folder}: {count} games"
+    "steamLibraryFound_other": "{folder}: {count} games",
+    "notAFolder": "The game folder was not found: {path}",
+    "folderTooBroad": "{path} holds more than one game's files, so it is not searched. Add the program yourself."
   },
   "friends": {
     "inGame": "In a game"

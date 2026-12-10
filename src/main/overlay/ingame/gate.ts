@@ -1,4 +1,5 @@
-import { basename } from 'path'
+import { basename, dirname } from 'path'
+import { isAntiCheatLauncherName } from '../../../shared/anticheat-names'
 import {
   isXbox360BackwardCompatible,
   peerPartyBlockTags,
@@ -59,8 +60,11 @@ export type GateResult =
 export interface IngameGateDeps {
   log: Logger
   settings: () => Settings
-  /** The PlayOut game running now, if any (it is preferred when the program under the overlay is in its folder). */
-  running: () => { gameId: string } | null
+  /**
+   * The PlayOut game running now, if any (it is preferred when the program under the overlay is in its folder), with
+   * the launch option it was started with and the program that launch ran (shared/launch-options.ts).
+   */
+  running: () => { gameId: string; launchOptionId?: string; launchedExe?: string } | null
   /** A game as the library shows it (tag edits applied). */
   game: (id: string) => Game | undefined
   /** Every game as the library shows it. */
@@ -86,12 +90,30 @@ const inside = (file: string, dir: string): boolean => {
   return !!d && norm(file).startsWith(d + '/')
 }
 const WINDOWS_APPS = /(?:^|[\\/])windowsapps(?:[\\/]|$)/i
+/** Store clients a launch may start (GOG Galaxy, Battle.net, EA app, Ubisoft Connect, Epic, Steam): never the game. */
+const STORE_CLIENT =
+  /^(?:galaxyclient|battle\.net(?: launcher)?|eadesktop|ealauncher|origin|upc|ubisoftconnect|ubisoftgamelauncher|epicgameslauncher|steam)\.exe$/i
+const isStoreClient = (exe: string): boolean => STORE_CLIENT.test(basename(exe.replace(/\\/g, '/')))
 
-/** The library game the program `exe` (full path) belongs to: its exe, or a program inside its install folder. */
+/**
+ * The folder of a launched program outside the game's install folder that counts as the game's: deep enough not to
+ * be a drive or a top-level folder holding other programs (else only the exact program counts).
+ */
+function launchedDir(launchedExe: string): string | null {
+  const dir = norm(dirname(launchedExe))
+  return dir.split('/').filter(Boolean).length >= 3 ? dir : null
+}
+
+/**
+ * The library game the program `exe` (full path) belongs to: its exe, or a program inside its install folder. The
+ * running game also owns the program its launch option started (`launchedExe`) and, when that program lies outside
+ * the install folder, the programs beside it.
+ */
 export function gameOfExe(
   exe: string,
   running: Game | undefined,
-  games: () => Game[]
+  games: () => Game[],
+  launchedExe?: string
 ): Game | undefined {
   if (!exe || !/[\\/]/.test(exe)) return undefined
   const owns = (g: Game): boolean =>
@@ -99,12 +121,40 @@ export function gameOfExe(
     ((!!g.exePath && norm(g.exePath) === norm(exe)) ||
       (!!g.installDir && inside(exe, g.installDir)))
   if (running && owns(running)) return running
+  if (running && !running.remote && launchedExe && !isStoreClient(launchedExe)) {
+    if (norm(launchedExe) === norm(exe)) return running
+    const dir = launchedDir(launchedExe)
+    if (dir && !(running.installDir && inside(launchedExe, running.installDir)) && inside(exe, dir))
+      return running
+  }
   const all = games().filter(owns)
   // The exact exe first, then the deepest install folder.
   return (
     all.find((g) => g.exePath && norm(g.exePath) === norm(exe)) ??
     all.sort((a, b) => norm(b.installDir ?? '').length - norm(a.installDir ?? '').length)[0]
   )
+}
+
+/**
+ * The block the program a launch option started shows, else null: a program that starts the game under anti-cheat
+ * (EasyAntiCheat / BattlEye bootstrappers) or a packaged app's.
+ */
+export function launchedBlock(
+  launchedExe: string | undefined
+): { reason: GateReason; detail?: string } | null {
+  if (!launchedExe) return null
+  if (isAntiCheatLauncherName(launchedExe))
+    return { reason: 'anti-cheat', detail: basename(launchedExe) }
+  if (WINDOWS_APPS.test(launchedExe)) return { reason: 'windowsapps' }
+  return null
+}
+
+/** The folders checked for anti-cheat: the install folder, plus the launched program's own when it lies outside. */
+export function gateFolders(game: Game, launchedExe?: string): string[] {
+  const dirs = game.installDir ? [game.installDir] : []
+  if (launchedExe && !(game.installDir && inside(launchedExe, game.installDir)))
+    dirs.push(dirname(launchedExe))
+  return dirs
 }
 
 /** The block a game's own record shows, else null (no folder scan, nothing about the process). */
@@ -175,23 +225,23 @@ export function createIngameGate(deps: IngameGateDeps): IngameGate {
     | { state: 'done'; scan: AntiCheatScan }
     | { state: 'failed'; error: string }
   >()
-  const keyOf = (g: Game): string => `${g.id}|${norm(g.installDir ?? '')}`
+  const keyOf = (g: Game, dir: string): string => `${g.id}|${norm(dir)}`
   /** The running scans, to wait for on a press. */
   const running = new Map<string, Promise<void>>()
 
-  function startScan(game: Game): Promise<void> {
-    const key = keyOf(game)
+  function startScan(game: Game, dir: string): Promise<void> {
+    const key = keyOf(game, dir)
     const now = running.get(key)
     if (now) return now
-    if (scans.has(key) || !game.installDir) return Promise.resolve()
+    if (scans.has(key) || !dir) return Promise.resolve()
     scans.set(key, { state: 'running' })
     const started = Date.now()
     const work = (async () => {
       try {
-        const result = await scan(game.installDir!)
+        const result = await scan(dir)
         scans.set(key, { state: 'done', scan: result })
         log.info(
-          `ingame: scanned ${game.title} for anti-cheat in ${Date.now() - started} ms: ${result.names.join(', ') || 'none'}${result.complete ? '' : ' (incomplete)'}`
+          `ingame: scanned ${game.title} (${dir}) for anti-cheat in ${Date.now() - started} ms: ${result.names.join(', ') || 'none'}${result.complete ? '' : ' (incomplete)'}`
         )
       } catch (err) {
         scans.set(key, { state: 'failed', error: (err as Error)?.message ?? String(err) })
@@ -204,13 +254,13 @@ export function createIngameGate(deps: IngameGateDeps): IngameGate {
     return work
   }
 
-  /** The game's scan, started now if needed, waited for up to SCAN_WAIT_MS. */
-  async function scanned(game: Game): Promise<void> {
+  /** The folders' scans, started now if needed, waited for up to SCAN_WAIT_MS. */
+  async function scanned(game: Game, dirs: string[]): Promise<void> {
     let timer: ReturnType<typeof setTimeout> | null = null
     const late = new Promise<void>((resolve) => {
       timer = setTimeout(resolve, SCAN_WAIT_MS)
     })
-    await Promise.race([startScan(game), late])
+    await Promise.race([Promise.all(dirs.map((d) => startScan(game, d))), late])
     if (timer) clearTimeout(timer)
   }
 
@@ -221,22 +271,37 @@ export function createIngameGate(deps: IngameGateDeps): IngameGate {
     const exe = fg.exe && /[\\/]/.test(fg.exe) ? fg.exe : ''
     if (!exe) return no('no-exe')
     const running = deps.running()
-    const game = gameOfExe(exe, running ? deps.game(running.gameId) : undefined, deps.games)
+    const game = gameOfExe(
+      exe,
+      running ? deps.game(running.gameId) : undefined,
+      deps.games,
+      running?.launchedExe
+    )
     if (!game) return no('unknown-game', basename(exe))
     const record = recordBlock(game, settings, { program: target.program, exe })
     if (record) return no(record.reason, record.detail)
+    // The launch option actually started (never the game's default exe by assumption).
+    const launchedExe = running?.gameId === game.id ? running.launchedExe : undefined
+    const launched = launchedBlock(launchedExe)
+    if (launched) return no(launched.reason, launched.detail)
 
-    if (scans.get(keyOf(game))?.state !== 'done') await scanned(game)
-    const folder = scans.get(keyOf(game))
-    if (!folder || folder.state === 'running') {
-      log.info(
-        `ingame: ${game.title} is still being scanned for anti-cheat; the next press uses the answer`
-      )
-      return no('scan-pending')
+    // Every folder must be scanned and clean: the install folder, and the launched program's own when outside it.
+    // A folder that ships anti-cheat blocks whichever program of it was started.
+    const dirs = gateFolders(game, launchedExe)
+    if (!dirs.length) return no('no-folder')
+    if (dirs.some((d) => scans.get(keyOf(game, d))?.state !== 'done')) await scanned(game, dirs)
+    for (const dir of dirs) {
+      const folder = scans.get(keyOf(game, dir))
+      if (!folder || folder.state === 'running') {
+        log.info(
+          `ingame: ${game.title} is still being scanned for anti-cheat; the next press uses the answer`
+        )
+        return no('scan-pending')
+      }
+      if (folder.state === 'failed') return no('anti-cheat-unknown', folder.error)
+      if (folder.scan.names.length) return no('anti-cheat', folder.scan.names.join(', '))
+      if (!folder.scan.complete) return no('anti-cheat-unknown', 'incomplete scan')
     }
-    if (folder.state === 'failed') return no('anti-cheat-unknown', folder.error)
-    if (folder.scan.names.length) return no('anti-cheat', folder.scan.names.join(', '))
-    if (!folder.scan.complete) return no('anti-cheat-unknown', 'incomplete scan')
 
     const images = await deps.runningImages().catch(() => null)
     if (!images) return no('running-unknown')
@@ -265,8 +330,12 @@ export function createIngameGate(deps: IngameGateDeps): IngameGate {
       if (!settings.input.ingameOverlay) return
       const game = deps.game(gameId)
       if (!game) return
-      if (recordBlock(game, settings, { program: '', exe: game.exePath ?? null })) return
-      startScan(game)
+      const now = deps.running()
+      const launchedExe = now?.gameId === gameId ? now.launchedExe : undefined
+      if (recordBlock(game, settings, { program: '', exe: launchedExe ?? game.exePath ?? null }))
+        return
+      if (launchedBlock(launchedExe)) return
+      for (const dir of gateFolders(game, launchedExe)) void startScan(game, dir)
     }
   }
 }

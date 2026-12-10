@@ -10,6 +10,7 @@ import { promises as fs } from 'fs'
 import { z } from 'zod'
 import type { Game, MetadataCandidate, PowerAction, SettingsPatch } from '../../shared/types'
 import { recompInPlaceOf, recompToPlay, recompOnlyKey } from '../../shared/recomp-play'
+import { OPTION_ID_PATTERN, playChoices } from '../../shared/launch-options'
 import type { AccountsService } from '../accounts'
 import type { AchievementsService } from '../achievements/achievements-service'
 import type { InstallSizeService } from '../services/install-size'
@@ -224,7 +225,43 @@ const candidateSchema = z.object({
   platform: z.string().optional(),
   cover: z.string().optional()
 })
-const userPatchSchema = z.object({
+/** Launch option ids (shared/launch-options.ts OPTION_ID_PATTERN). */
+const optionIdSchema = z.string().regex(OPTION_ID_PATTERN)
+const absolutePathSchema = pathSchema.refine(
+  (p) => /^([a-zA-Z]:[\\/]|\\\\|\/)/.test(p),
+  'Not an absolute path'
+)
+const userLaunchOptionSchema = z
+  .object({
+    id: z.string().regex(/^user:[0-9a-f-]{8,40}$/),
+    name: z.string().trim().min(1).max(80),
+    spec: z
+      .object({
+        kind: z.literal('exec'),
+        file: absolutePathSchema,
+        args: z.array(z.string().max(500)).max(50),
+        cwd: absolutePathSchema.optional()
+      })
+      .strict(),
+    isPlay: z.boolean(),
+    source: z.literal('user')
+  })
+  .strict()
+/** The user's launch options state (GameUserData.launch); never the store's or the folder's entries themselves. */
+export const userLaunchSchema = z
+  .object({
+    added: z.array(userLaunchOptionSchema).max(20).optional(),
+    hidden: z.array(optionIdSchema).max(60).optional(),
+    names: z.record(optionIdSchema, z.string().trim().min(1).max(80)).optional(),
+    args: z.record(optionIdSchema, z.string().max(2000)).optional(),
+    order: z.array(optionIdSchema).max(80).optional(),
+    offered: z.array(optionIdSchema).max(60).optional(),
+    defaultId: optionIdSchema.optional(),
+    alwaysAsk: z.literal(true).optional(),
+    steamDialog: z.literal(true).optional()
+  })
+  .strict()
+export const userPatchSchema = z.object({
   favorite: z.boolean().optional(),
   hidden: z.boolean().optional(),
   completed: z.boolean().optional(),
@@ -233,6 +270,7 @@ const userPatchSchema = z.object({
       titleOverride: z.string().max(300).nullable().optional(),
       emulatorId: z.string().max(100).nullable().optional(),
       extraArgs: z.string().max(2000).nullable().optional(),
+      launch: userLaunchSchema.nullable().optional(),
       installSize: z.number().int().positive().max(1e15).nullable().optional(),
       customMedia: z.record(z.string(), z.string()).nullable().optional(),
       notes: z.string().max(5000).nullable().optional(),
@@ -708,9 +746,19 @@ export function createHandlers(s: AppServices): ApiHandlers {
         s.events.emit('launch:error', { gameId: game.id, error })
         return { ok: false, error }
       }
-      const opts = options
-        ? z.object({ emulatorId: z.string().max(100).optional() }).parse(options)
+      const parsed = options
+        ? z
+            .object({
+              emulatorId: z.string().max(100).optional(),
+              launchOptionId: optionIdSchema.optional()
+            })
+            .parse(options)
         : undefined
+      // A picked emulator or a recompilation starts what it starts: launch options are for PC games only.
+      const opts =
+        parsed && (parsed.emulatorId || game.launch.kind === 'emulator')
+          ? { ...(parsed.emulatorId ? { emulatorId: parsed.emulatorId } : {}) }
+          : parsed
       if (inPlace) {
         const started = await s.recomp.launchRecomp(game.id, inPlace)
         if (started.ok) return { ok: true, startedAt: new Date().toISOString() }
@@ -732,8 +780,38 @@ export function createHandlers(s: AppServices): ApiHandlers {
       }
       const result = await s.launcher.launch(game, opts)
       if (!result.ok && result.error)
-        s.events.emit('launch:error', { gameId: game.id, error: result.error })
+        s.events.emit('launch:error', {
+          gameId: game.id,
+          error: result.error,
+          ...(opts?.launchOptionId ? { launchOptionId: opts.launchOptionId } : {})
+        })
       return result
+    },
+    async setLaunchDefault(id, optionId) {
+      const game = s.library.requireGame(idSchema.parse(id))
+      const current = { ...(game.user.launch ?? {}) }
+      if (optionId === null) {
+        delete current.defaultId
+        current.alwaysAsk = true
+      } else {
+        const wanted = optionIdSchema.parse(optionId)
+        if (!playChoices(game).some((o) => o.id === wanted))
+          throw new Error(tMain('mainLauncher.optionGone', { title: game.title }))
+        current.defaultId = wanted
+        delete current.alwaysAsk
+      }
+      return libraryGame(
+        s.library.view(
+          s.library.updateGame(game.id, { user: { launch: current } }, { byUser: true })
+        )
+      )
+    },
+    async findLaunchPrograms(id) {
+      const game = s.library.requireGame(idSchema.parse(id))
+      if (game.source !== 'manual' || !game.installed || game.remote)
+        return libraryGame(s.library.view(game))
+      const options = await s.providers.manual.findPrograms(game)
+      return libraryGame(s.library.view(s.library.setLaunchOptions(game.id, options)))
     },
     async getRunningGame() {
       return s.launcher.running()
@@ -921,8 +999,18 @@ export function createHandlers(s: AppServices): ApiHandlers {
       return result.canceled || !result.filePaths[0] ? null : result.filePaths[0]
     },
     async chooseFile(options) {
+      const start = options?.defaultPath ? pathSchema.safeParse(options.defaultPath) : null
+      const defaultPath =
+        start?.success &&
+        (await fs.stat(start.data).then(
+          (st) => st.isDirectory(),
+          () => false
+        ))
+          ? start.data
+          : undefined
       const result = await showOpenDialog(win()!, {
         title: options?.title ?? tMain('mainDialogs.chooseFile'),
+        ...(defaultPath ? { defaultPath } : {}),
         // A Linux program has no .exe to filter on (most have no extension at all): every file is offered.
         filters:
           process.platform !== 'win32' &&

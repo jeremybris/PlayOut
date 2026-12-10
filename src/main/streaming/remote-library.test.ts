@@ -149,6 +149,30 @@ describe('hostOffer', () => {
     ).toBe(true)
   })
 
+  it('never offers launch options: exe paths and the user launch state stay on this PC', () => {
+    const [offered] = hostOffer([
+      {
+        ...steam,
+        launchName: 'Halo',
+        launchOptions: [
+          {
+            id: 'xbox:NoAntiCheat',
+            name: 'No AC',
+            spec: { kind: 'uwp', aumid: 'P!NoAntiCheat' },
+            isPlay: true,
+            source: 'store',
+            exePath: 'C:\\XboxGames\\Halo\\x.exe'
+          }
+        ],
+        user: { ...steam.user, launch: { defaultId: 'xbox:NoAntiCheat', steamDialog: true } }
+      }
+    ])
+    expect(offered).not.toHaveProperty('launchOptions')
+    expect(offered).not.toHaveProperty('launchName')
+    expect(offered.user).not.toHaveProperty('launch')
+    expect(JSON.stringify(offered)).not.toContain('NoAntiCheat')
+  })
+
   it('strips everything local to the host and keeps the user title', () => {
     const [offered] = hostOffer([steam])
     for (const key of [

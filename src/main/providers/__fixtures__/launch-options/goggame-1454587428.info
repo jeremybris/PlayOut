@@ -1,0 +1,7 @@
+{"gameId":"1454587428","name":"Fallout: New Vegas","playTasks":[
+ {"category":"launcher","isPrimary":true,"name":"Fallout: New Vegas","path":"FalloutNVLauncher.exe","type":"FileTask"},
+ {"category":"game","name":"Fallout: New Vegas (game only)","path":"FalloutNV.exe","workingDir":"","type":"FileTask"},
+ {"category":"document","name":"Manual","path":"Manual.pdf","type":"FileTask"},
+ {"category":"document","name":"Support","link":"https://www.gog.com/support","type":"URLTask"},
+ {"category":"game","name":"Escape","path":"..\\..\\evil.exe","type":"FileTask"}],
+ "supportTasks":[{"category":"tool","name":"G.E.C.K.","path":"GECK.exe","arguments":"-editor","type":"FileTask"}]}

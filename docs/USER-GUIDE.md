@@ -555,7 +555,25 @@ about the game:
   from the Visual Novel tag)"), else Medium; it also puts that back over a PlayOut cloud correction. A game Steam
   tags **Utilities** (a tool, not a game) has no level by default: it says "Default (N/A (Tools), from the Utilities
   tag)". N/A (Tools) is a label, not a choice; pick a level to put the game on one.
-- **Settings**: emulator (ROM games), extra launch arguments, install size, hide from library.
+- **Settings**: emulator (ROM games), extra launch arguments (ROM games; a PC game's are in **Launch options**),
+  install size, hide from library.
+- **Launch options** (PC games of this PC; not shown for ROMs, games of a paired PC, or on Android): the ways the game
+  can start (see _Games with more than one way to start_ below).
+  - **When I press Play**: _Ask every time_, or _Start <option>_ to always start that one without asking.
+  - The list: the game's normal start first, then the store's other entries (_GOG_, _Xbox_), programs found in the
+    game's folder (_Found in folder_) and your own (_Added by you_). Tools (editors, configuration programs) are
+    marked _Tool_. Press an entry to edit it: its name, its arguments (programs only), its place in the list
+    (**Move up** / **Move down**), **Start this when I press Play**, **Hide this option** (store and folder entries),
+    **Offer this when I press Play** (a program found in the folder is only offered once you switch this on), and
+    for your own entries **Change program**, **Start in folder**, **This is a tool, not a way to play** and
+    **Remove**.
+  - **Add a program** picks any program (a mod manager, a script extender); the file picker opens in the game's
+    folder.
+  - **Find programs** (games you added yourself) looks for other programs in the game's folder again.
+  - **Ask Steam which version to start** (Steam games): Play opens Steam's own launch menu (for example DirectX 11 or
+    DirectX 12) instead of starting the game at once. Off by default.
+  - Launch options stay on this PC: a paired PC never gets them, and playing a game streamed from this PC starts its
+    normal start (or the one you chose to always start).
 - **Artwork**: your own cover, hero and logo (section 6.3). Artwork stays on this PC and changes at once; it is not
   part of an edit.
 
@@ -650,6 +668,25 @@ game exits it restores and focuses its own window and adds the session to the ga
 and play count. A game that cannot be launched shows a dialog with the reason; for a missing emulator or
 core it names the files searched, links to the emulator's download page and offers a shortcut to Settings →
 Emulators (section 10.1).
+
+**Games with more than one way to start.** Some PC games can start in more than one way: Halo: The Master Chief
+Collection with or without its anti-cheat, Fallout: New Vegas through its launcher or the game alone, a game with a
+mod manager or a script extender. PlayOut reads the other ways from the store where it can: GOG games from the GOG
+installer's own entries (Galaxy's "Play" choices, tools such as an editor), Xbox / Game Pass games from the game's
+Microsoft Store entries and its `MicrosoftGame.config`, and for games you added yourself, a few other programs in the
+game's folder (offered once you switch them on). You can add any program yourself (Edit → Launch options).
+- When a game has more than one way to start, **Play** shows a short list: the game's normal start first. **A**
+  starts the one you are on, **B** closes the list without starting, and **Y** (or the **Always use this** switch,
+  then **A**) starts it and remembers it, so Play starts it at once next time. Change that, or go back to being
+  asked, in Edit → Launch options → **When I press Play**.
+- The **▾** menu (or **X**) of Play lists every way (_Play: <name>_; the remembered one is marked _Default_) and the
+  game's tools (an editor, a configuration program) with a wrench, so you can start another one without changing
+  your choice. A tool starts without play-time tracking.
+- PlayOut tracks the session of the way you chose as usual. The in-game overlay is put into a game only when the
+  program that was started is known to be free of anti-cheat; a way that starts the anti-cheat (or one PlayOut
+  cannot check) keeps the overlay out of the game, and the home button opens the overlay window as usual.
+- Co-Op, PeerParty and playing on another PC start the way you chose to remember, else the normal start (Co-Op
+  only when that way runs the game's own program, PeerParty only for a program in the game's folder).
 
 **Less memory while you play.** About 8 seconds after PlayOut steps aside for a game (or a stream), and while it sits
 in the tray (Settings → System → _Minimize to tray_, then closed), PlayOut unloads its main screen to free memory;

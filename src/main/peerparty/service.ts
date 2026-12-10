@@ -9,6 +9,7 @@ import {
   type PeerPartySession,
   type PeerPartyStatus
 } from '../../shared/peerparty'
+import { DEFAULT_OPTION_ID, rememberedRun } from '../../shared/launch-options'
 import type { Game, LaunchResult } from '../../shared/types'
 import type { EventBus } from '../events'
 import { safeHandoffDir } from '../launcher/launcher'
@@ -474,7 +475,11 @@ export function createPeerPartyService(deps: PeerPartyServiceDeps): PeerPartySer
             reason: verdict.reason ?? 'unknown'
           })
         )
-      const gameExe = verdict.exe
+      // The remembered launch option's program when it is one PeerParty can start (inside the scanned game folder).
+      const { run, optionId } = rememberedRun(game)
+      const optionExe =
+        run === game ? null : await resolvePeerPartyExe(run, exeIo).catch(() => null)
+      const gameExe = optionExe ?? verdict.exe
       const { tag } = await ensurePeerParty(
         {
           dir: root,
@@ -497,7 +502,7 @@ export function createPeerPartyService(deps: PeerPartyServiceDeps): PeerPartySer
         peerPartyExe: exePath,
         logsDir,
         gameExe,
-        game,
+        game: run,
         env: process.env,
         handoffDir: safeHandoffDir
       })
@@ -525,7 +530,8 @@ export function createPeerPartyService(deps: PeerPartyServiceDeps): PeerPartySer
       log.info(`PeerParty ${tag}: started ${game.title} (${gameExe}), pid ${child.pid}`)
       deps.launcher.track(game, child, {
         ...(game.installDir ? { handoffDir: game.installDir } : {}),
-        reason: 'PeerParty'
+        reason: 'PeerParty',
+        launched: { optionId, ...(optionId !== DEFAULT_OPTION_ID ? { exe: gameExe } : {}) }
       })
       const startedAt = new Date().toISOString()
       const session: PeerPartySession = {

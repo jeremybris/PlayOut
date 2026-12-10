@@ -260,7 +260,21 @@ export interface PlayOutApi {
   importEsde(): Promise<ImportResult>
 
   // --- launching -------------------------------------------------------------
-  launchGame(id: string, options?: { emulatorId?: string }): Promise<LaunchResult>
+  /**
+   * Start a game: with `emulatorId`, through that emulator; with `launchOptionId`, that launch option
+   * (shared/launch-options.ts); without either, the remembered choice, else the default.
+   */
+  launchGame(
+    id: string,
+    options?: { emulatorId?: string; launchOptionId?: string }
+  ): Promise<LaunchResult>
+  /**
+   * Remember (`optionId`) or forget (null: ask every time) the launch option Play starts. Only one of the game's play
+   * choices can be remembered.
+   */
+  setLaunchDefault(id: string, optionId: string | null): Promise<LibraryGame>
+  /** A PC game's other programs in its install folder, kept as suggested launch options (manual games only). */
+  findLaunchPrograms(id: string): Promise<LibraryGame>
   /** The game currently tracked as running, if any. */
   getRunningGame(): Promise<{ gameId: string; startedAt: string } | null>
 
@@ -334,6 +348,8 @@ export interface PlayOutApi {
   chooseFile(options?: {
     title?: string
     filters?: { name: string; extensions: string[] }[]
+    /** The folder the dialog opens in (ignored when it does not exist). */
+    defaultPath?: string
   }): Promise<string | null>
 
   // --- system ----------------------------------------------------------------
@@ -845,6 +861,8 @@ export const API_METHODS = [
   'updateEmulators',
   'importEsde',
   'launchGame',
+  'setLaunchDefault',
+  'findLaunchPrograms',
   'getRunningGame',
   'refreshMetadata',
   'searchMetadata',

@@ -1,4 +1,12 @@
-import type { ClientInfo, Platform, ScannedGame, Settings, SourceId } from '../../shared/types'
+import type {
+  ClientInfo,
+  Game,
+  LaunchOption,
+  Platform,
+  ScannedGame,
+  Settings,
+  SourceId
+} from '../../shared/types'
 import type { Logger } from '../logger'
 
 export interface ScanContext {
@@ -47,6 +55,8 @@ export interface ManualProvider extends GameProvider {
   addGame(input: ManualGameInput): Promise<ScannedGame>
   /** Find executables that look like games under a folder (Playnite-style heuristics). */
   scanFolder(folder: string): Promise<ScannedGame[]>
+  /** A game's other programs in its install folder, as suggested launch options (refuses too-broad folders). */
+  findPrograms(game: Pick<Game, 'installDir' | 'exePath' | 'launch'>): Promise<LaunchOption[]>
 }
 
 export interface RomProvider extends GameProvider {

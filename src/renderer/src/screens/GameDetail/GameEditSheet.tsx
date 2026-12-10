@@ -48,6 +48,10 @@ import { useStreamingStore } from '../../state/streaming'
 import { useUiStore } from '../../state/ui'
 import { GenresTagsField, GenresTagsSearch } from './GenresTagsField'
 import { PcSaveFolderRow } from './PcSaveFolderRow'
+import { LaunchOptionsSection } from './LaunchOptionsSection'
+import { showsLaunchOptions, tidyLaunchDraft } from '../../lib/launch-options'
+import { isEmptyLaunchState } from '@shared/launch-options'
+import type { GameLaunchUserData } from '@shared/types'
 import { useParkHold } from '../../hooks/useParkHold'
 
 const log = createLog('game-edit')
@@ -284,6 +288,8 @@ function EditForm({
   const [resets, setResets] = useState<ReadonlySet<MetadataEditField>>(() => new Set())
   const [emulatorId, setEmulatorId] = useState(game.user.emulatorId ?? '')
   const [args, setArgs] = useState(game.user.extraArgs ?? '')
+  const [launchDraft, setLaunchDraft] = useState<GameLaunchUserData>(() => game.user.launch ?? {})
+  const [launchGame, setLaunchGame] = useState<Game>(game)
   // The field shows the saved size rounded ("46 GB"); left as shown, it keeps the exact bytes the user entered.
   const [seededSize] = useState(() =>
     game.user.installSize ? formatBytes(game.user.installSize) : ''
@@ -477,6 +483,11 @@ function EditForm({
     if ((game.user.emulatorId ?? '') !== emulatorId) user.emulatorId = emulatorId || null
     const nextArgs = args.trim()
     if ((game.user.extraArgs ?? '') !== nextArgs) user.extraArgs = nextArgs || null
+    if (showLaunch) {
+      const nextLaunch = tidyLaunchDraft(launchDraft)
+      if (JSON.stringify(nextLaunch) !== JSON.stringify(tidyLaunchDraft(game.user.launch ?? {})))
+        user.launch = isEmptyLaunchState(nextLaunch) ? null : nextLaunch
+    }
     if (size.trim() !== seededSize) {
       const nextSize = parseSizeInput(size)
       if (Number.isNaN(nextSize)) {
@@ -536,7 +547,9 @@ function EditForm({
         ...system.emulators.map((e) => ({ value: e.id, label: e.label }))
       ]
     : []
-  const showArgs = game.launch.kind === 'exec' || game.launch.kind === 'emulator'
+  // PC games of this PC get the Launch options section, which holds the default entry's arguments too.
+  const showLaunch = showsLaunchOptions(game)
+  const showArgs = !showLaunch && (game.launch.kind === 'exec' || game.launch.kind === 'emulator')
   // Default ('') is no pick, so the game takes its Steam tag's level (Visual Novel, Casual, Free to Play, Relaxing,
   // Souls-like, Difficult), else Medium. Saved as the user's edit it also hides a cloud pick (an empty value hides the
   // cloud's, as for any field), which is how a game the cloud calls Hard goes back to its default here. A Utilities
@@ -877,6 +890,21 @@ function EditForm({
               onChange={setHidden}
             />
           </div>
+
+          {showLaunch ? (
+            <LaunchOptionsSection
+              game={launchGame}
+              draft={launchDraft}
+              onDraft={setLaunchDraft}
+              args={args}
+              onArgs={setArgs}
+              focusKey={fk}
+              onGame={(updated) => {
+                applyGame(updated)
+                setLaunchGame(updated)
+              }}
+            />
+          ) : null}
 
           <div className="gsheet__section">
             <div className="gsheet__title">{t('gameDetail.edit.sections.artwork')}</div>

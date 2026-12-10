@@ -31,8 +31,11 @@ import {
   Store,
   Trash2,
   Users,
+  Wrench,
   X
 } from 'lucide-react'
+import { rememberedChoice, resolveLaunchOptions } from '@shared/launch-options'
+import { optionLabel } from '../../lib/launch-options'
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactElement } from 'react'
 import { createPortal } from 'react-dom'
 import { effectiveEmulatorCommand } from '@shared/emulators'
@@ -101,6 +104,8 @@ export interface PlayMenuProps {
   onClose: () => void
   /** Launch, optionally with a specific emulator command id. */
   onPlay: (emulatorId?: string) => void
+  /** Start one of the game's launch options ("Play: <option>"), or one of its tools (`isTool`). */
+  onPlayOption?: (optionId: string, isTool: boolean) => void
   /** Install (or retry) through the store client. */
   onInstall: () => void
   /**
@@ -169,6 +174,7 @@ export function PlayMenu({
   anchor,
   onClose,
   onPlay,
+  onPlayOption,
   onInstall,
   queue,
   onCloseDetail,
@@ -492,6 +498,15 @@ export function PlayMenu({
       ? system.emulators.filter((e) => playsRecompFirst || e.id !== currentEmulator)
       : []
   const currentLabel = system?.emulators.find((e) => e.id === currentEmulator)?.label
+  // Launch options (shared/launch-options.ts): "Play: <option>" when there are two or more ways to start the game
+  // (the folder's suggested programs included: this is where they are found), and the game's tools.
+  const launchOptions =
+    onPlayOption && game.installed && !game.remote && game.launch.kind !== 'emulator'
+      ? resolveLaunchOptions(game).filter((o) => !o.hidden)
+      : []
+  const playOptions = launchOptions.filter((o) => o.isPlay)
+  const toolOptions = launchOptions.filter((o) => !o.isPlay)
+  const rememberedId = rememberedChoice(game)?.id
   const canOpenFolder =
     !!recompToPlay(game) || (game.installed && !!(game.exePath ?? game.romPath ?? game.installDir))
 
@@ -736,6 +751,33 @@ export function PlayMenu({
                       ) : undefined
                     }
                     onPress={() => onPlay(command.id)}
+                  />
+                ))}
+                {playOptions.length >= 2
+                  ? playOptions.map((option) => (
+                      <MenuItem
+                        key={option.id}
+                        focusKey={`${MENU_FOCUS_KEY}:opt:${option.id}`}
+                        icon={<Play />}
+                        label={t('gameDetail.playMenu.playOption', {
+                          option: optionLabel(game, option, t)
+                        })}
+                        trailing={
+                          option.id === rememberedId ? (
+                            <Chip>{t('gameDetail.playMenu.defaultOption')}</Chip>
+                          ) : undefined
+                        }
+                        onPress={() => onPlayOption?.(option.id, false)}
+                      />
+                    ))
+                  : null}
+                {toolOptions.map((option) => (
+                  <MenuItem
+                    key={option.id}
+                    focusKey={`${MENU_FOCUS_KEY}:opt:${option.id}`}
+                    icon={<Wrench />}
+                    label={optionLabel(game, option, t)}
+                    onPress={() => onPlayOption?.(option.id, true)}
                   />
                 ))}
                 {streaming

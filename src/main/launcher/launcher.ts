@@ -1,6 +1,15 @@
 import { execFile, spawn, type ChildProcess, type SpawnOptions } from 'child_process'
 import { dirname, extname, join } from 'path'
 import type { Game, LaunchError, LaunchResult, LaunchSpec } from '../../shared/types'
+import {
+  chosenOption,
+  DEFAULT_OPTION_ID,
+  gameWithOption,
+  optionExe,
+  resolveLaunchOptions,
+  tokenizeArgs,
+  type ResolvedLaunchOption
+} from '../../shared/launch-options'
 import type { EmulationService } from '../emulation/types'
 import type { EventBus } from '../events'
 import type { Logger } from '../logger'
@@ -329,28 +338,118 @@ export function createGameLauncher(deps: GameLauncherDeps): LauncherService {
     if (ran) endedAt.set(ran.emulatorId, { at: Date.now(), pid: ran.pid })
   })
 
-  function launch(game: Game, options?: LaunchOptions): Promise<LaunchResult> {
-    const blocked = deps.launchBlocked?.(game) ?? null
-    if (blocked) {
-      log.warn(`cannot launch ${game.title}: ${blocked}`)
-      return Promise.resolve({ ok: false, error: { kind: 'failed', message: blocked } })
+  /**
+   * The launch option a launch starts and the game as started with it (shared/launch-options.ts). Emulator games and
+   * a picked emulator never use launch options; an unknown option id refuses the launch.
+   */
+  function chooseRun(
+    game: Game,
+    options: LaunchOptions | undefined
+  ): { run: Game; chosen: ResolvedLaunchOption } | { error: LaunchError } {
+    if (game.launch.kind === 'emulator' || options?.emulatorId) {
+      return { run: game, chosen: resolveLaunchOptions(game)[0]! }
     }
-    const pending = starting.get(game.id)
+    const chosen = chosenOption(game, { launchOptionId: options?.launchOptionId })
+    if ('error' in chosen) {
+      return {
+        error: { kind: 'failed', message: tMain('mainLauncher.optionGone', { title: game.title }) }
+      }
+    }
+    return { run: gameWithOption(game, chosen, { streamed: options?.streamed === true }), chosen }
+  }
+
+  function launch(game: Game, options?: LaunchOptions): Promise<LaunchResult> {
+    const picked = chooseRun(game, options)
+    if ('error' in picked) {
+      log.warn(`cannot launch ${game.title}: ${picked.error.message}`)
+      return Promise.resolve({ ok: false, error: picked.error })
+    }
+    const { run, chosen } = picked
+    // A tool (a config utility, an editor) may start while the game runs or is being changed.
+    if (chosen.isPlay) {
+      const blocked = deps.launchBlocked?.(game) ?? null
+      if (blocked) {
+        log.warn(`cannot launch ${game.title}: ${blocked}`)
+        return Promise.resolve({ ok: false, error: { kind: 'failed', message: blocked } })
+      }
+    }
+    const key = chosen.isPlay ? game.id : `${game.id}#${chosen.id}`
+    const pending = starting.get(key)
     if (pending) {
       log.info(`${game.title} is already starting`)
       return pending
     }
-    const result = launchNow(game, options).finally(() => starting.delete(game.id))
-    starting.set(game.id, result)
+    const result = (
+      chosen.isPlay ? launchNow(run, chosen, options) : startTool(run, chosen)
+    ).finally(() => starting.delete(key))
+    starting.set(key, result)
     return result
   }
 
-  async function launchNow(game: Game, options?: LaunchOptions): Promise<LaunchResult> {
+  /** Start a game's tool: no play session, no PC saves step, the running game keeps running. */
+  async function startTool(game: Game, chosen: ResolvedLaunchOption): Promise<LaunchResult> {
+    const name = chosen.name ?? chosen.id
+    const plan = await planLaunch(game, undefined, emulation, log)
+    if ('error' in plan) {
+      log.warn(
+        `cannot start tool ${name} of ${game.title}: ${plan.error.kind}: ${plan.error.message}`
+      )
+      return { ok: false, error: plan.error }
+    }
+    log.info(`starting tool ${name} of ${game.title}`)
+    try {
+      if (plan.kind === 'uri') {
+        await io.openExternal(plan.uri)
+      } else {
+        const resolved = await resolveShortcut(io, plan, log)
+        if ('error' in resolved) return { ok: false, error: resolved.error }
+        const command = buildSpawnCommand(resolved.file, resolved.args)
+        if ('error' in command) return { ok: false, error: command.error }
+        const target = { ...plan, ...resolved }
+        try {
+          await spawnDetached(io, command, target, log)
+        } catch (err) {
+          if (!needsElevation(err, command)) throw err
+          const elevated = await startElevated(io, target)
+          if (!elevated.ok)
+            return {
+              ok: false,
+              error: {
+                kind: 'failed',
+                message: tMain('mainLauncher.toolFailed', {
+                  name,
+                  error: elevated.detail ?? tMain('mainLauncher.elevationFailed', { title: name })
+                })
+              }
+            }
+        }
+      }
+      return { ok: true }
+    } catch (err) {
+      const message = (err as Error).message || String(err)
+      log.error(`tool ${name} of ${game.title} failed: ${message}`)
+      return {
+        ok: false,
+        error: {
+          kind: 'failed',
+          message: tMain('mainLauncher.toolFailed', { name, error: message })
+        }
+      }
+    }
+  }
+
+  async function launchNow(
+    game: Game,
+    chosen: ResolvedLaunchOption,
+    options?: LaunchOptions
+  ): Promise<LaunchResult> {
     const plan = await planLaunch(game, options, emulation, log)
     if ('error' in plan) {
       log.warn(`cannot launch ${game.title}: ${plan.error.kind}: ${plan.error.message}`)
       return { ok: false, error: plan.error }
     }
+    if (chosen.id !== DEFAULT_OPTION_ID)
+      log.info(`${game.title}: starting launch option ${chosen.name ?? chosen.id} (${chosen.id})`)
     if (deps.beforeGameLaunch) {
       let refused: LaunchError | null = null
       try {
@@ -398,6 +497,9 @@ export function createGameLauncher(deps: GameLauncherDeps): LauncherService {
       let child: ChildProcess | undefined
       let pid: number | undefined
       let spawnedAt: number | undefined
+      // The program started, for the in-game overlay's gate (uwp: the option's or game's exe; uri: unknown).
+      let launchedExe: string | undefined =
+        game.launch.kind === 'uwp' ? (optionExe(chosen) ?? game.exePath) : undefined
       if (plan.kind === 'uri') {
         log.info(`launching ${game.title}: ${plan.uri}`)
         await io.openExternal(plan.uri)
@@ -407,6 +509,10 @@ export function createGameLauncher(deps: GameLauncherDeps): LauncherService {
         const command = buildSpawnCommand(resolved.file, resolved.args)
         if ('error' in command) return fail(command.error)
         const target = { ...plan, ...resolved }
+        // Only a launch option's own program: the default entry may start a store client (GOG Galaxy, Battle.net),
+        // whose folder must never count as the game's (the in-game overlay's gate judges the game's own exe then).
+        if (game.launch.kind === 'exec' && chosen.id !== DEFAULT_OPTION_ID)
+          launchedExe = resolved.file
         log.info(
           `launching ${game.title}: ${command.file} ${command.args.join(' ')} (cwd ${target.cwd ?? 'inherited'})`
         )
@@ -449,7 +555,8 @@ export function createGameLauncher(deps: GameLauncherDeps): LauncherService {
         runInBackground: plan.kind === 'spawn' ? plan.runInBackground : false,
         // An emulator comes up in front first, then PlayOut minimizes (store and Steam launches: at once, as before).
         waitForWindow: plan.kind === 'spawn' && game.launch.kind === 'emulator',
-        handoffDir: plan.kind === 'spawn' ? plan.handoffDir : undefined
+        handoffDir: plan.kind === 'spawn' ? plan.handoffDir : undefined,
+        launched: { optionId: chosen.id, ...(launchedExe ? { exe: launchedExe } : {}) }
       })
       return { ok: true, startedAt: session.startedAt }
     } catch (err) {
@@ -532,7 +639,8 @@ export function createGameLauncher(deps: GameLauncherDeps): LauncherService {
         game: { ...game, tracking: { mode: 'spawned' } },
         child,
         spawnedAt: Date.now(),
-        ...(handoffDir ? { handoffDir } : {})
+        ...(handoffDir ? { handoffDir } : {}),
+        ...(options?.launched ? { launched: options.launched } : {})
       })
     },
     running() {
@@ -541,7 +649,9 @@ export function createGameLauncher(deps: GameLauncherDeps): LauncherService {
         ? {
             gameId: current.gameId,
             startedAt: current.startedAt,
-            ...(current.pid !== undefined ? { pid: current.pid } : {})
+            ...(current.pid !== undefined ? { pid: current.pid } : {}),
+            ...(current.launchOptionId ? { launchOptionId: current.launchOptionId } : {}),
+            ...(current.launchedExe ? { launchedExe: current.launchedExe } : {})
           }
         : null
     },
@@ -860,36 +970,7 @@ async function startElevated(
   return { ok: true, pid }
 }
 
-/**
- * Split user-typed extra arguments like a Windows command line: whitespace separates arguments, double quotes
- * group them (quotes removed), `\"` is a literal quote. Other backslashes are kept as they are (paths).
- */
-export function tokenizeArgs(input: string): string[] {
-  const out: string[] = []
-  let current = ''
-  let inToken = false
-  let quoted = false
-  for (let i = 0; i < input.length; i++) {
-    const ch = input[i]
-    if (ch === '\\' && input[i + 1] === '"') {
-      current += '"'
-      inToken = true
-      i++
-    } else if (ch === '"') {
-      quoted = !quoted
-      inToken = true
-    } else if (!quoted && /\s/.test(ch)) {
-      if (inToken) out.push(current)
-      current = ''
-      inToken = false
-    } else {
-      current += ch
-      inToken = true
-    }
-  }
-  if (inToken) out.push(current)
-  return out
-}
+export { tokenizeArgs }
 
 /** Quote one argument the way CommandLineToArgvW expects (the convention Node itself uses for spawn). */
 export function quoteWindowsArg(arg: string): string {

@@ -8,6 +8,7 @@ import { ScanBars } from './components/ScanBars'
 import { Spinner } from './components/Spinner'
 import { LaunchErrorDialog } from './components/LaunchErrorDialog'
 import { PcSaveConflictDialog } from './components/PcSaveConflictDialog'
+import { LaunchChooser } from './components/LaunchChooser'
 import { ToastHost } from './components/Toast'
 import { ModalClosingContext, currentModalExitFallbackMs } from './hooks/modalClosing'
 import { useActionHandlers } from './hooks/useActionHandlers'
@@ -276,10 +277,17 @@ export default function App(): ReactElement {
     // The toasts' text is built when each event arrives (t() reads the language shown at that moment), by the same
     // formatters that show the notices kept while the page was parked (state/eventToasts.ts).
     const unsubscribe = [
-      api.on('launch:error', ({ gameId, error }) => {
+      api.on('launch:error', ({ gameId, error, launchOptionId }) => {
         log.warn(`launch failed for ${gameId}: ${error.kind} ${error.message}`)
         // Kept as a notice too when it came while the page loaded back from parking: then its toast says it.
-        showForNoticeEvent(() => openModal({ type: 'launch-error', gameId, error }))
+        showForNoticeEvent(() =>
+          openModal({
+            type: 'launch-error',
+            gameId,
+            error,
+            ...(launchOptionId ? { launchOptionId } : {})
+          })
+        )
       }),
       api.on('session:started', ({ gameId }) => {
         toast(t('app.sessionStarted', { title: titleOf(gameId) }), 'success')
@@ -568,8 +576,17 @@ function ModalView({ modal, onClose }: { modal: OpenModal; onClose: () => void }
     case 'launch-error':
       // A game the user added with a saves question open: the question itself (PC Saves).
       if (modal.error.kind === 'save-conflict')
-        return <PcSaveConflictDialog gameId={modal.gameId} error={modal.error} onClose={onClose} />
+        return (
+          <PcSaveConflictDialog
+            gameId={modal.gameId}
+            error={modal.error}
+            {...(modal.launchOptionId ? { launchOptionId: modal.launchOptionId } : {})}
+            onClose={onClose}
+          />
+        )
       return <LaunchErrorDialog gameId={modal.gameId} error={modal.error} onClose={onClose} />
+    case 'launch-chooser':
+      return <LaunchChooser gameId={modal.gameId} onClose={onClose} />
     case 'recomp':
       return (
         <RecompPage

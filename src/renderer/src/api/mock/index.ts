@@ -18,6 +18,7 @@ import {
 import { PC_PLATFORM, STORE_PLATFORMS } from '@shared/platforms'
 import { steamWorkshopUnknown } from '@shared/web-viewer'
 import { RECOMP_ACHIEVEMENTS_SOURCE, recompAchievementsFor } from '@shared/recomp-play'
+import { chosenOption, gameWithOption, playChoices } from '@shared/launch-options'
 import {
   STORE_SOURCES,
   type AccountStatus,
@@ -850,9 +851,13 @@ export function createMockApi(options: MockOptions = {}): PlayOutApi {
 
   // --- sessions -------------------------------------------------------------------
 
-  const launchFailed = (gameId: string, error: LaunchError): LaunchResult => {
+  const launchFailed = (
+    gameId: string,
+    error: LaunchError,
+    launchOptionId?: string
+  ): LaunchResult => {
     log(`launch of ${gameId} failed: ${error.message}`)
-    emitter.emit('launch:error', { gameId, error })
+    emitter.emit('launch:error', { gameId, error, ...(launchOptionId ? { launchOptionId } : {}) })
     return { ok: false, error }
   }
 
@@ -2053,13 +2058,69 @@ export function createMockApi(options: MockOptions = {}): PlayOutApi {
           })
         }
       }
+      // Launch options (as main's launcher): the one asked for, else the remembered choice, else the default.
+      let started: Game = game
+      if (game.launch.kind !== 'emulator' && !options?.emulatorId) {
+        const chosen = chosenOption(game, { launchOptionId: options?.launchOptionId })
+        if ('error' in chosen)
+          return launchFailed(id, {
+            kind: 'failed',
+            message: `${title} cannot be started that way any more: the launch option is gone. Choose another in the Play menu.`
+          })
+        started = gameWithOption(game, chosen, { streamed: false })
+        if (!chosen.isPlay) {
+          log(
+            `starting tool ${chosen.name ?? chosen.id} of ${title}: ${describeLaunch(started.launch)}`
+          )
+          return { ok: true }
+        }
+      }
       if (pcSaves.blocksLaunch(id))
-        return launchFailed(id, {
-          kind: 'save-conflict',
-          message: `The saves of ${title} changed on this PC and in the Emulation folder since they were last copied. Choose which to keep.`
-        })
-      log(`launch ${title}: ${describeLaunch(game.launch)}`)
+        return launchFailed(
+          id,
+          {
+            kind: 'save-conflict',
+            message: `The saves of ${title} changed on this PC and in the Emulation folder since they were last copied. Choose which to keep.`
+          },
+          options?.launchOptionId
+        )
+      log(`launch ${title}: ${describeLaunch(started.launch)}`)
       return { ok: true, startedAt: beginSession(game) }
+    },
+    async setLaunchDefault(id, optionId) {
+      const game = requireGame(id)
+      const launch = { ...(game.user.launch ?? {}) }
+      if (optionId === null) {
+        delete launch.defaultId
+        launch.alwaysAsk = true
+      } else {
+        if (!playChoices(game).some((o) => o.id === optionId))
+          throw new Error(`${game.title} has no launch option ${optionId}.`)
+        launch.defaultId = optionId
+        delete launch.alwaysAsk
+      }
+      game.user = { ...game.user, launch }
+      emitter.emit('library:changed', { reason: 'update', gameIds: [id] })
+      return view(game)
+    },
+    async findLaunchPrograms(id) {
+      const game = requireGame(id)
+      if (game.source !== 'manual' || !game.installDir) return view(game)
+      const dir = game.installDir
+      const stems = ['Launcher', 'Config']
+      game.launchOptions = [
+        ...(game.launchOptions ?? []).filter((o) => o.source === 'store'),
+        ...stems.map((stem, i) => ({
+          id: `scan:${(0xa1b2c3d4e5 + i).toString(16).padStart(10, '0')}`,
+          name: stem,
+          spec: { kind: 'exec' as const, file: `${dir}\\${stem}.exe`, args: [], cwd: dir },
+          isPlay: true,
+          source: 'scan' as const,
+          suggested: true as const
+        }))
+      ]
+      emitter.emit('library:changed', { reason: 'update', gameIds: [id] })
+      return view(game)
     },
     async getRunningGame() {
       return running ? { gameId: running.gameId, startedAt: running.startedAt } : null

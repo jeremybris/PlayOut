@@ -250,6 +250,12 @@ async function start(emit: (event: string, payload: unknown) => void): Promise<A
       void scan.run(['rom']).catch((err) => log.warn('ROM rescan failed', err))
   })
   Object.assign(handlers, {
+    // Launch options: Android starts apps and emulators, never other programs of a game's folder.
+    async findLaunchPrograms(id: string) {
+      const game = await base.getGame(id)
+      if (!game) throw new Error(`Unknown game ${id}`)
+      return game
+    },
     async getAppInfo() {
       return { ...(await base.getAppInfo()), platform: 'android' }
     },

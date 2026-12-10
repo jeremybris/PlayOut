@@ -1,5 +1,6 @@
 import { join, sep } from 'path'
 import { describe, expect, it } from 'vitest'
+import { rememberedRun } from '@shared/launch-options'
 import { findExes, rankExes, resolveCoopExe, type ExeSearchIo } from './exe'
 
 /** A fake folder tree: paths ending with "/" are folders. */
@@ -64,6 +65,36 @@ describe('resolveCoopExe', () => {
     const r = await resolveCoopExe({ installDir: root }, entry, undefined, tree)
     expect(r.exePath).toBe(join(root, 'Binaries', 'Win32', 'Borderlands2.exe'))
     expect(r.choices).toHaveLength(2)
+  })
+
+  it("puts the remembered launch option's exe first when it is the handler's", async () => {
+    const win64 = join(root, 'Binaries', 'Win64', 'Borderlands2.exe')
+    const game = {
+      launch: { kind: 'exec' as const, file: join(root, 'Launcher.exe'), args: [] },
+      launchOptions: [
+        {
+          id: 'scan:aaaaaaaaaa',
+          name: 'Borderlands 2 (64-bit)',
+          spec: { kind: 'exec' as const, file: win64, args: [] },
+          isPlay: true,
+          source: 'scan' as const
+        }
+      ],
+      user: { launch: { defaultId: 'scan:aaaaaaaaaa' } },
+      installed: true,
+      source: 'manual' as const,
+      installDir: root,
+      metadata: {},
+      tracking: { mode: 'none' as const }
+    }
+    const { run, optionId } = rememberedRun(game)
+    expect(optionId).toBe('scan:aaaaaaaaaa')
+    expect((await resolveCoopExe(run, entry, undefined, tree)).exePath).toBe(win64)
+    // Without a remembered choice the handler's own ranking stands.
+    const plain = rememberedRun({ ...game, user: {} }).run
+    expect((await resolveCoopExe(plain, entry, undefined, tree)).exePath).toBe(
+      join(root, 'Binaries', 'Win32', 'Borderlands2.exe')
+    )
   })
 
   it('uses the user choice while it exists', async () => {

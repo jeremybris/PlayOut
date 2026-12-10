@@ -10,5 +10,7 @@
   "elevationFailedWhy": "Could not start {title}: it needs administrator rights and the elevation prompt was declined or failed ({detail})",
   "executableMissing": "Executable not found: {path}",
   "emulatorMissing": "Emulator not found: {path}",
-  "romMissing": "ROM not found: {path}"
+  "romMissing": "ROM not found: {path}",
+  "optionGone": "{title} cannot be started that way any more: the launch option is gone. Choose another in the Play menu.",
+  "toolFailed": "Could not start {name}: {error}"
 }

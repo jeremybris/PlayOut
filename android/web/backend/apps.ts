@@ -140,6 +140,11 @@ export function createAndroidAppsProvider(deps: {
     // Windows: look for games in a folder of programs. Android apps are not files in folders.
     async scanFolder() {
       return []
+    },
+
+    // Launch options: an app has no other programs to start.
+    async findPrograms() {
+      return []
     }
   }
 }

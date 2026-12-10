@@ -215,20 +215,20 @@ describe('mock api', () => {
     const api = createMockApi({ search: '' })
     const { games, platforms } = await api.getLibrary()
 
-    // 37 installed samples plus the owned, not installed games of the signed-in Steam (3) and GOG (2) accounts.
-    expect(games).toHaveLength(42)
+    // 39 installed samples plus the owned, not installed games of the signed-in Steam (3) and GOG (2) accounts.
+    expect(games).toHaveLength(44)
     const bySource = (source: string): number => games.filter((g) => g.source === source).length
     expect(bySource('steam')).toBe(16)
     expect(bySource('epic')).toBe(3)
-    expect(bySource('gog')).toBe(5)
+    expect(bySource('gog')).toBe(6)
     expect(bySource('ea')).toBe(2)
     expect(bySource('battlenet')).toBe(2)
     expect(bySource('ubisoft')).toBe(1)
-    expect(bySource('xbox')).toBe(1)
+    expect(bySource('xbox')).toBe(2)
     expect(bySource('manual')).toBe(1)
     expect(bySource('rom')).toBe(11)
 
-    expect(new Set(games.map((g) => g.id)).size).toBe(42)
+    expect(new Set(games.map((g) => g.id)).size).toBe(44)
     expect(games.filter((g) => g.hidden)).toHaveLength(1)
     expect(games.filter((g) => !g.installed)).toHaveLength(6)
     expect(games.filter((g) => g.favorite)).toHaveLength(4)
@@ -303,7 +303,7 @@ describe('mock api', () => {
     // The installed samples were all played within the last month; the owned-only records carry the store's
     // own (older) last-played time.
     const played = games.filter((g) => g.lastPlayed && !g.owned)
-    expect(played.length).toBe(33)
+    expect(played.length).toBe(35)
     expect(games.filter((g) => g.lastPlayed && g.owned)).toHaveLength(2)
     for (const g of played) {
       const age = base - Date.parse(g.lastPlayed!)
@@ -460,10 +460,10 @@ describe('mock api', () => {
     )
 
     expect(result.added).toBe(1)
-    expect(result.updated).toBe(3)
+    expect(result.updated).toBe(4)
     expect(result.sources.find((s) => s.id === 'gog')).toMatchObject({
       name: 'GOG',
-      gameCount: 4,
+      gameCount: 5,
       client: { installed: true }
     })
     expect(result.sources.find((s) => s.id === 'ubisoft')).toMatchObject({
@@ -475,7 +475,7 @@ describe('mock api', () => {
     const library = await api.getLibrary()
     const cuphead = library.games.find((g) => g.title === 'Cuphead')!
     expect(cuphead.source).toBe('gog')
-    expect(library.games).toHaveLength(43)
+    expect(library.games).toHaveLength(45)
 
     // The scrape runs in the background after the scan.
     await vi.advanceTimersByTimeAsync(1_000)
@@ -949,7 +949,7 @@ describe('mock api', () => {
     expect(added.map((g) => g.title)).toEqual(['Noita', 'Dwarf Fortress'])
     await vi.advanceTimersByTimeAsync(2_000)
     expect((await api.getGame(added[0].id))?.media.cover).toContain('/881100/')
-    expect((await api.getLibrary()).games).toHaveLength(45)
+    expect((await api.getLibrary()).games).toHaveLength(47)
 
     await api.removeGame(game.id)
     expect(await api.getGame(game.id)).toBeNull()
@@ -1605,5 +1605,30 @@ describe('mock api', () => {
     expect(listed.filter((method) => !invokable.includes(method))).toEqual([])
     expect(listed.filter((method, i) => listed.indexOf(method) !== i)).toEqual([])
     expect(listed).not.toContain('on')
+  })
+})
+
+describe('mock api launch options', () => {
+  it('remembers a choice, starts options, and finds programs of a PC game', async () => {
+    const api = createMockApi({ search: '' })
+    const nv = 'gog:1454587428'
+    const errors: string[] = []
+    api.on('launch:error', (p) => errors.push(p.error.message))
+    expect((await api.getGame(nv))?.launchOptions).toHaveLength(2)
+    expect((await api.setLaunchDefault(nv, 'gog:5d1c0a9e3b')).user.launch).toEqual({
+      defaultId: 'gog:5d1c0a9e3b'
+    })
+    await expect(api.setLaunchDefault(nv, 'gog:8e2f47b1c6')).rejects.toThrow()
+    expect((await api.setLaunchDefault(nv, null)).user.launch).toEqual({ alwaysAsk: true })
+    expect(await api.launchGame(nv, { launchOptionId: 'gog:8e2f47b1c6' })).toEqual({ ok: true })
+    expect((await api.launchGame(nv, { launchOptionId: 'user:00000000' })).ok).toBe(false)
+    expect(errors[0]).toMatch(/launch option is gone/)
+
+    const manual = (await api.getLibrary()).games.find((g) => g.source === 'manual')!
+    const found = await api.findLaunchPrograms(manual.id)
+    expect(found.launchOptions?.map((o) => [o.source, o.suggested])).toEqual([
+      ['scan', true],
+      ['scan', true]
+    ])
   })
 })

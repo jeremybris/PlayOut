@@ -18,7 +18,7 @@ import { createIngameSession, type IngameSession } from './session'
 export interface IngameOverlayDeps {
   log: (name: string) => Logger
   settings: { get(): Settings; update(patch: SettingsPatch): unknown }
-  running: () => { gameId: string } | null
+  running: () => { gameId: string; launchOptionId?: string; launchedExe?: string } | null
   game: (id: string) => Game | undefined
   games: () => Game[]
   runningImages: () => Promise<Set<string> | null>

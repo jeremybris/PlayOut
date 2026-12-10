@@ -4,7 +4,8 @@
 import { promises as fs } from 'fs'
 import { basename, dirname, extname, join, resolve } from 'path'
 import { PC_PLATFORM } from '../../shared/platforms'
-import type { ScannedGame } from '../../shared/types'
+import { ANTICHEAT_NAME_PATTERNS } from '../../shared/anticheat-names'
+import type { Game, LaunchOption, ScannedGame } from '../../shared/types'
 import type { Logger } from '../logger'
 import type { LibraryService } from '../services/library-service'
 import { asArray, psQuote, runPowerShellJson } from '../system/powershell'
@@ -104,9 +105,7 @@ const EXCLUDED_NAME_PATTERNS: RegExp[] = [
   /ealink/i,
   /ubisoftconnect/i,
   /^uplay/i,
-  /anticheat/i,
-  /battleye/i,
-  /beservice/i,
+  ...ANTICHEAT_NAME_PATTERNS,
   /physx/i,
   /nvidia/i,
   /vigem/i,
@@ -837,7 +836,13 @@ function exeStem(exePath: string): string {
 function buildScannedGame(
   exePath: string,
   title: string,
-  options: { args?: string[]; cwd?: string; installDir?: string; icon?: string }
+  options: {
+    args?: string[]
+    cwd?: string
+    installDir?: string
+    icon?: string
+    launchOptions?: LaunchOption[]
+  }
 ): ScannedGame {
   const dir = dirname(exePath)
   return {
@@ -849,8 +854,59 @@ function buildScannedGame(
     exePath,
     launch: { kind: 'exec', file: exePath, args: options.args ?? [], cwd: options.cwd || dir },
     tracking: { mode: 'spawned' },
-    localMedia: options.icon ? { icon: options.icon } : undefined
+    localMedia: options.icon ? { icon: options.icon } : undefined,
+    ...(options.launchOptions ? { launchOptions: options.launchOptions } : {})
   }
+}
+
+/** How many other programs of a game folder are kept as launch options. */
+export const MAX_SCAN_OPTIONS = 6
+
+/**
+ * The other programs of a game folder as suggested launch options (the folder scan's ranking after the picked exe;
+ * excluded names such as anti-cheat, installers and store clients are never among them). Ids come from the path
+ * inside the folder, so they survive rescans.
+ */
+export function scanLaunchOptions(
+  folderName: string,
+  candidates: ExeCandidate[],
+  picked: string
+): LaunchOption[] {
+  const out: LaunchOption[] = []
+  for (const c of rankCandidates(folderName, candidates)) {
+    if (normalizePath(c.path) === normalizePath(picked)) continue
+    out.push({
+      id: 'scan:' + sha1Hex(c.relativePath.toLowerCase()).slice(0, 10),
+      name: exeStem(c.path),
+      spec: { kind: 'exec', file: c.path, args: [], cwd: dirname(c.path) },
+      isPlay: true,
+      source: 'scan',
+      suggested: true
+    })
+    if (out.length >= MAX_SCAN_OPTIONS) break
+  }
+  return out
+}
+
+/** A folder too broad to search for one game's programs: a drive or file-system root, the system and user roots. */
+export function tooBroadToSearch(dir: string): boolean {
+  const full = resolve(dir)
+  if (dirname(full) === full) return true
+  const norm = normalizePath(full)
+  const folders = knownFolders()
+  const roots = [
+    folders.userProfile,
+    folders.appData,
+    folders.localAppData,
+    folders.programData,
+    folders.programFiles,
+    folders.programFilesX86,
+    folders.publicDir,
+    process.env['SystemRoot'] || process.env['windir'] || '',
+    '/usr',
+    '/home'
+  ].filter(Boolean)
+  return roots.some((r) => normalizePath(resolve(r)) === norm)
 }
 
 export function createManualProvider(deps: ManualProviderDeps): ManualProvider {
@@ -909,10 +965,15 @@ export function createManualProvider(deps: ManualProviderDeps): ManualProvider {
       }
     }
 
-    const picks: { dir: string; exe: ExeCandidate }[] = []
+    const picks: { dir: string; exe: ExeCandidate; options: LaunchOption[] }[] = []
     for (const group of groups.values()) {
       const exe = pickExecutable(basename(group.dir), group.candidates)
-      if (exe) picks.push({ dir: group.dir, exe })
+      if (exe)
+        picks.push({
+          dir: group.dir,
+          exe,
+          options: scanLaunchOptions(basename(group.dir), group.candidates, exe.path)
+        })
       else
         log.debug(
           `scanFolder: no game executable among ${group.candidates.length} file(s) in ${group.dir}`
@@ -932,8 +993,27 @@ export function createManualProvider(deps: ManualProviderDeps): ManualProvider {
       log.debug(
         `scanFolder: ${title} -> ${pick.exe.relativePath} (${Math.round(pick.exe.size / 1024)} KB) in ${pick.dir}`
       )
-      return buildScannedGame(pick.exe.path, title, { installDir: pick.dir, icon: info.icon })
+      return buildScannedGame(pick.exe.path, title, {
+        installDir: pick.dir,
+        icon: info.icon,
+        launchOptions: pick.options
+      })
     })
+  }
+
+  /** A PC game's other programs, found in its folder on request (Find programs in the game folder). */
+  async function findPrograms(
+    game: Pick<Game, 'installDir' | 'exePath' | 'launch'>
+  ): Promise<LaunchOption[]> {
+    const dir = game.installDir
+    if (!dir || !(await isDirectory(dir)))
+      throw new Error(tMain('mainApp.scan.notAFolder', { path: dir ?? '' }))
+    if (tooBroadToSearch(dir)) throw new Error(tMain('mainApp.scan.folderTooBroad', { path: dir }))
+    const picked = game.launch.kind === 'exec' ? game.launch.file : (game.exePath ?? '')
+    const candidates = await collectExecutables(dir, MAX_SCAN_DEPTH)
+    const options = scanLaunchOptions(basename(dir), candidates, picked)
+    log.info(`findPrograms: ${options.length} program(s) among ${candidates.length} in ${dir}`)
+    return options
   }
 
   return {
@@ -969,6 +1049,7 @@ export function createManualProvider(deps: ManualProviderDeps): ManualProvider {
       return result
     },
     addGame,
-    scanFolder
+    scanFolder,
+    findPrograms
   }
 }

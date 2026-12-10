@@ -634,6 +634,15 @@ describe('createGameLauncher.track', () => {
     // A drive root is never a hand-off folder (unrelated processes would keep the session open).
     launcher.track(makeGame({ id: 'c' }), child, { handoffDir: 'D:\\' })
     expect(tracker.launches[2]!.handoffDir).toBeUndefined()
+    // The remembered launch option a Co-Op or PeerParty start used is recorded on the session.
+    launcher.track(makeGame({ id: 'd' }), child, {
+      launched: { optionId: 'gog:aaaaaaaaaa', exe: 'D:\\G\\game.exe' }
+    })
+    expect(tracker.launches[3]!.launched).toEqual({
+      optionId: 'gog:aaaaaaaaaa',
+      exe: 'D:\\G\\game.exe'
+    })
+    expect(tracker.launches[0]!.launched).toBeUndefined()
     launcher.dispose()
   })
 })
@@ -1225,7 +1234,10 @@ describe.skipIf(!haveNotepad)('launcher integration (notepad.exe)', () => {
       expect(launcher.running()).toEqual({
         gameId: game.id,
         startedAt: result.startedAt,
-        pid: expect.any(Number)
+        pid: expect.any(Number),
+        // The launch option started (the game's own launch); the default entry records no program (it may be a
+        // store client), so the in-game overlay's gate judges the game's own exe.
+        launchOptionId: 'default'
       })
 
       await waitUntil(
@@ -1594,5 +1606,239 @@ describe('the before-launch hook', () => {
     expect(beforeLaunch).not.toHaveBeenCalled()
     // Not an emulator: PlayOut minimizes as soon as the game runs, as before.
     expect(tracker.launches[0].waitForWindow).toBe(false)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Launch options (shared/launch-options.ts)
+// ---------------------------------------------------------------------------
+
+describe('createGameLauncher launch options', () => {
+  // eslint-disable-next-line @typescript-eslint/explicit-function-return-type
+  function setup(extra: Partial<Parameters<typeof createGameLauncher>[0]> = {}) {
+    const dir = mkdtempSync(join(tmpdir(), 'playout-options-'))
+    const files = {
+      launcher: join(dir, 'FalloutNVLauncher.exe'),
+      game: join(dir, 'FalloutNV.exe'),
+      geck: join(dir, 'GECK.exe')
+    }
+    for (const f of Object.values(files)) writeFileSync(f, 'x')
+    const tracker = fakeTracker()
+    const spawns: { file: string; args: readonly string[]; cwd?: string }[] = []
+    const opened: string[] = []
+    const before: string[] = []
+    const launcher = createGameLauncher({
+      emulation: noEmulation(),
+      tracker,
+      log: collectingLog(),
+      beforeGameLaunch: async (game) => {
+        before.push(game.id)
+        return null
+      },
+      io: {
+        spawn: (file: string, args: readonly string[], options: SpawnOptions) => {
+          spawns.push({ file, args, cwd: options.cwd as string | undefined })
+          return fakeChild(5000 + spawns.length, 'spawn')
+        },
+        async openExternal(uri) {
+          opened.push(uri)
+        }
+      },
+      ...extra
+    })
+    const game = makeGame({
+      id: 'gog:1454587428',
+      source: 'gog',
+      installDir: dir,
+      exePath: files.launcher,
+      launch: { kind: 'exec', file: files.launcher, args: [], cwd: dir },
+      tracking: { mode: 'installDir', installDir: dir },
+      launchOptions: [
+        {
+          id: 'gog:aaaaaaaaaa',
+          name: 'Game only',
+          spec: { kind: 'exec', file: files.game, args: ['-nolauncher'], cwd: dir },
+          isPlay: true,
+          source: 'store'
+        },
+        {
+          id: 'gog:bbbbbbbbbb',
+          name: 'G.E.C.K.',
+          spec: { kind: 'exec', file: files.geck, args: ['-editor'], cwd: dir },
+          isPlay: false,
+          source: 'store'
+        },
+        {
+          id: 'xbox:NoAntiCheat',
+          name: 'No AC',
+          spec: { kind: 'uwp', aumid: 'Pkg_x!NoAntiCheat' },
+          isPlay: true,
+          source: 'store',
+          exePath: 'C:\\XboxGames\\X\\Content\\NoAC.exe'
+        }
+      ]
+    })
+    return {
+      dir,
+      files,
+      tracker,
+      spawns,
+      opened,
+      before,
+      launcher,
+      game,
+      dispose: () => {
+        launcher.dispose()
+        rmSync(dir, { recursive: true, force: true })
+      }
+    }
+  }
+
+  it('starts the chosen option with its file, arguments and folder, and records it on the session', async () => {
+    const t = setup()
+    try {
+      const game = { ...t.game, user: { launch: { args: { 'gog:aaaaaaaaaa': '-windowed' } } } }
+      expect((await t.launcher.launch(game, { launchOptionId: 'gog:aaaaaaaaaa' })).ok).toBe(true)
+      expect(t.spawns[0]).toEqual({
+        file: t.files.game,
+        args: ['-nolauncher', '-windowed'],
+        cwd: t.dir
+      })
+      expect(t.tracker.launches[0]!.launched).toEqual({
+        optionId: 'gog:aaaaaaaaaa',
+        exe: t.files.game
+      })
+      expect(t.tracker.launches[0]!.game.id).toBe(game.id)
+      expect(t.before).toEqual([game.id])
+    } finally {
+      t.dispose()
+    }
+  })
+
+  it('refuses an unknown option and starts nothing', async () => {
+    const t = setup()
+    try {
+      const result = await t.launcher.launch(t.game, { launchOptionId: 'user:deadbeef-0000' })
+      expect(result.ok).toBe(false)
+      expect(result.error?.message).toMatch(/launch option is gone/)
+      expect(t.spawns).toEqual([])
+      expect(t.tracker.calls).toEqual([])
+    } finally {
+      t.dispose()
+    }
+  })
+
+  it('starts a tool without a session or the saves step, even while the game runs or is blocked', async () => {
+    const t = setup({ launchBlocked: () => 'An upgrade is changing this game.' })
+    try {
+      t.tracker.start({ game: makeGame({ id: 'steam:1' }) })
+      expect(await t.launcher.launch(t.game, { launchOptionId: 'gog:bbbbbbbbbb' })).toEqual({
+        ok: true
+      })
+      expect(t.spawns[0]).toMatchObject({ file: t.files.geck, args: ['-editor'] })
+      expect(t.tracker.calls).toEqual(['start:steam:1'])
+      expect(t.before).toEqual([])
+      // A play option is still refused while blocked.
+      expect((await t.launcher.launch(t.game, { launchOptionId: 'gog:aaaaaaaaaa' })).ok).toBe(false)
+    } finally {
+      t.dispose()
+    }
+  })
+
+  it('starts the remembered choice without an id; a stream does too, even with "ask every time"', async () => {
+    const t = setup()
+    try {
+      const game = {
+        ...t.game,
+        user: { launch: { defaultId: 'gog:aaaaaaaaaa', alwaysAsk: true as const } }
+      }
+      await t.launcher.launch(game)
+      await t.launcher.launch(game, { streamed: true })
+      expect(t.spawns.map((s) => s.file)).toEqual([t.files.game, t.files.game])
+      await t.launcher.launch(t.game)
+      expect(t.spawns[2]!.file).toBe(t.files.launcher)
+      // The default entry records no program: it may be a store client (the gate judges the game's own exe).
+      expect(t.tracker.launches[2]!.launched).toEqual({ optionId: 'default' })
+    } finally {
+      t.dispose()
+    }
+  })
+
+  it('never records a store client started by the default entry (GOG Galaxy) as the launched program', async () => {
+    const t = setup()
+    try {
+      const galaxy = join(t.dir, 'GalaxyClient.exe')
+      writeFileSync(galaxy, 'x')
+      const game = {
+        ...t.game,
+        launch: {
+          kind: 'exec' as const,
+          file: galaxy,
+          args: ['/command=runGame', '/gameId=1454587428'],
+          cwd: t.dir
+        }
+      }
+      expect((await t.launcher.launch(game)).ok).toBe(true)
+      expect(t.spawns[0]!.file).toBe(galaxy)
+      expect(t.tracker.launches[0]!.launched).toEqual({ optionId: 'default' })
+    } finally {
+      t.dispose()
+    }
+  })
+
+  it('starts the default entry, not a tool the user ordered first, when no choice is remembered', async () => {
+    const t = setup()
+    try {
+      const game = {
+        ...t.game,
+        user: {
+          launch: {
+            order: ['gog:bbbbbbbbbb', 'default', 'gog:aaaaaaaaaa'],
+            alwaysAsk: true as const
+          }
+        }
+      }
+      expect((await t.launcher.launch(game, { streamed: true })).ok).toBe(true)
+      expect(t.spawns.map((s) => s.file)).toEqual([t.files.launcher])
+      expect(t.tracker.launches[0]!.launched).toEqual({ optionId: 'default' })
+    } finally {
+      t.dispose()
+    }
+  })
+
+  it('starts a uwp option through its AppsFolder id and records its exe', async () => {
+    const t = setup()
+    try {
+      await t.launcher.launch(t.game, { launchOptionId: 'xbox:NoAntiCheat' })
+      expect(t.spawns[0]!.file.toLowerCase()).toMatch(/explorer\.exe$/)
+      expect(t.spawns[0]!.args).toContain('shell:AppsFolder\\Pkg_x!NoAntiCheat')
+      expect(t.tracker.launches[0]!.launched).toEqual({
+        optionId: 'xbox:NoAntiCheat',
+        exe: 'C:\\XboxGames\\X\\Content\\NoAC.exe'
+      })
+      expect(t.tracker.launches[0]!.game.tracking).toEqual({
+        mode: 'uwp',
+        packageFamilyName: 'Pkg_x'
+      })
+    } finally {
+      t.dispose()
+    }
+  })
+
+  it("opens Steam's launch menu when the game asks for it, but not for a stream", async () => {
+    const t = setup()
+    try {
+      const steam = makeGame({
+        id: 'steam:976730',
+        source: 'steam',
+        launch: { kind: 'uri', uri: 'steam://rungameid/976730' },
+        user: { launch: { steamDialog: true } }
+      })
+      await t.launcher.launch(steam)
+      await t.launcher.launch(steam, { streamed: true })
+      expect(t.opened).toEqual(['steam://launch/976730/Dialog', 'steam://rungameid/976730'])
+    } finally {
+      t.dispose()
+    }
   })
 })

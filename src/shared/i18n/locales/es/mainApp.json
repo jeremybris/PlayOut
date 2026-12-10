@@ -80,7 +80,9 @@
     "romFolderMissing": "No se encontró la carpeta de ROM: {folder}",
     "exeMissing": "No se encontró el ejecutable: {path}",
     "steamLibraryFound_one": "{folder}: {count} juego",
-    "steamLibraryFound_other": "{folder}: {count} juegos"
+    "steamLibraryFound_other": "{folder}: {count} juegos",
+    "notAFolder": "No se encontró la carpeta del juego: {path}",
+    "folderTooBroad": "{path} contiene archivos de más de un juego, así que no se busca en ella. Añade el programa tú mismo."
   },
   "friends": {
     "inGame": "En un juego"

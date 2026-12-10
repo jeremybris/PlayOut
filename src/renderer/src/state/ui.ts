@@ -15,7 +15,10 @@ export type Modal =
   | { type: 'search' }
   /** `focus`: 'downloads' opens on the install queue's list (the system bar's Downloads item); else the tiles. */
   | { type: 'quickpanel'; focus?: 'downloads' }
-  | { type: 'launch-error'; gameId: string; error: LaunchError }
+  /** `launchOptionId`: the launch option that failed (the PC-saves question starts the same one once answered). */
+  | { type: 'launch-error'; gameId: string; error: LaunchError; launchOptionId?: string }
+  /** "How do you want to start <game>?" (components/LaunchChooser): the game's launch options at Play. */
+  | { type: 'launch-chooser'; gameId: string }
   /**
    * The game's Recompilation page (screens/Recomp): its native PC ports, which one to use, install / update / play.
    * `focus`: 'files' opens on the game files it still needs (the UP button's launch asked for them).
@@ -331,6 +334,8 @@ function sameModal(a: Modal, b: Modal): boolean {
       return a.section === (b as Extract<Modal, { type: 'settings' }>).section
     case 'recomp':
       return a.gameId === (b as Extract<Modal, { type: 'recomp' }>).gameId
+    case 'launch-chooser':
+      return a.gameId === (b as Extract<Modal, { type: 'launch-chooser' }>).gameId
     case 'steam-dlc': {
       const other = b as Extract<Modal, { type: 'steam-dlc' }>
       return a.gameId === other.gameId && a.mode === other.mode

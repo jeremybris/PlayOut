@@ -8,6 +8,7 @@ import type {
 } from '@shared/types'
 import { existsSync, promises as fs } from 'fs'
 import { dirname, join, parse } from 'path'
+import { DEFAULT_OPTION_ID, rememberedRun } from '@shared/launch-options'
 import type { EventBus } from '../events'
 import type { LauncherService } from '../launcher/types'
 import type { Logger } from '../logger'
@@ -213,7 +214,7 @@ export function createCoopService(deps: CoopServiceDeps): CoopService {
     const game = gameOf(gameId)
     const entry = await entryFor(game)
     const setup = game.user.coop
-    const exe = await resolveCoopExe(game, entry, setup?.exePath)
+    const exe = await resolveCoopExe(rememberedRun(game).run, entry, setup?.exePath)
     let devices: CoopDevice[] = []
     let screens: CoopScreen[] = []
     let deviceError: string | null = null
@@ -284,7 +285,9 @@ export function createCoopService(deps: CoopServiceDeps): CoopService {
       // What is missing (a controller, the exe) is said before anything is downloaded or extracted.
       await prepareHelper()
       const setup = game.user.coop
-      const exe = await resolveCoopExe(game, entry, setup?.exePath)
+      // The remembered launch option's exe comes first when it is one the handler runs.
+      const { run, optionId } = rememberedRun(game)
+      const exe = await resolveCoopExe(run, entry, setup?.exePath)
       if (!exe.exePath)
         throw new Error(
           tMain('mainCoop.exeMissing', {
@@ -330,7 +333,14 @@ export function createCoopService(deps: CoopServiceDeps): CoopService {
         }
       )
       session = { gameId, helper: started }
-      launcher.track(game, started.child)
+      launcher.track(game, started.child, {
+        launched: {
+          optionId,
+          ...(optionId !== DEFAULT_OPTION_ID && exe.exePath === run.exePath
+            ? { exe: exe.exePath }
+            : {})
+        }
+      })
       log.info(
         `Co-Op: ${game.title} with ${planned.players.length} players (${planned.screens.map((s) => s.layout).join(', ')})`
       )

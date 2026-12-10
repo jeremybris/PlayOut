@@ -40,6 +40,8 @@ type HostOnlyField =
   | 'remote'
   | 'installSize'
   | 'romRemoved'
+  | 'launchOptions'
+  | 'launchName'
 
 /** One game a host offers over `GET /v1/library`. */
 export type HostGame = Omit<Game, HostOnlyField> & {
@@ -246,6 +248,8 @@ export function hostOffer(games: Game[], options: HostOfferOptions = {}): HostGa
       remote,
       installSize,
       romRemoved,
+      launchOptions,
+      launchName,
       ...rest
     } = game
     /* eslint-enable @typescript-eslint/no-unused-vars */

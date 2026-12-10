@@ -236,6 +236,8 @@ interface Seed {
   metadataStatus?: Game['metadataStatus']
   user?: GameUserData
   extra?: Game['extra']
+  launchOptions?: Game['launchOptions']
+  launchName?: string
 }
 
 /**
@@ -295,6 +297,8 @@ export function buildGame(seed: Seed): Game {
   if (seed.storePlaytime !== undefined) game.storePlaytimeMinutes = seed.storePlaytime
   if (seed.lastPlayed !== undefined) game.lastPlayed = daysAgo(seed.lastPlayed)
   if (seed.extra) game.extra = seed.extra
+  if (seed.launchOptions) game.launchOptions = seed.launchOptions
+  if (seed.launchName) game.launchName = seed.launchName
   const review = MOCK_REVIEW_SCORES[seed.title]
   if (review !== undefined && game.metadata.reviewScore)
     game.metadata = {
@@ -1298,6 +1302,113 @@ const STORE_GAMES: Seed[] = [
       '+96208723dbedef49d71bf1b0a74aee1689018c50',
       '4862112e5030f74a5818cd4c31347d699ac5adf3'
     ])
+  },
+  // Launch options (shared/launch-options.ts): two games that ask how to start them at Play (the launch chooser).
+  {
+    source: 'gog',
+    externalId: '1454587428',
+    platformId: 'gog',
+    title: 'Fallout: New Vegas',
+    installDir: `${GOG_DIR}Fallout New Vegas`,
+    exePath: `${GOG_DIR}Fallout New Vegas\\FalloutNVLauncher.exe`,
+    launch: {
+      kind: 'exec',
+      file: `${GOG_DIR}Fallout New Vegas\\FalloutNVLauncher.exe`,
+      args: [],
+      cwd: `${GOG_DIR}Fallout New Vegas`
+    },
+    tracking: { mode: 'installDir', installDir: `${GOG_DIR}Fallout New Vegas` },
+    launchName: 'Fallout: New Vegas',
+    launchOptions: [
+      {
+        id: 'gog:5d1c0a9e3b',
+        name: 'Fallout: New Vegas (game only)',
+        spec: {
+          kind: 'exec',
+          file: `${GOG_DIR}Fallout New Vegas\\FalloutNV.exe`,
+          args: [],
+          cwd: `${GOG_DIR}Fallout New Vegas`
+        },
+        isPlay: true,
+        source: 'store',
+        exePath: `${GOG_DIR}Fallout New Vegas\\FalloutNV.exe`
+      },
+      {
+        id: 'gog:8e2f47b1c6',
+        name: 'G.E.C.K.',
+        spec: {
+          kind: 'exec',
+          file: `${GOG_DIR}Fallout New Vegas\\GECK.exe`,
+          args: ['-editor'],
+          cwd: `${GOG_DIR}Fallout New Vegas`
+        },
+        isPlay: false,
+        source: 'store',
+        exePath: `${GOG_DIR}Fallout New Vegas\\GECK.exe`
+      }
+    ],
+    playtime: 2240,
+    lastPlayed: 18,
+    playCount: 30,
+    added: 900,
+    metadata: meta({
+      desc: 'A courier left for dead in the Mojave wakes up with a bullet in the head and a package to recover. Factions fight over the Hoover Dam, and almost every quest can be solved with a gun, a skill check or a well-placed lie.',
+      short: 'Post-apocalyptic RPG in the Mojave where factions fight over a dam.',
+      released: '2010-10-19',
+      dev: ['Obsidian Entertainment'],
+      pub: ['Bethesda Softworks'],
+      genres: ['RPG', 'Open World', 'Shooter'],
+      tags: ['Post-apocalyptic', 'Choices Matter', 'Moddable'],
+      rating: 84,
+      players: '1',
+      hltb: [27, 57, 125],
+      store: 'https://www.gog.com/game/fallout_new_vegas_ultimate_edition',
+      sources: { gog: '1454587428' }
+    }),
+    media: steamArt(22380),
+    extra: { productId: 1454587428 }
+  },
+  {
+    source: 'xbox',
+    externalId: 'Microsoft.Chelan_8wekyb3d8bbwe',
+    platformId: STORE_PLATFORMS.xbox.id,
+    title: 'Halo: The Master Chief Collection',
+    installDir: 'C:\\XboxGames\\Halo- The Master Chief Collection\\Content',
+    exePath: 'C:\\XboxGames\\Halo- The Master Chief Collection\\Content\\mcclauncher.exe',
+    launch: { kind: 'uwp', aumid: 'Microsoft.Chelan_8wekyb3d8bbwe!Game' },
+    tracking: { mode: 'uwp', packageFamilyName: 'Microsoft.Chelan_8wekyb3d8bbwe' },
+    launchName: 'Halo: The Master Chief Collection',
+    launchOptions: [
+      {
+        id: 'xbox:NoAntiCheat',
+        name: 'Halo: MCC (Anti-Cheat Disabled)',
+        spec: { kind: 'uwp', aumid: 'Microsoft.Chelan_8wekyb3d8bbwe!NoAntiCheat' },
+        isPlay: true,
+        source: 'store',
+        exePath:
+          'C:\\XboxGames\\Halo- The Master Chief Collection\\Content\\MCC\\Binaries\\Win64\\MCC-Win64-Shipping.exe'
+      }
+    ],
+    playtime: 3100,
+    lastPlayed: 12,
+    playCount: 44,
+    added: 700,
+    metadata: meta({
+      desc: 'Six Halo campaigns from Combat Evolved to Halo 4 in one collection, with their multiplayer maps and modes. Start it with anti-cheat for matchmaking, or without it to play the campaigns with mods.',
+      short: 'Six Halo games in one collection, with or without anti-cheat.',
+      released: '2019-12-03',
+      dev: ['343 Industries'],
+      pub: ['Xbox Game Studios'],
+      genres: ['Shooter', 'Action'],
+      tags: ['FPS', 'Sci-fi', 'Multiplayer'],
+      rating: 87,
+      players: '1-4',
+      hltb: [41, 75, 180],
+      store: 'https://www.xbox.com/en-US/games/store/halo-the-master-chief-collection/9MT8PTGVHX2P',
+      sources: { igdb: '9004' }
+    }),
+    media: steamArt(976730),
+    extra: { packageFullName: 'Microsoft.Chelan_1.3528.0.0_x64__8wekyb3d8bbwe' }
   }
 ]
 

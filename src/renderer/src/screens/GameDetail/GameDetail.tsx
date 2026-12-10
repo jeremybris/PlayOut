@@ -43,6 +43,7 @@ import { createLog } from '../../lib/log'
 import { host } from '../../lib/host'
 import { heroUrl, logoUrl } from '../../lib/media'
 import { storeNameOf } from '../../lib/platforms'
+import { pressPlay, startLaunch } from '../../state/launch'
 import { localPlayersShown } from '../../lib/localPlayers'
 import { busyRecompSource, hostChipLabel, localCopyOfHostGame } from '../../lib/streaming'
 import {
@@ -537,7 +538,7 @@ export function GameDetailModal({ gameId, onClose }: GameDetailModalProps): Reac
   }, [game, toast, t])
 
   const play = useCallback(
-    (emulatorId?: string) => {
+    (emulatorId?: string, launchOptionId?: string) => {
       if (!game || isRunning) return
       if (upgradeRunning) {
         toast(upgradeRunningMessage(t), 'error')
@@ -545,22 +546,16 @@ export function GameDetailModal({ gameId, onClose }: GameDetailModalProps): Reac
       }
       // A recompilation of it is installed (its disc image may be gone too): Play starts the recompilation (as UP
       // did). Play with an emulator picked in the Play menu still starts the emulator.
-      const recompId = emulatorId ? null : recompToPlay(game)
+      const recompId = emulatorId || launchOptionId ? null : recompToPlay(game)
       if (recompId) {
         launchRecomp(recompId)
         return
       }
-      toast(t('gameDetail.toasts.launching', { title: displayTitle(game) }))
-      api
-        .launchGame(game.id, emulatorId ? { emulatorId } : undefined)
-        .then((result) => {
-          // A failed launch also arrives as a 'launch:error' event, which App turns into the dialog.
-          if (!result.ok) log.warn(`launch of ${game.id} failed`, result.error)
-        })
-        .catch((err) => {
-          log.error('launchGame failed', err)
-          toast(t('gameDetail.toasts.launchFailed', { title: displayTitle(game) }), 'error')
-        })
+      // A game with more than one way to start asks first (the launch chooser), unless one was picked or remembered.
+      pressPlay(game, {
+        ...(emulatorId ? { emulatorId } : {}),
+        ...(launchOptionId ? { launchOptionId } : {})
+      })
     },
     [game, isRunning, upgradeRunning, toast, launchRecomp, t]
   )
@@ -935,6 +930,12 @@ export function GameDetailModal({ gameId, onClose }: GameDetailModalProps): Reac
           onPlay={(emulatorId) => {
             closeMenu()
             play(emulatorId)
+          }}
+          onPlayOption={(optionId, isTool) => {
+            closeMenu()
+            // A tool (a config utility, an editor) starts even while the game runs: no play session.
+            if (isTool) void startLaunch(game, { launchOptionId: optionId })
+            else play(undefined, optionId)
           }}
           onInstall={() => {
             closeMenu()

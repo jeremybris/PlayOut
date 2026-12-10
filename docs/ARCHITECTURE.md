@@ -320,6 +320,29 @@ export interface GameProvider {
   the library writes and, with `scrapers.localArt`, also asks the local caches for the games the provider found no
   art for (§4.6 "Art pipeline"). With `autoScrape` off only the seeds and the local caches are used, nothing is downloaded.
 - Store recipes (registry keys, manifest paths, URIs, play time sources, local art) are in `docs/research/SUMMARY.md` §1.
+- **Launch options** (`shared/launch-options.ts`, the one resolver main, renderer, mock and Android use): a scan
+  reports `ScannedGame.launchOptions` (the game's other entries: `{ id, name, spec, isPlay, source: 'store' | 'scan',
+  exePath?, suggested? }`) and `launchName` (the default entry's name); `mergeScan` replaces both when the provider
+  reports them, deletes them on `[]` / `''` and keeps them when it reports nothing. Ids: `default` (the game's own
+  `launch`), `gog:<sha1(category|exe|args) 10 hex>`, `xbox:<Application Id>`, `scan:<sha1(relative path) 10 hex>`,
+  `user:<uuid>`. `gog.ts` `parseGogInfo` / `gogLaunchOptions` read `goggame-<id>.info` (cached by mtime and size):
+  non-primary `playTasks` of category game/launcher/none are play options, other categories and `supportTasks` tools;
+  only exe FileTasks inside the game folder; with Galaxy the default entry is Galaxy's and the primary task is added
+  as an option, without Galaxy the registry exe is not repeated; on 64-bit Windows a 32-bit task is dropped when a
+  64-bit one exists. `xbox.ts` lists the package's Applications (AppListEntry `none` skipped; the one the default launch starts,
+  `record.appId`, is never repeated as an option and names the default entry) and reads
+  `MicrosoftGame.config` (`parseMicrosoftGameConfig`) for each `<Executable>`'s exe path; one Application gives no
+  options. `manual.ts` `scanLaunchOptions` offers up to 6 other exes of a scanned folder (anti-cheat bootstrappers,
+  installers, redistributables and crash reporters left out) as `suggested` (offered at Play only once the user
+  turns them on); `findPrograms` (IPC `findLaunchPrograms`) runs it again for a manual game, refusing a drive root or
+  user-profile-wide folder (`tooBroadToSearch`). The user's state is `user.launch` (`GameLaunchUserData`: `added`
+  (at most 20, absolute exec paths), `hidden`, `names`, `args`, `order`, `offered`, `defaultId`, `alwaysAsk`,
+  `steamDialog`), validated by `ipc/handlers.ts` `userLaunchSchema`; the default entry's arguments stay
+  `user.extraArgs`. `resolveLaunchOptions` merges the two (order, names, hidden); `needsChooser` is true with 2+ play
+  choices and no remembered `defaultId` (or `alwaysAsk`); `gameWithOption` turns a choice into the Game the launcher
+  starts (its spec, cwd and tracking: same-package uwp and exes inside the install folder keep the game's tracking,
+  others are tracked as `spawned` / their own package). `steamDialog` makes a Steam game's uri
+  `steam://launch/<appid>/Dialog`.
 - `providers/rom.ts` returns one ScannedGame per ROM with `platformId = systemId` and registers one `Platform` per
   system that has games (`kind: 'system'`). A set ROM folder that is not a directory (a drive not connected yet)
   fails the scan with "ROM folder not found" instead of returning no games, so the library keeps its ROMs.
@@ -362,6 +385,21 @@ export interface GameProvider {
   exe is started, the launcher waits until at least 5 Battle.net processes exist (up to 90 s) plus 5 s, then sends
   `--exec="launch <code>"` (Playnite's BattleNetGameController). EA and Ubisoft launches rely on the 120 s grace
   period below rather than on client-specific waits.
+- Launch options (§4.3): `launch(game, { launchOptionId })` resolves the choice with `chosenOption` (emulator games,
+  and a picked emulator, always use the default entry; an id that no longer exists fails with
+  `mainLauncher.optionGone`). A play option goes through the usual path (`launchBlocked`, pre-launch steps, tracker)
+  as `gameWithOption(game, option)`; a tool (`isPlay: false`) is started by `startTool` without pre-launch steps,
+  Battle.net handling or a session, keyed `<gameId>#<optionId>` in the starting map. The tracker stores
+  `launched: { optionId, exe }` and `running()` reports `launchOptionId` and `launchedExe`, which the in-game overlay
+  gate checks (§4.15); `exe` is recorded for a non-default option only (the default entry may start a store client
+  such as GOG Galaxy or Battle.net, and the gate then judges the game's own exe). The renderer's one entry point is `state/launch.ts` `pressPlay`: it opens the chooser modal
+  (`components/LaunchChooser.tsx`, Y = remember via `setLaunchDefault`) when `needsChooser`, else starts at once.
+  A launch with no option id (streams, relaunches) starts the remembered choice, else the default entry (never
+  whatever the user ordered first: a tool, a hidden entry or an unoffered suggestion). Co-Op and PeerParty start
+  outside the launcher: they apply `rememberedRun(game)` (the remembered option's exe first: PeerParty uses it when
+  `resolvePeerPartyExe` accepts it inside the game folder, Co-Op when it is the handler's exe) and pass
+  `launched` to `launcher.track`. The Edit sheet's `tidyLaunchDraft` names a blank added program after its exe and
+  cuts arguments to the IPC limits, so one field never refuses the whole save.
 - `session-tracker`: a session begins at launch; running state comes from `process-monitor` according to
   `game.tracking`: `spawned` watches the child exit; `installDir`/`process` poll the process list every 3 s
   (grace period 120 s for the launcher to start the game, session ends 8 s after the last matching process
@@ -1377,7 +1415,8 @@ pinned SHA-256, into `%APPDATA%\PlayOut\streaming\{sunshine,moonlight}\app\<tag>
 - **Host service** (`host-server.ts`, HTTPS on `0.0.0.0:<streaming.hostPort>`, default 47900; `tls.ts` makes a
   self-signed RSA-2048 certificate once in `streaming/host/`): `GET /v1/info` and `POST /v1/pair` without a token,
   everything else with `Authorization: Bearer <token>`: `/v1/library` (`remote-library.ts hostOffer`: installed,
-  non-hidden store games and ROM games, stripped of paths and launch specs; each game's `lastPlayed` while
+  non-hidden store games and ROM games, stripped of paths and launch specs, and of `launchOptions`, `launchName` and
+  `user.launch` (launch options never leave the PC; a streamed launch starts the host's remembered or default entry); each game's `lastPlayed` while
   `streaming.syncPlaytime` is on, and the host's clock `now`, so a client dates its host-only cards on its own clock
   and never ahead of it: `lastPlayedHere`; an offer without `now` is an older host's, whose dates are not shown, and
   the clock difference is saved with the offer in `offers/<hostId>.json`). `POST /v1/playtime` also carries `recent`
@@ -1559,6 +1598,14 @@ Full description: `docs/home-overlay.md`. `overlay/suite.ts` creates the overlay
 performance service, the media service, the native host (`native-host/`, one long-lived PowerShell worker with C#
 classes for windows, displays, RTSS shared memory and HDR state), the RTSS service, the overlay extras and the Intel
 graphics module, and disposes them in order on quit (the RTSS OSD slot is released before the native host stops).
+
+- **In-game overlay gate and launch options** (`overlay/ingame/gate.ts`): the gate judges the program that was
+  actually started (`running().launchedExe`, §4.5), not only the game's folder. `gameOfExe` maps the foreground exe
+  to the game by its folder or the launched exe (and programs beside it when that folder is outside the install
+  folder and at least 3 levels deep; never for a store client such as GalaxyClient.exe or Battle.net.exe); `launchedBlock` refuses an anti-cheat bootstrapper name
+  (`shared/anticheat-names.ts`: `start_protected_game`, `*_be`, `*_eac`, EasyAntiCheat, BattlEye) and a WindowsApps
+  path it cannot scan; `gateFolders` adds the launched exe's folder to the install folder, and the anti-cheat folder
+  scans are keyed per game and folder: every folder must be scanned, complete and clean. An unknown answer stays "no".
 
 - **Overlay page and the library**: the overlay's page (`?overlay=1`, its window and the in-game offscreen page)
   never loads the library. `overlay/runningGame.ts` holds only the running game (`useRunningGameId`: the performance

@@ -297,3 +297,96 @@ describe('gameOfExe', () => {
     expect(gameOfExe('D:\\Gx\\x.exe', undefined, () => [a])).toBeUndefined()
   })
 })
+
+describe('the launch option actually started', () => {
+  const DIR = 'D:\\Steam\\steamapps\\common\\Spelunky 2'
+  const OUTSIDE = 'E:\\Mods\\Loader\\Spel2Loader.exe'
+  const fgOf = (exe: string): ForegroundWindow => ({ ...fg, exe })
+
+  function launched(
+    launchedExe: string,
+    scan: (dir: string) => AntiCheatScan | Error = () =>
+      ({ names: [], complete: true }) as AntiCheatScan
+  ): ReturnType<typeof setup> & { scanned: string[] } {
+    const s = setup()
+    const scanned: string[] = []
+    s.deps.running = () => ({
+      gameId: 'steam:418530',
+      launchOptionId: 'user:0123abcd',
+      launchedExe
+    })
+    s.deps.scan = async (dir) => {
+      scanned.push(dir)
+      const r = scan(dir)
+      if (r instanceof Error) throw r
+      return r
+    }
+    const gate = createIngameGate(s.deps)
+    return { ...s, gate, scanned }
+  }
+
+  async function press(s: ReturnType<typeof setup>, exe: string): Promise<string> {
+    const first = await s.gate.check(target, fgOf(exe))
+    if (!first.ok && first.reason === 'scan-pending') {
+      await new Promise((r) => setTimeout(r, 0))
+      const second = await s.gate.check(target, fgOf(exe))
+      return second.ok ? 'ok' : second.reason
+    }
+    return first.ok ? 'ok' : first.reason
+  }
+
+  it('maps a program started outside the install folder to the running game and scans its folder too', async () => {
+    const s = launched(OUTSIDE)
+    expect(await press(s, OUTSIDE)).toBe('ok')
+    expect(s.scanned).toEqual([DIR, 'E:\\Mods\\Loader'])
+    const game = makeGame()
+    expect(gameOfExe(OUTSIDE, game, () => [game], OUTSIDE)?.id).toBe(game.id)
+    expect(gameOfExe('E:\\Mods\\Loader\\child.exe', game, () => [game], OUTSIDE)?.id).toBe(game.id)
+    // Any other program stays unknown: no injection.
+    expect(gameOfExe('E:\\Other\\x.exe', game, () => [game], OUTSIDE)).toBeUndefined()
+    expect(await press(s, 'E:\\Other\\x.exe')).toBe('unknown-game')
+  })
+
+  it('never counts a store client (GOG Galaxy, Battle.net) or its folder as the game', async () => {
+    const game = makeGame()
+    for (const client of [
+      'C:\\Program Files (x86)\\GOG Galaxy\\GalaxyClient.exe',
+      'C:\\Program Files (x86)\\Battle.net\\Battle.net.exe'
+    ]) {
+      expect(gameOfExe(client, game, () => [game], client)).toBeUndefined()
+      const s = launched(client)
+      expect(await press(s, client)).toBe('unknown-game')
+    }
+  })
+
+  it('refuses a game started through an anti-cheat bootstrapper', async () => {
+    for (const exe of [
+      `${DIR}\\start_protected_game.exe`,
+      `${DIR}\\Spel2_BE.exe`,
+      `${DIR}\\EAC_Launcher.exe`
+    ]) {
+      const s = launched(exe)
+      expect(await press(s, EXE)).toBe('anti-cheat')
+    }
+  })
+
+  it('keeps blocking a folder that ships anti-cheat whichever program of it was chosen', async () => {
+    const s = launched(
+      `${DIR}\\Spel2.exe`,
+      () => ({ names: ['EasyAntiCheat'], complete: true }) as AntiCheatScan
+    )
+    expect(await press(s, EXE)).toBe('anti-cheat')
+  })
+
+  it("blocks when the launched program's own folder cannot be checked or was not fully checked", async () => {
+    const failed = launched(OUTSIDE, (dir) =>
+      dir === DIR ? ({ names: [], complete: true } as AntiCheatScan) : new Error('denied')
+    )
+    expect(await press(failed, OUTSIDE)).toBe('anti-cheat-unknown')
+    const partial = launched(
+      OUTSIDE,
+      (dir) => ({ names: [], complete: dir === DIR }) as AntiCheatScan
+    )
+    expect(await press(partial, OUTSIDE)).toBe('anti-cheat-unknown')
+  })
+})

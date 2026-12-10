@@ -15,6 +15,7 @@ import type {
   GameMetadata,
   GameUserData,
   GameUserPatch,
+  LaunchOption,
   LibrarySnapshot,
   MediaKind,
   OwnedGame,
@@ -488,6 +489,17 @@ export class LibraryService {
           if (s.romPath) delete existing.romRemoved
           existing.launch = s.launch
           existing.tracking = s.tracking
+          // Launch options: replaced when the scan reports them (an empty list removes them), kept when it does not
+          // (a manual game's installed check). The user's own (user.launch) are never touched by scans.
+          if (s.launchOptions !== undefined) {
+            if (s.launchOptions.length) existing.launchOptions = s.launchOptions
+            else delete existing.launchOptions
+            if (s.launchName) existing.launchName = s.launchName
+            else delete existing.launchName
+          } else if (s.launchName !== undefined) {
+            if (s.launchName) existing.launchName = s.launchName
+            else delete existing.launchName
+          }
           if (s.storePlaytimeMinutes !== undefined)
             existing.storePlaytimeMinutes = s.storePlaytimeMinutes
           if (s.lastPlayed && (!existing.lastPlayed || s.lastPlayed > existing.lastPlayed))
@@ -510,6 +522,8 @@ export class LibraryService {
             romPath: s.romPath,
             launch: s.launch,
             tracking: s.tracking,
+            ...(s.launchOptions?.length ? { launchOptions: s.launchOptions } : {}),
+            ...(s.launchName ? { launchName: s.launchName } : {}),
             hidden: false,
             favorite: false,
             playtimeMinutes: 0,
@@ -799,6 +813,22 @@ export class LibraryService {
       const user: GameUserData = { ...g.user, customMedia }
       if (!Object.keys(customMedia).length) delete user.customMedia
       g.user = user
+    })
+    if (!game) throw new Error(`Unknown game ${id}`)
+    this.events.emit('library:changed', { reason: 'update', gameIds: [id] })
+    return game
+  }
+
+  /**
+   * The folder's programs found on request (Find programs in the game folder, providers/manual.ts findPrograms): the
+   * game's scan-found launch options. Store entries stay; the user's own (user.launch) are not touched.
+   */
+  setLaunchOptions(id: string, scanOptions: LaunchOption[]): Game {
+    const game = this.store.patch(id, (g) => {
+      const kept = (g.launchOptions ?? []).filter((o) => o.source === 'store')
+      const next = [...kept, ...scanOptions.filter((o) => o.source === 'scan')]
+      if (next.length) g.launchOptions = next
+      else delete g.launchOptions
     })
     if (!game) throw new Error(`Unknown game ${id}`)
     this.events.emit('library:changed', { reason: 'update', gameIds: [id] })

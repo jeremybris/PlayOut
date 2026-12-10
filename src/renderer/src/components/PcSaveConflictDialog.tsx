@@ -21,10 +21,13 @@ const log = createLog('pc-saves')
 export function PcSaveConflictDialog({
   gameId,
   error,
+  launchOptionId,
   onClose
 }: {
   gameId: string
   error: LaunchError
+  /** The launch option that was being started: started again once the question is answered. */
+  launchOptionId?: string
   onClose: () => void
 }): ReactElement {
   const t = useT()
@@ -60,7 +63,9 @@ export function PcSaveConflictDialog({
         onClose()
         toast(t('pcSaves.toasts.resolvedStarting', { title }))
         // A failure arrives as 'launch:error' again (App shows it).
-        void api.launchGame(gameId).catch((err) => log.error('launchGame failed', err))
+        void api
+          .launchGame(gameId, launchOptionId ? { launchOptionId } : undefined)
+          .catch((err) => log.error('launchGame failed', err))
       })
       .catch((err) => {
         log.error('answering the saves question failed', err)

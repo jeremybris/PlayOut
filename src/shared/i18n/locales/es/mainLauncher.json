@@ -10,5 +10,7 @@
   "elevationFailedWhy": "No se pudo iniciar {title}: necesita permisos de administrador y la solicitud de elevación se rechazó o falló ({detail})",
   "executableMissing": "No se encontró el ejecutable: {path}",
   "emulatorMissing": "No se encontró el emulador: {path}",
-  "romMissing": "No se encontró la ROM: {path}"
+  "romMissing": "No se encontró la ROM: {path}",
+  "optionGone": "{title} ya no puede iniciarse de esa forma: la opción de inicio ya no existe. Elige otra en el menú Jugar.",
+  "toolFailed": "No se pudo iniciar {name}: {error}"
 }

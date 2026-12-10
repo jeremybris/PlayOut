@@ -178,6 +178,49 @@ export type LaunchSpec =
   /** Launch a packaged (UWP / Microsoft Store) app by its application user model id. */
   | { kind: 'uwp'; aumid: string }
 
+/**
+ * One more way to start a game besides its own `launch` (the "default" entry): a store's extra launch entries (GOG
+ * playTasks, Xbox Applications), another program found in a PC game's folder, or a program the user added. Emulator
+ * games never have any (they keep Play with <emulator>). See shared/launch-options.ts and ARCHITECTURE.md §4.5.
+ */
+export type LaunchOptionSpec = Extract<LaunchSpec, { kind: 'exec' | 'uwp' | 'uri' }>
+export type LaunchOptionSource = 'store' | 'scan' | 'user'
+export interface LaunchOption {
+  /** Stable across rescans: 'gog:<hash>', 'xbox:<AppId>', 'scan:<hash>', 'user:<uuid>'. 'default' is reserved. */
+  id: string
+  name: string
+  spec: LaunchOptionSpec
+  /** false = a tool (config utility, editor): Play menu only, never in the chooser, no play session. */
+  isPlay: boolean
+  source: LaunchOptionSource
+  /** The program it starts, when known (uwp options: the config's exe). Used for tracking and the in-game gate. */
+  exePath?: string
+  /** scan only: found in the folder; listed in the Play menu but offered at Play only once the user turns it on. */
+  suggested?: true
+}
+
+/** The user's launch-option state for one game (GameUserData.launch); never touched by scans, never synced. */
+export interface GameLaunchUserData {
+  /** Programs the user added (source 'user', spec kind 'exec' only). */
+  added?: LaunchOption[]
+  /** Store/scan option ids the user hid (non-destructive). */
+  hidden?: string[]
+  /** Renames, by option id ('default' included). */
+  names?: Record<string, string>
+  /** Extra arguments per store/scan option ('default' keeps user.extraArgs). */
+  args?: Record<string, string>
+  /** The user's order of option ids. */
+  order?: string[]
+  /** Suggested scan ids the user turned on for the chooser. */
+  offered?: string[]
+  /** The remembered choice at Play. */
+  defaultId?: string
+  /** Ask at every Play even with a remembered choice. */
+  alwaysAsk?: true
+  /** Steam: start with steam://launch/<appid>/Dialog so Steam shows its own launch menu. */
+  steamDialog?: true
+}
+
 /** How the session tracker decides that the game is running after launch. */
 export type TrackingSpec =
   /** Any process whose executable lives under installDir counts as the game (Playnite's default for store games). */
@@ -521,6 +564,13 @@ export interface Game {
   }
   launch: LaunchSpec
   tracking: TrackingSpec
+  /**
+   * More ways to start the game, written by scans (store and folder entries; never the user's own, which live in
+   * `user.launch`). Per-PC data: never offered to paired PCs. See shared/launch-options.ts.
+   */
+  launchOptions?: LaunchOption[]
+  /** The store's own name for the default entry (GOG primary task, first Xbox Application). */
+  launchName?: string
   hidden: boolean
   /**
    * The store's own client has this game hidden, as of the last sync. Kept apart from `hidden`: a game the user shows
@@ -575,6 +625,8 @@ export interface GameUserData {
   emulatorId?: string
   /** Custom launch arguments appended for exec launches. */
   extraArgs?: string
+  /** Launch options: added programs, renames, the remembered choice (shared/launch-options.ts). */
+  launch?: GameLaunchUserData
   /** Install size the user entered (bytes), shown instead of a measured or store size. */
   installSize?: number
   /** User-chosen media files (absolute paths), take precedence over scraped media. */
@@ -685,6 +737,9 @@ export interface ScannedGame {
   romPath?: string
   launch: LaunchSpec
   tracking: TrackingSpec
+  /** More launch entries (see Game.launchOptions). Undefined = keep what the library has; [] = none any more. */
+  launchOptions?: LaunchOption[]
+  launchName?: string
   storePlaytimeMinutes?: number
   lastPlayed?: string
   /** Local art already on disk (absolute paths); the media cache copies them. */
@@ -2184,7 +2239,8 @@ export interface PlayOutEvents {
   'overlay:extras': import('./overlay-extras').OverlayExtrasStatus
   'session:started': { gameId: string; startedAt: string }
   'session:ended': { gameId: string; startedAt: string; endedAt: string; minutes: number }
-  'launch:error': { gameId: string; error: LaunchError }
+  /** `launchOptionId`: the launch option that failed to start (the PC-saves question starts the same one again). */
+  'launch:error': { gameId: string; error: LaunchError; launchOptionId?: string }
   /** A game's PC Saves copy changed (copied, a conflict, a folder chosen or cleared). */
   'pc-saves:changed': { gameId: string }
   /** Every change of a tracked install, at most once per second per game. */

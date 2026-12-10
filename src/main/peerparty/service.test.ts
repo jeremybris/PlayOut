@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PlayOutEvents, Game } from '../../shared/types'
 import type { EventBus } from '../events'
 import type { PeerPartyProbe } from './eligibility'
+import type { ExeIo } from './exe'
 import { RELEASES_LATEST } from './release'
 import { createPeerPartyService, type PeerPartyServiceDeps } from './service'
 
@@ -71,6 +72,7 @@ function setup(
     processes?: PeerPartyServiceDeps['processes']
     probeAntiCheat?: PeerPartyServiceDeps['probeAntiCheat']
     fetch?: typeof fetch
+    exeIo?: ExeIo
   } = {}
 ) {
   const userData = mkdtempSync(join(tmpdir(), 'playout-pp-service-'))
@@ -115,6 +117,7 @@ function setup(
     spawn,
     sleep: async () => {},
     ...(options.probeAntiCheat ? { probeAntiCheat: options.probeAntiCheat } : {}),
+    ...(options.exeIo ? { io: { exe: options.exeIo } } : {}),
     probe: async () =>
       options.probe ?? {
         antiCheat: [],
@@ -214,7 +217,8 @@ describe('createPeerPartyService', () => {
     ])
     expect(deps.launcher.track).toHaveBeenCalledWith(game, spawned[0]!.child, {
       handoffDir: 'D:\\Games\\Thing',
-      reason: 'PeerParty'
+      reason: 'PeerParty',
+      launched: { optionId: 'default' }
     })
     expect(service.session()).toMatchObject({ gameId: game.id, title: 'Thing', pid: 5000 })
     expect(
@@ -234,6 +238,40 @@ describe('createPeerPartyService', () => {
     spawned[0]!.child.exitWith(0)
     expect(service.session()).toBeNull()
     expect(emitted.at(-1)).toEqual(['peerparty:session', { session: null }])
+    service.dispose()
+  })
+
+  it("starts the remembered launch option's program (with its arguments) and records it", async () => {
+    const loader = 'D:\\Games\\Thing\\ThingLoader.exe'
+    const { service, deps, spawned, game } = setup({
+      exeIo: {
+        readdir: async () => [],
+        isFile: async (p: string) => p.toLowerCase() === loader.toLowerCase(),
+        readText: async () => null,
+        rankedExes: async () => []
+      }
+    })
+    Object.assign(game, {
+      launchOptions: [
+        {
+          id: 'scan:aaaaaaaaaa',
+          name: 'Loader',
+          spec: { kind: 'exec', file: loader, args: ['-mods'], cwd: 'D:\\Games\\Thing' },
+          isPlay: true,
+          source: 'scan'
+        }
+      ],
+      user: { launch: { defaultId: 'scan:aaaaaaaaaa' } }
+    })
+    const result = await service.play(game.id)
+    expect(result.ok).toBe(true)
+    expect(spawned[0]!.args.slice(2)).toEqual([loader, '-mods'])
+    expect(deps.launcher.track).toHaveBeenCalledWith(game, spawned[0]!.child, {
+      handoffDir: 'D:\\Games\\Thing',
+      reason: 'PeerParty',
+      launched: { optionId: 'scan:aaaaaaaaaa', exe: loader }
+    })
+    spawned[0]!.child.exitWith(0)
     service.dispose()
   })
 

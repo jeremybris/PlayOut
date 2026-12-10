@@ -46,7 +46,8 @@
     "launchFailed": "No se pudo iniciar {title}",
     "checkingUpdates": "Buscando actualizaciones de {title}…",
     "updateFailed": "No se pudo actualizar {title}",
-    "emulatorListFailed": "No se pudo leer la lista de emuladores"
+    "emulatorListFailed": "No se pudo leer la lista de emuladores",
+    "launchingOption": "Iniciando {title} ({option})…"
   },
   "recomp": {
     "squareLabel": "Recompilaciones",
@@ -107,7 +108,9 @@
     "playedVsMain": "Jugado / Principal",
     "playedVsSolo": "Jugado / Solo",
     "rating": "{score} ({source})",
-    "ratingSource": { "gmr": "Puntuación final" },
+    "ratingSource": {
+      "gmr": "Puntuación final"
+    },
     "gmrAttribution": "Puntuación final de Game Mag Ratings, de neurocontrarian; datos: UVL (uvlist.net) y colaboradores, CC BY-NC 4.0",
     "players": {
       "label": "Jugadores",
@@ -210,7 +213,9 @@
       "messageRecomp": "¿Quitar {title} de tu biblioteca? Puedes volver a añadirlo desde el explorador de recompilaciones.",
       "message": "¿Quitar {title} de tu biblioteca? Los archivos del juego no se eliminan.",
       "confirm": "Quitar"
-    }
+    },
+    "playOption": "Jugar: {option}",
+    "defaultOption": "Predeterminado"
   },
   "upgrades": {
     "label": "Mejoras",
@@ -358,7 +363,8 @@
       "players": "Jugadores y controles",
       "time": "Duración, puntuación de reseñas y dificultad",
       "settings": "Ajustes",
-      "artwork": "Imágenes"
+      "artwork": "Imágenes",
+      "launch": "Opciones de inicio"
     },
     "fields": {
       "title": {
@@ -506,6 +512,54 @@
         "resetFailed": "No se pudo restablecer el logo"
       }
     },
-    "imagesFilter": "Imágenes"
+    "imagesFilter": "Imágenes",
+    "launch": {
+      "steamDialog": "Preguntar a Steam qué versión iniciar",
+      "steamDialogDescription": "Steam muestra su propio menú al jugar (para juegos como Halo: MCC con o sin antitrampas). Fuera de Big Picture puede requerir ratón o pantalla táctil.",
+      "onPlay": "Al pulsar Jugar",
+      "askEveryTime": "Preguntar siempre",
+      "startOption": "Iniciar {option}",
+      "source": {
+        "store": "De {store}",
+        "scan": "Encontrado en la carpeta del juego",
+        "user": "Añadido por ti"
+      },
+      "tool": "Herramienta",
+      "hidden": "Oculto",
+      "name": "Nombre",
+      "args": "Argumentos",
+      "moveUp": "Subir",
+      "moveDown": "Bajar",
+      "setDefault": "Usar al pulsar Jugar",
+      "hide": "Ocultar esta opción",
+      "offer": "Ofrecer al pulsar Jugar",
+      "changeProgram": "Cambiar programa",
+      "startIn": "Iniciar en la carpeta",
+      "isTool": "Es una herramienta, no el juego",
+      "remove": "Quitar",
+      "done": "Hecho",
+      "add": "Añadir un programa",
+      "chooseProgram": "Elige el programa que se iniciará",
+      "programsFilter": "Programas",
+      "find": "Buscar programas en la carpeta del juego",
+      "found_one": "Se encontró {count} programa",
+      "found_other": "Se encontraron {count} programas",
+      "findFailed": "No se pudo buscar en la carpeta del juego."
+    }
+  },
+  "launchChooser": {
+    "title": "¿Cómo quieres iniciar {title}?",
+    "remembered": "Predeterminado",
+    "always": "Usar siempre esta opción",
+    "resetNote": "Puedes cambiarlo más tarde en Editar del juego.",
+    "viaStore": "Se inicia con {store}",
+    "app": "Aplicación de Microsoft Store",
+    "galaxyName": "{name} (GOG Galaxy)",
+    "rememberFailed": "No se pudo recordar esta elección. El juego se inicia igualmente.",
+    "hints": {
+      "launch": "Iniciar",
+      "cancel": "Cancelar",
+      "always": "Usar siempre"
+    }
   }
 }
