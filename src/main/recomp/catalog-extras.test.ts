@@ -133,6 +133,20 @@ const cloud = (over: Partial<CloudRecomp> = {}): CloudRecomp => ({
 })
 
 describe('withExtras', () => {
+  it("joins a title made of several spellings under a member's spelling", () => {
+    // A title the catalog joined (RecompLauncher's "... 2: Going Commando" and decomp-buddy's numberless spelling):
+    // an add naming the game either way joins it.
+    const c = base()
+    const zelda = c.entries.get(ZELDA)!
+    const other = { ...zelda, id: 'github:x/oldname', repo: 'x/oldname', game: "Majora's Mask" }
+    c.entries.set(other.id, other)
+    const key = [...c.titles.keys()][0]!
+    c.titles.set(key, { ...c.titles.get(key)!, entries: [ZELDA, other.id] })
+    const next = withExtras(c, { cloud: [], user: [added({ game: "Majora's Mask" })] })
+    expect(next.titles.get(key)?.entries).toEqual([ZELDA, other.id, 'github:someone/mmport'])
+    expect(next.titles.has(entryTitleKey('n64', "Majora's Mask"))).toBe(false)
+  })
+
   it('leaves the catalog as it is without adds', () => {
     const c = base()
     expect(withExtras(c, { cloud: [], user: [] })).toBe(c)

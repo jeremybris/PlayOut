@@ -3257,6 +3257,25 @@ describe("a recompilation's own library card", () => {
     expect(own.games.get('rom:n64:own')!.metadata.recomp?.titleKey).toBe(KEY)
   })
 
+  it('merges a card made under a key the catalog has since joined into another title into the matching game', async () => {
+    // Real case: RAC-RS 2's card was made under "ps2:ratchetandclank2goingcommando" while the user's disc matched the
+    // decomp-buddy spelling's title; the catalog now joins both, so the disc's card takes the card's play history.
+    const own = ownCardsLibrary()
+    const h = await harness({ over: { library: own.library, recompGames: own.recompGames } })
+    await installAndWait(h, ZELDA)
+    await until(() => expect(own.games.has('rom:n64:own')).toBe(true))
+    const card = own.games.get('rom:n64:own')!
+    card.extra = { recompOnly: 'n64:other spelling' }
+    card.metadata = { recomp: { ...card.metadata.recomp!, titleKey: 'n64:other spelling' } }
+    const original = makeGame({ id: 'rom:n64:mm', romPath: h.rom })
+    own.games.set(original.id, original)
+    await h.service.installRecomp(OTHER)
+    await until(() => expect(own.absorbed).toEqual([['rom:n64:own', 'rom:n64:mm']]))
+    expect(own.games.get('rom:n64:mm')!.metadata.recomp).toMatchObject({ titleKey: KEY })
+    expect(own.games.get('rom:n64:mm')!.metadata.recomp?.installed).toContain(ZELDA)
+    expect(own.added).toHaveLength(1)
+  })
+
   it('merges (not deletes) its card when the original arrives as its last recompilation is deleted', async () => {
     const own = ownCardsLibrary()
     const h = await harness({ over: { library: own.library, recompGames: own.recompGames } })

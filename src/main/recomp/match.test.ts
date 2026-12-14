@@ -8,6 +8,7 @@ import {
   matchGameToTitle,
   recompInfo,
   sameRecompInfo,
+  sequelForm,
   stripEdition,
   systemGroup
 } from './match'
@@ -401,5 +402,108 @@ describe("a title's other names (RecompTitle.aliases)", () => {
     const index = buildTitleIndex(catalog)
     expect(matchGameToTitle(pc('Prey'), catalog, index)).toBeNull()
     expect(matchGameToTitle(rom('windows', 'Prey'), catalog, index)).toBeNull()
+  })
+})
+
+describe('sequel numbers', () => {
+  // The user's disc: "Ratchet & Clank - Going Commando (USA) (v2.00).chd"; the catalogs call the game "Ratchet & Clank
+  // 2: Going Commando" (RAC-RS 2), decomp-buddy also "Ratchet & Clank: Going Commando (RAC-RS 2)", so the catalog lists
+  // the numberless spelling as the title's alias; the first game "Ratchet & Clank" (rac-rs) is there too.
+  const file = 'C:/Emulation/roms/ps2/Part 1/Ratchet & Clank - Going Commando (USA) (v2.00).chd'
+  const disc = rom('ps2', 'Ratchet & Clank - Going Commando', { romPath: file })
+  const rac1 = title('ps2', 'Ratchet & Clank', ['github:asobicodes/rac-rs'])
+  const rac2 = title('ps2', 'Ratchet & Clank 2: Going Commando', ['github:asobicodes/rac-rs2'])
+  const joined: RecompTitle = { ...rac2, aliases: ['Ratchet & Clank: Going Commando'] }
+  const on = (...titles: RecompTitle[]): ((g: G) => string | null) => {
+    const catalog = catalogOf(...titles)
+    const index = buildTitleIndex(catalog)
+    return (g) => matchGameToTitle(g, catalog, index)?.key ?? null
+  }
+
+  it("matches the user's disc to the title through its numberless alias, never to the first game", () => {
+    for (const m of [on(rac1, joined), on(joined, rac1)]) {
+      expect(m(disc)).toBe(rac2.key)
+      expect(m(rom('ps2', 'Some scraped name', { romPath: file }))).toBe(rac2.key)
+      expect(m(rom('ps2', 'Ratchet & Clank: Going Commando'))).toBe(rac2.key)
+      expect(m(rom('ps2', 'Ratchet & Clank 2 - Going Commando (Europe)'))).toBe(rac2.key)
+      // The first game is still the first game.
+      expect(m(rom('ps2', 'Ratchet & Clank (USA)'))).toBe(rac1.key)
+    }
+  })
+
+  it('never takes the first game for "Base - Subtitle" when a numbered title has that subtitle', () => {
+    // No proof the disc is game 2 (no alias): no match rather than the first game.
+    for (const m of [on(rac1, rac2), on(rac2, rac1)]) {
+      expect(m(disc)).toBeNull()
+      expect(m(rom('ps2', 'Ratchet & Clank (USA)'))).toBe(rac1.key)
+    }
+    // A subtitle no numbered title has still finds the plain title (as before).
+    expect(on(rac1, rac2)(rom('ps2', 'Ratchet & Clank - Collector Edition (USA)'))).toBe(rac1.key)
+  })
+
+  it('never matches a name with a number to one without (a series can share a subtitle)', () => {
+    // SOCOM: U.S. Navy SEALs (2002) and SOCOM II: U.S. Navy SEALs (2003) are two games.
+    const socom2 = title('ps2', 'SOCOM II: U.S. Navy SEALs')
+    expect(on(socom2)(rom('ps2', 'SOCOM - U.S. Navy SEALs (USA)'))).toBeNull()
+    const socom1 = title('ps2', 'SOCOM: U.S. Navy SEALs')
+    expect(on(socom1)(rom('ps2', 'SOCOM II - U.S. Navy SEALs (USA)'))).toBeNull()
+    expect(
+      on(socom1, title('ps2', 'SOCOM 3: U.S. Navy SEALs'))(rom('ps2', 'SOCOM II - U.S. Navy SEALs'))
+    ).toBeNull()
+    const sw2 = title('ps2', 'Samurai Warriors 2: Xtreme Legends')
+    expect(on(sw2)(rom('ps2', 'Samurai Warriors - Xtreme Legends (USA)'))).toBeNull()
+    // Kingdom Hearts - Final Mix is the first game: never the KH II title; the plain title is not proven either.
+    const kh = on(title('ps2', 'Kingdom Hearts'), title('ps2', 'Kingdom Hearts II: Final Mix'))
+    expect(kh(rom('ps2', 'Kingdom Hearts - Final Mix (Japan)'))).toBeNull()
+    expect(kh(rom('ps2', 'Kingdom Hearts (USA)'))).not.toBe(
+      title('ps2', 'Kingdom Hearts II: Final Mix').key
+    )
+  })
+
+  it('matches one number spelled the other way ("II" and "2")', () => {
+    const jak = title('ps2', 'Jak 2: Renegade')
+    expect(on(jak)(rom('ps2', 'Jak II - Renegade (USA)'))).toBe(jak.key)
+    const socom = title('ps2', 'SOCOM II: U.S. Navy SEALs')
+    expect(on(socom)(rom('ps2', 'SOCOM 2 - U.S. Navy SEALs'))).toBe(socom.key)
+    // Another number is another game, and so is no number.
+    expect(on(jak)(rom('ps2', 'Jak 3 - Renegade'))).toBeNull()
+    expect(on(jak)(rom('ps2', 'Jak - Renegade'))).toBeNull()
+  })
+
+  it('never takes "Base" for "Base 2", or another subtitle', () => {
+    const m = on(joined)
+    expect(m(rom('ps2', 'Ratchet & Clank (USA)'))).toBeNull()
+    expect(m(rom('ps2', 'Ratchet & Clank 3 - Going Commando'))).toBeNull()
+    expect(m(rom('ps2', 'Ratchet & Clank - Up Your Arsenal (USA)'))).toBeNull()
+    expect(m(rom('ps2', 'Ratchet & Clank 2'))).toBe(rac2.key) // the catalog's subtitle added (as before)
+    const noSubtitle = on(title('ps2', 'Ratchet & Clank 2'))
+    expect(noSubtitle(rom('ps2', 'Ratchet & Clank (USA)'))).toBeNull()
+    // Another system is another game.
+    expect(on(joined)(rom('ps3', 'Ratchet & Clank - Going Commando'))).toBeNull()
+  })
+
+  it('is for console games only', () => {
+    const m = on(title('pc', 'Fallout 2: A Post Nuclear Role Playing Game'))
+    expect(m(pc('Fallout: A Post Nuclear Role Playing Game'))).toBeNull()
+  })
+
+  it('sequelForm', () => {
+    expect(sequelForm('Ratchet & Clank 2: Going Commando')).toEqual({
+      base: 'ratchetandclank',
+      subtitle: 'goingcommando',
+      number: 2
+    })
+    expect(sequelForm('Ratchet & Clank - Going Commando (USA) (v2.00)')).toEqual({
+      base: 'ratchetandclank',
+      subtitle: 'goingcommando',
+      number: null
+    })
+    expect(sequelForm('Final Fantasy XII: Revenant Wings')?.number).toBe(12)
+    expect(sequelForm('Mega Man X: Command Mission')?.number).toBeNull()
+    expect(sequelForm('Ratchet & Clank 2')).toBeNull()
+    expect(sequelForm('Ratchet & Clank: Short')).toBeNull()
+    expect(sequelForm('XY 2: Going Commando')).toBeNull()
+    expect(sequelForm('Spider-Man 2: Enter Electro')?.base).toBe('spiderman')
+    expect(sequelForm('Prince of Persia: The Sands of Time (Demo)')).toBeNull()
   })
 })

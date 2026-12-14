@@ -1534,9 +1534,23 @@ project's code is in PlayOut (both are GPL-3): their JSON is read, their behavio
   cache in `%APPDATA%\PlayOut\cache\recomp` (24 h; a source that cannot be reached falls back to its cached copy and
   is listed in `offline`). Windows-only entries with a prebuilt download; decomp-buddy is the base, RecompLauncher
   enriches (tags, features, art, sizes, `boot.files` → game-file needs, `recommended`) and adds its own. Entries are
-  grouped into titles (`titleKeyOf(systemId, game)`, plus RecompLauncher's `titles[]`).
-- **Matching** (`match.ts`): ROM games by system group + normalized title, store / manual games against 'pc' and
-  'dos' titles (store-edition words and possessives stripped); streamed games are skipped. Run on every catalog load
+  grouped into titles (`titleKeyOf(systemId, game)`, plus RecompLauncher's `titles[]`, plus
+  `joinSequelSpellings`: on a console, "Base N: Subtitle" and "Base: Subtitle" (`match.ts` `sequelForm`: N 2-20 or
+  II-XX, base 3+ letters, subtitle 6+ letters) are one game only when a recompilation is itself listed under both
+  spellings (`sequelSpellingsOf`: RAC-RS 2 is "Ratchet & Clank 2: Going Commando" in RecompLauncher/plans.json and
+  "Ratchet & Clank: Going Commando (RAC-RS 2)" in finds.json; that spelling becomes the entry's `otherNames`). Then
+  the numberless titles join the titles of that one number, so OpenRAC: Commando's "Ratchet & Clank: Going Commando"
+  joins RAC-RS 2. The name shape alone never joins: a series can share a subtitle ("SOCOM: U.S. Navy SEALs" /
+  "SOCOM II: U.S. Navy SEALs"); never on PC). A console title's `aliases` hold its members' other names and their own
+  spellings when the title is named otherwise. `withExtras` files an add under a joined title by any member's key.
+- **Matching** (`match.ts`): ROM games by system group + normalized title (a title's own names first, then its
+  aliases: the user's "Ratchet & Clank - Going Commando" disc finds RAC-RS 2 through its alias), then one sequel
+  number spelled the other way ("Jak II - Renegade" / "Jak 2: Renegade"; a numbered name never matches a numberless
+  one), then the one-candidate subtitle rule (on a console it never takes plain "Base" for "Base: Subtitle" when a
+  numbered title has that subtitle); store / manual games against 'pc' and 'dos' titles (store-edition words and
+  possessives stripped); streamed games are skipped. A recompilation's own card (`syncOwnCards`) made under a key
+  the catalog has since joined into another title is found through its installed recompilations and merges into the
+  library game that matches that title (`absorbGame`: play time, sessions, favourite move along). Run on every catalog load
   and (debounced 1.5 s) on library changes; writes or clears `metadata.recomp` quietly, then one `library:changed`.
 - **Install** (`releases.ts`, `assets.ts`, `install.ts`, `state.ts`): the root is `<exeDir>\Recompilations` when
   writable and not under Program Files, else `%APPDATA%\PlayOut\Recompilations` (a root that already holds installs

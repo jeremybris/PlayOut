@@ -1843,3 +1843,185 @@ describe('rlGameContradicted', () => {
     ).toBe(false)
   })
 })
+
+describe('one console game spelled with and without its sequel number', () => {
+  // Excerpts of the real catalogs (December 2026): RecompLauncher and plans.json name RAC-RS 2's game "Ratchet & Clank
+  // 2: Going Commando", decomp-buddy lists OpenRAC: Commando (only there) as "Ratchet & Clank: Going Commando".
+  const ps2Plan = (game: string, asset: string, tag = 'v0.1.0'): unknown =>
+    plan({
+      game_title: game,
+      console: 'Sony PlayStation 2',
+      build: {
+        method: 'release',
+        release_asset: asset,
+        release_tag: tag,
+        scanned: { sha256: 'a'.repeat(64), size: 1000 }
+      },
+      game_files: [],
+      first_run: [],
+      notes: []
+    })
+  const finds = {
+    games: [
+      {
+        repo: 'mikedesigns101-cell/OpenRAC-Commando',
+        title: 'Ratchet & Clank: Going Commando (OpenRAC: Commando)',
+        console: 'PlayStation 2'
+      },
+      {
+        repo: 'AsobiCodes/rac-rs2',
+        title: 'Ratchet & Clank: Going Commando (RAC-RS 2)',
+        console: 'PlayStation 2'
+      },
+      { repo: 'AsobiCodes/rac-rs', title: 'Ratchet & Clank (rac-rs)', console: 'PlayStation 2' }
+    ]
+  }
+  const plans = (extra: Record<string, unknown> = {}): unknown => ({
+    plans: {
+      'github:asobicodes/rac-rs2': ps2Plan(
+        'Ratchet & Clank 2: Going Commando',
+        'rac-rs2-0.4.1.zip'
+      ),
+      'github:mikedesigns101-cell/openrac-commando': ps2Plan(
+        'Ratchet & Clank: Going Commando',
+        'OpenRAC.Commando.zip'
+      ),
+      'github:asobicodes/rac-rs': ps2Plan('Ratchet & Clank', 'rac-rs.zip'),
+      ...extra
+    }
+  })
+  const rl = {
+    apps: [
+      rlApp({
+        id: 'rac-rs2',
+        name: 'RAC-RS 2',
+        game: 'Ratchet & Clank 2: Going Commando',
+        origin: 'ps2',
+        repo: 'AsobiCodes/rac-rs2',
+        assets: { windows: 'rac-rs2-*.zip' }
+      })
+    ],
+    titles: []
+  }
+  const RAC2 = 'ps2:ratchetandclank2goingcommando'
+
+  it('is one title, named as RecompLauncher names it, findable under the other spelling', () => {
+    const c = build({ finds, plans: plans(), rl })
+    expect(entry(c, 'github:asobicodes/rac-rs2').game).toBe('Ratchet & Clank 2: Going Commando')
+    expect(entry(c, 'github:mikedesigns101-cell/openrac-commando').game).toBe(
+      'Ratchet & Clank: Going Commando'
+    )
+    const title = c.titles.get(RAC2)
+    expect(title?.game).toBe('Ratchet & Clank 2: Going Commando')
+    expect(title?.aliases).toEqual(['Ratchet & Clank: Going Commando'])
+    expect(title?.entries.sort()).toEqual([
+      'github:asobicodes/rac-rs2',
+      'github:mikedesigns101-cell/openrac-commando'
+    ])
+    expect(c.titles.has('ps2:ratchetandclankgoingcommando')).toBe(false)
+    // The first game stays its own title.
+    expect(c.titles.get('ps2:ratchetandclank')?.entries).toEqual(['github:asobicodes/rac-rs'])
+  })
+
+  it('never joins two different numbers, or a name without a subtitle', () => {
+    const c = build({
+      finds: undefined,
+      plans: plans({
+        'github:someone/rac3': ps2Plan('Ratchet & Clank 3: Going Commando', 'rac3.zip'),
+        'github:someone/base2': ps2Plan('Some Game 2', 'base2.zip'),
+        'github:someone/base': ps2Plan('Some Game', 'base.zip')
+      }),
+      rl: undefined
+    })
+    expect(c.titles.has(RAC2)).toBe(true)
+    expect(c.titles.has('ps2:ratchetandclankgoingcommando')).toBe(true)
+    expect(c.titles.has('ps2:ratchetandclank3goingcommando')).toBe(true)
+    expect(c.titles.get(RAC2)?.aliases).toBeUndefined()
+    expect(c.titles.has('ps2:somegame2')).toBe(true)
+    expect(c.titles.has('ps2:somegame')).toBe(true)
+  })
+
+  it('lists the other spelling as an alias with only RAC-RS 2 in the catalog', () => {
+    const c = build({
+      finds: { games: [finds.games[1]] },
+      plans: {
+        plans: {
+          'github:asobicodes/rac-rs2': ps2Plan(
+            'Ratchet & Clank 2: Going Commando',
+            'rac-rs2-0.4.1.zip'
+          )
+        }
+      },
+      rl
+    })
+    expect(entry(c, 'github:asobicodes/rac-rs2').otherNames).toEqual([
+      'Ratchet & Clank: Going Commando'
+    ])
+    expect(c.titles.get(RAC2)?.aliases).toEqual(['Ratchet & Clank: Going Commando'])
+  })
+
+  it('never joins on the shape of the names alone (a series can share a subtitle)', () => {
+    // No recompilation is listed under both spellings: SOCOM and SOCOM II are two games.
+    const c = build({
+      finds: undefined,
+      plans: {
+        plans: {
+          'github:someone/socom': ps2Plan('SOCOM: U.S. Navy SEALs', 'socom.zip'),
+          'github:someone/socom2': ps2Plan('SOCOM II: U.S. Navy SEALs', 'socom2.zip')
+        }
+      },
+      rl: undefined
+    })
+    expect(c.titles.size).toBe(2)
+    for (const t of c.titles.values()) expect(t.aliases).toBeUndefined()
+    // The same with RAC-RS 2 only in plans.json and RecompLauncher (no numberless spelling of it anywhere).
+    const noProof = build({ finds: undefined, plans: plans(), rl })
+    expect(noProof.titles.has('ps2:ratchetandclankgoingcommando')).toBe(true)
+    expect(noProof.titles.get(RAC2)?.aliases).toBeUndefined()
+  })
+
+  it('joins only the proven number ("Base 3: X" stays its own title)', () => {
+    const c = build({
+      finds,
+      plans: plans({
+        'github:someone/rac3': ps2Plan('Ratchet & Clank 3: Going Commando', 'rac3.zip')
+      }),
+      rl
+    })
+    expect(c.titles.get(RAC2)?.entries.sort()).toEqual([
+      'github:asobicodes/rac-rs2',
+      'github:mikedesigns101-cell/openrac-commando'
+    ])
+    expect(c.titles.get('ps2:ratchetandclank3goingcommando')?.entries).toEqual([
+      'github:someone/rac3'
+    ])
+  })
+
+  it('never joins PC originals (a store tagline is shared by a series)', () => {
+    const pcPlan = (game: string, asset: string): unknown =>
+      plan({
+        game_title: game,
+        console: 'PC',
+        build: {
+          method: 'release',
+          release_asset: asset,
+          release_tag: 'v1',
+          scanned: { sha256: 'b'.repeat(64), size: 1000 }
+        },
+        game_files: [],
+        first_run: [],
+        notes: []
+      })
+    const c = build({
+      finds: undefined,
+      plans: {
+        plans: {
+          'github:someone/fo1': pcPlan('Fallout: A Post Nuclear Role Playing Game', 'fo1.zip'),
+          'github:someone/fo2': pcPlan('Fallout 2: A Post Nuclear Role Playing Game', 'fo2.zip')
+        }
+      },
+      rl: undefined
+    })
+    expect(c.titles.size).toBe(2)
+  })
+})

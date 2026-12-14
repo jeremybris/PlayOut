@@ -9,7 +9,7 @@ import type { CachedFetchDeps } from './http-cache'
 import { cacheKey, cachedFetch } from './http-cache'
 import { originDisplayName, systemIdForConsole } from './consoles'
 import { isSidePiece, notForWindows } from './assets'
-import { systemGroup } from './match'
+import { sequelForm, systemGroup } from './match'
 import { normalizeGameTitle, titleKeyOf, withoutBrackets, withoutVersionWord } from './titles'
 import type {
   AddedRecomp,
@@ -809,6 +809,30 @@ function otherNamesOf(d: Draft, game: string, systemId: string): string[] {
   return norm && norm !== normalizeGameTitle(withoutConsoleNote(game) || game) ? [name] : []
 }
 
+/**
+ * The other sequel-number spelling of an entry's game that the catalogs themselves give this one recompilation: RAC-RS 2
+ * is "Ratchet & Clank 2: Going Commando" in RecompLauncher and plans.json and "Ratchet & Clank: Going Commando (RAC-RS
+ * 2)" in decomp-buddy's finds. One project named both ways is the proof that "Base N: Subtitle" and "Base: Subtitle"
+ * are one game here (a series can share a subtitle: "SOCOM: U.S. Navy SEALs" and "SOCOM II: U.S. Navy SEALs" are two
+ * games), so only such a pair counts (match.ts `sequelForm`: same base and subtitle, one side numbered). Console games
+ * only, never one game of a multi-game repository (finds' title is the repository's).
+ */
+function sequelSpellingsOf(d: Draft, game: string, systemId: string): string[] {
+  if (d.multi || systemId === 'other' || systemGroup(systemId) === 'pc') return []
+  const own = sequelForm(withoutConsoleNote(game) || game)
+  if (!own) return []
+  const out: string[] = []
+  for (const raw of [d.rl?.game, d.db?.game, d.finds?.title]) {
+    if (!raw) continue
+    const form = sequelForm(raw)
+    if (!form || form.base !== own.base || form.subtitle !== own.subtitle) continue
+    if ((form.number === null) === (own.number === null)) continue
+    const name = withoutBrackets(raw) ?? raw.trim()
+    if (!out.some((n) => normalizeGameTitle(n) === normalizeGameTitle(name))) out.push(name)
+  }
+  return out
+}
+
 /** The words (3+ letters or digits, lowercase, accents dropped) of a text. */
 function wordSet(text: string): Set<string> {
   return new Set(
@@ -945,6 +969,8 @@ function finalize(d: Draft): RecompEntry | null {
   if (db) sources.push('decomp-buddy')
   if (rl || d.rlRepo) sources.push('recomplauncher')
   const otherNames = otherNamesOf(d, game, systemId)
+  for (const n of sequelSpellingsOf(d, game, systemId))
+    if (!otherNames.some((o) => normalizeGameTitle(o) === normalizeGameTitle(n))) otherNames.push(n)
 
   return {
     id: d.id,
@@ -1013,6 +1039,66 @@ class KeyUnion {
     const ra = this.find(a)
     const rb = this.find(b)
     if (ra !== rb) this.parent.set(rb, ra)
+  }
+}
+
+/**
+ * Join the titles of one console game the catalogs spell with and without its sequel number: RecompLauncher's "Ratchet
+ * & Clank 2: Going Commando" (RAC-RS 2) and decomp-buddy's "Ratchet & Clank: Going Commando" (OpenRAC: Commando). Only
+ * when a recompilation is itself listed under both spellings (its `otherNames`, see sequelSpellingsOf): the shape of
+ * the names alone proves nothing, a series can share a subtitle ("Samurai Warriors: Xtreme Legends" and "Samurai
+ * Warriors 2: Xtreme Legends" are two games). Then the numberless titles join the titles of that one number (not
+ * another number's: "Base 3: X" stays its own), on the same system group. Never when the proofs name two numbers,
+ * never for PC originals. The joined title keeps a RecompLauncher-named key when there is one, else the numbered
+ * spelling's.
+ */
+function joinSequelSpellings(
+  entries: RecompEntry[],
+  keyOf: (e: RecompEntry) => string,
+  union: KeyUnion,
+  titleNames: [string, string][]
+): void {
+  const consoleForm = (
+    e: RecompEntry,
+    name: string
+  ): { at: string; number: number | null } | null => {
+    const group = systemGroup(e.systemId)
+    if (group === 'pc' || e.systemId === 'other') return null
+    const form = sequelForm(withoutConsoleNote(name) || name)
+    return form ? { at: `${group}\n${form.base}\n${form.subtitle}`, number: form.number } : null
+  }
+  // The numbers the catalogs prove for a base and subtitle (one recompilation named with and without it).
+  const proven = new Map<string, Set<number>>()
+  for (const e of entries) {
+    const own = consoleForm(e, e.game)
+    if (!own) continue
+    for (const other of e.otherNames ?? []) {
+      const form = consoleForm(e, other)
+      if (!form || form.at !== own.at || (form.number === null) === (own.number === null)) continue
+      const set = proven.get(own.at) ?? new Set<number>()
+      set.add((own.number ?? form.number)!)
+      proven.set(own.at, set)
+    }
+  }
+  if (!proven.size) return
+  const forms = new Map<string, { numbered: string[]; plain: string[] }>()
+  for (const e of entries) {
+    const form = consoleForm(e, e.game)
+    const numbers = form ? proven.get(form.at) : undefined
+    if (!form || !numbers || numbers.size !== 1) continue
+    if (form.number !== null && !numbers.has(form.number)) continue
+    const f = forms.get(form.at) ?? { numbered: [], plain: [] }
+    forms.set(form.at, f)
+    const list = form.number === null ? f.plain : f.numbered
+    const key = keyOf(e)
+    if (!list.includes(key)) list.push(key)
+  }
+  const named = new Set(titleNames.map(([key]) => union.find(key)))
+  for (const f of forms.values()) {
+    if (!f.plain.length || !f.numbered.length) continue
+    const keys = [...f.numbered, ...f.plain]
+    const root = keys.find((k) => named.has(union.find(k))) ?? f.numbered[0]!
+    for (const k of keys) union.union(root, k)
   }
 }
 
@@ -1247,6 +1333,7 @@ export function buildCatalog(input: {
     const name = str(t.name)
     if (name) titleNames.push([anchorKey, name])
   }
+  joinSequelSpellings([...entries.values()], keyOf, union, titleNames)
   const nameByRoot = new Map<string, string>()
   for (const [key, name] of titleNames) {
     const root = union.find(key)
@@ -1280,7 +1367,12 @@ export function buildCatalog(input: {
     const groupId = key.slice(0, key.indexOf(':'))
     const titleGame = named ?? (withoutConsoleNote(sameSystem.game) || sameSystem.game)
     const aliases: string[] = []
-    for (const name of members.flatMap((m) => m.otherNames ?? [])) {
+    // Its members' other names, then (console titles) their own spellings of the game when the title is named
+    // otherwise, so the library finds it under either ("Ratchet & Clank: Going Commando" in a title named "Ratchet &
+    // Clank 2: Going Commando"). Not for PC originals: there a shorter name is another game.
+    const memberNames =
+      groupId === 'pc' ? [] : members.map((m) => withoutConsoleNote(m.game) || m.game)
+    for (const name of [...members.flatMap((m) => m.otherNames ?? []), ...memberNames]) {
       const norm = normalizeGameTitle(name)
       if (norm === normalizeGameTitle(titleGame)) continue
       if (!aliases.some((a) => normalizeGameTitle(a) === norm)) aliases.push(name)
@@ -1515,12 +1607,21 @@ export function withExtras(
   const entries = new Map(base.entries)
   const titles = new Map(base.titles)
   const byRepo = new Map(base.byRepo)
+  // A title joined from several spellings (RecompLauncher's groupings, sequel numbers) is found under each member's key.
+  const joined = new Map<string, string>()
+  for (const t of base.titles.values())
+    for (const id of t.entries) {
+      const member = base.entries.get(id)
+      const k = member ? entryTitleKey(member.systemId, member.game) : null
+      if (k && k !== t.key && !base.titles.has(k) && !joined.has(k)) joined.set(k, t.key)
+    }
   const add = (e: RecompEntry): void => {
     const rk = repoKey('github', e.repo)
     if (byRepo.has(rk) || entries.has(e.id)) return
     entries.set(e.id, e)
     byRepo.set(rk, [e.id])
-    const key = entryTitleKey(e.systemId, e.game)
+    const own = entryTitleKey(e.systemId, e.game)
+    const key = joined.get(own) ?? own
     const title = titles.get(key)
     if (title) titles.set(key, { ...title, entries: [...title.entries, e.id] })
     else

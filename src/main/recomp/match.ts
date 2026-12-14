@@ -24,6 +24,12 @@ export interface TitleIndex {
    * ('pc' for PC originals), for the one-candidate subtitle rule.
    */
   mains: Map<string, Map<string, string[]>>
+  /**
+   * Console titles by their sequelForm ("<base>\n<subtitle>"), per system group, with the sequel number each name
+   * carries (null: none): "Jak II - Renegade" finds "Jak 2: Renegade", and the subtitle rule sees which subtitles a
+   * numbered title has (subtitleOfNumbered).
+   */
+  sequels: Map<string, Map<string, { key: string; number: number | null }[]>>
 }
 
 /** Key prefix of the possessive-dropped names in `TitleIndex.pc` (kept apart from plain names). */
@@ -169,6 +175,56 @@ export function mainTitle(title: string): string | null {
   return main
 }
 
+/** A sequel number: 2 to 20, or Roman II to XX ("X" alone is a series letter: "Mega Man X" is not Mega Man 10). */
+const SEQUEL_NUMBER =
+  /^(?:[2-9]|1\d|20|ii|iii|iv|v|vi|vii|viii|ix|xi|xii|xiii|xiv|xv|xvi|xvii|xviii|xix|xx)$/i
+
+/** Roman sequel numbers as digits, so "II" and "2" are one number. */
+const ROMAN: Record<string, number> = { i: 1, v: 5, x: 10 }
+function sequelNumber(text: string): number {
+  if (/^\d+$/.test(text)) return Number(text)
+  const digits = text
+    .toLowerCase()
+    .split('')
+    .map((c) => ROMAN[c] ?? 0)
+  return digits.reduce((sum, d, i) => sum + (d < (digits[i + 1] ?? 0) ? -d : d), 0)
+}
+
+/**
+ * A console game's name read as "Base N: Subtitle" (`number` set) or "Base: Subtitle" (`number` null): "Ratchet &
+ * Clank 2: Going Commando" and "Ratchet & Clank - Going Commando" are one game. Null when the name has no subtitle, the
+ * base is under 3 letters, the subtitle under 6 (too little to tell games apart), or a bracket says something
+ * ("(2006)", "(Demo)"); other brackets (region tags, a project's name) are dropped first.
+ */
+export function sequelForm(
+  title: string
+): { base: string; subtitle: string; number: number | null } | null {
+  const bare = withoutBrackets(title) ?? title.trim()
+  if (normalizeGameTitle(bare) !== normalizeGameTitle(title)) return null
+  const at = SUBTITLE.exec(bare)
+  if (!at || at.index === 0) return null
+  const head = bare.slice(0, at.index).trim()
+  const subtitle = normalizeGameTitle(bare.slice(at.index + at[0].length))
+  if (subtitle.length < 6) return null
+  const numbered = /^(.*\S)\s+(\S+)$/.exec(head)
+  const isNumber = !!numbered && SEQUEL_NUMBER.test(numbered[2]!)
+  const base = normalizeGameTitle(isNumber ? numbered![1]! : head)
+  if (base.length < 3) return null
+  return { base, subtitle, number: isNumber ? sequelNumber(numbered![2]!) : null }
+}
+
+function addSequel(index: TitleIndex, group: string, name: string, key: string): void {
+  const form = sequelForm(name)
+  if (!form) return
+  let byForm = index.sequels.get(group)
+  if (!byForm) index.sequels.set(group, (byForm = new Map()))
+  const at = `${form.base}\n${form.subtitle}`
+  const list = byForm.get(at) ?? []
+  if (!list.some((s) => s.key === key && s.number === form.number))
+    list.push({ key, number: form.number })
+  byForm.set(at, list)
+}
+
 function addMain(index: TitleIndex, group: string, main: string, key: string): void {
   let byMain = index.mains.get(group)
   if (!byMain) index.mains.set(group, (byMain = new Map()))
@@ -183,7 +239,12 @@ function put(map: Map<string, string>, name: string, key: string): void {
 }
 
 export function buildTitleIndex(catalog: { titles: Map<string, RecompTitle> }): TitleIndex {
-  const index: TitleIndex = { bySystem: new Map(), pc: new Map(), mains: new Map() }
+  const index: TitleIndex = {
+    bySystem: new Map(),
+    pc: new Map(),
+    mains: new Map(),
+    sequels: new Map()
+  }
   // Titles of a group's own id first, so "psx:x" beats an aliased "ps1:x" when both exist.
   const titles = [...catalog.titles.values()]
     .filter((t) => t.systemId && t.systemId !== 'other')
@@ -202,6 +263,7 @@ export function buildTitleIndex(catalog: { titles: Map<string, RecompTitle> }): 
     const main = mainTitle(title.game)
     if (main) addMain(index, group, main, title.key)
     if (group === PC) put(index.pc, name, title.key)
+    else addSequel(index, group, title.game, title.key)
   }
   // Variants only after every plain name, so a plain name always wins. Of the edition words only the store editions
   // are dropped from catalog names (see STORE_EDITION).
@@ -233,6 +295,7 @@ export function buildTitleIndex(catalog: { titles: Map<string, RecompTitle> }): 
     if (group === PC || !bySystem) continue
     for (const alias of title.aliases ?? []) {
       put(bySystem, normalizeGameTitle(alias), title.key)
+      addSequel(index, group, alias, title.key)
       const aliasNoVersion = withoutVersionWord(alias)
       if (aliasNoVersion) put(bySystem, normalizeGameTitle(aliasNoVersion), title.key)
     }
@@ -307,12 +370,47 @@ function subtitleMatch(
     // only for a known tagline (PC_TAGLINES).
     const main = mainTitle(name)
     const base =
-      main && (group !== PC || PC_TAGLINES.has(subtitleOf(name))) ? exact.get(main) : undefined
+      main &&
+      (group === PC ? PC_TAGLINES.has(subtitleOf(name)) : !subtitleOfNumbered(name, group, index))
+        ? exact.get(main)
+        : undefined
     if (base) candidates.add(base)
     // The catalog has a subtitle the game lacks: "Sonic Adventure" -> "Sonic Adventure: Director's Cut".
     for (const key of byMain?.get(normalizeGameTitle(name)) ?? []) candidates.add(key)
   }
   return candidates.size === 1 ? [...candidates][0]! : null
+}
+
+/**
+ * The one console title whose name is the game's with its sequel number spelled the other way: "Jak II - Renegade"
+ * and "Jak 2: Renegade" (`sequelForm`: same base, subtitle and number), or null (none, or more than one). A name with
+ * a number never matches one without (a series can share a subtitle: "SOCOM: U.S. Navy SEALs" and "SOCOM II: U.S.
+ * Navy SEALs" are two games); the catalog lists both spellings of one game as the title's aliases when a
+ * recompilation is itself named both ways (catalog.ts `joinSequelSpellings`), and those match by name.
+ */
+function sequelMatch(names: string[], group: string, index: TitleIndex): string | null {
+  const byForm = index.sequels.get(group)
+  if (!byForm) return null
+  const candidates = new Set<string>()
+  for (const name of names) {
+    const form = sequelForm(name)
+    if (!form || form.number === null) continue
+    for (const s of byForm.get(`${form.base}\n${form.subtitle}`) ?? [])
+      if (s.number === form.number) candidates.add(s.key)
+  }
+  return candidates.size === 1 ? [...candidates][0]! : null
+}
+
+/**
+ * Whether a numberless "Base: Subtitle" name has catalog titles "Base N: Subtitle" with that subtitle: then the plain
+ * "Base" title is not proven to be the game ("Ratchet & Clank - Going Commando" is Ratchet & Clank 2, not the first
+ * game; "Kingdom Hearts - Final Mix" is the first game), so the subtitle rule leaves it to the names.
+ */
+function subtitleOfNumbered(name: string, group: string, index: TitleIndex): boolean {
+  const form = sequelForm(name)
+  if (!form || form.number !== null) return false
+  const list = index.sequels.get(group)?.get(`${form.base}\n${form.subtitle}`) ?? []
+  return list.some((s) => s.number !== null)
 }
 
 function matchKey(game: MatchableGame, index: TitleIndex): string | null {
@@ -327,7 +425,9 @@ function matchKey(game: MatchableGame, index: TitleIndex): string | null {
       const key = exact.get(normalizeGameTitle(name))
       if (key) return key
     }
-    return subtitleMatch(names, group, exact, index)
+    // The same number spelled the other way ("II" / "2") before the subtitle rule, which never takes a plain "Base" for
+    // a "Base: Subtitle" whose subtitle a numbered title has (subtitleOfNumbered).
+    return sequelMatch(names, group, index) ?? subtitleMatch(names, group, exact, index)
   }
   for (const name of names) {
     const key = index.pc.get(normalizeGameTitle(name))

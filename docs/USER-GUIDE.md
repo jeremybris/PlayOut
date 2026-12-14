@@ -1136,7 +1136,10 @@ once a day). Started offline, it uses the copy from last time and checks as soon
 - **The UP button.** A game with at least one recompilation shows an **UP arrow** square at the top left of the four
   squares right of **Play** on its page (the bottom-left and right squares are Co-Op and PeerParty, the top right
   one Upgrade; an unsupported one stays empty). ROM games are matched by their system and name; store and manual PC games by name (so a source port of a PC
-  original shows up too).
+  original shows up too). A console game's name with or without its sequel number is the same game when the
+  recompilation lists are seen to use both names for it ("Ratchet & Clank - Going Commando" finds the recompilations
+  of "Ratchet & Clank 2: Going Commando"), and "II" and "2" are one number; a recompilation that got a
+  card of its own before its game was matched merges into your game's card, play time and favourite included.
   - None installed yet: UP opens the **Recompilation page**.
   - Installed: **Play** starts the recompilation you chose. When the one you chose is not installed but another
     recompilation of the game is, Play starts that one instead (the first installed one, recommended first). It
