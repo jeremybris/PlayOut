@@ -16,6 +16,7 @@
     "competitiveTags": "Its tags ({tags}) mark a free-to-play, competitive or massively multiplayer online game, where anti-cheat may ban a modified game.",
     "vac": "Steam lists Valve Anti-Cheat for it, which may ban a modified game.",
     "vacUnknown": "Steam has not been asked yet whether it uses Valve Anti-Cheat.",
+    "storeAntiCheatUnknown": "Battle.net games can use Blizzard's anti-cheat, which leaves no files to check.",
     "antiCheatNamed": "Its folder has anti-cheat ({names}), which may ban a modified game."
   },
   "notInLibrary": "The game is not in the library.",
@@ -43,6 +44,7 @@
     "cannotCheck": "Could not check the PeerParty download",
     "hashNotChecksum": "its hash is not the one in {file}",
     "hashNotGithub": "its hash is not GitHub's",
+    "checksumNotGithub": "its {file} and GitHub's digest name different hashes",
     "sizeMismatch": "it is {size} bytes, not {expected}",
     "sizeMismatchChecksum": "it is {size} bytes, not {expected}",
     "notWindows": "it is not a Windows program",
@@ -50,5 +52,15 @@
     "notLinux": "it is not a Linux program"
   },
   "startingSplit": "Starting split-screen with PeerParty…",
-  "blockedBySystem": "PeerParty could not be started ({code})."
+  "blockedBySystem": "PeerParty could not be started ({code}).",
+  "offline": {
+    "startedNormally": "{title} started normally, without Offline Mode. {reason}",
+    "alreadyRunningOther": "PeerParty is already running {title}.",
+    "busy": "PeerParty is already running a game.",
+    "starting": "Starting with Offline Mode…",
+    "release": {
+      "downloadFailed": "PeerParty for Offline Mode could not be downloaded: {error}",
+      "draft": "the PeerParty nightly release is not published"
+    }
+  }
 }

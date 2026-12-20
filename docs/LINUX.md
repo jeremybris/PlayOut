@@ -50,6 +50,16 @@ PeerParty (it takes SIGTERM as a crash and would leave its copies running): each
 running 12 s later gets SIGKILL. PlayOut takes the highest-version release that has the AppImage, so a Windows-only
 1.x patch never replaces the 2.0 line.
 
+## Offline Mode
+
+Settings › Library › Offline Mode works on Linux too, for installed Windows games (run through Proton) without
+anti-cheat; native Linux games and games whose program PlayOut can't find start normally, with a notice. PlayOut
+downloads code-reviewer-x/PeerParty's nightly `peerparty-linux-x86_64.tar.gz` into `~/.config/PlayOut/PeerPartyOffline`,
+checks it against its `.sha256` file and GitHub's digest (each when the release gives it, at least one required), and
+unpacks only its `peerparty` (the Linux launcher) and,
+beside it, `peerparty.exe` (the Windows build it runs inside Proton), both made executable. That launcher finds the
+game's Proton or Wine itself. It is kept apart from the AppImage LAN play and split-screen use.
+
 ## What is left out
 
 These exist only as Windows programs or Windows APIs, and are hidden in the Linux build:

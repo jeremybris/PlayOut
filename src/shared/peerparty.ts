@@ -1,5 +1,5 @@
 import { ONLINE_TAGS, ONLINE_ALL } from './online-multiplayer'
-import type { Game } from './types'
+import type { Game, LaunchResult } from './types'
 
 /** The multiplayer services PeerParty can stand in for (README, "What it covers"). */
 export type PeerPartyService =
@@ -133,6 +133,13 @@ export function peerPartyHasMultiplayer(game: Pick<Game, 'metadata'>): boolean {
  */
 export type PeerPartyMode = 'lan' | 'split'
 
+/**
+ * What a PeerParty session or progress is for: LAN play, split-screen, or Offline Mode (Settings > Library: every PC
+ * game without anti-cheat starts through code-reviewer-x/PeerParty's build, internet play off). Offline Mode is never
+ * a PeerPartyMode, so `playWithPeerParty` cannot start it; Play does (main/ipc/handlers.ts launchGame).
+ */
+export type PeerPartySessionMode = PeerPartyMode | 'offline'
+
 /** What the game page asks of `playWithPeerParty`. `pads`: the controllers connected now (split-screen only). */
 export interface PeerPartyPlayOptions {
   mode: PeerPartyMode
@@ -169,7 +176,7 @@ export interface PeerPartyProgress {
   /** The game being started, or null for a download not tied to one. */
   gameId: string | null
   /** The start this belongs to (absent: a download not tied to one start). */
-  mode?: PeerPartyMode
+  mode?: PeerPartySessionMode
   phase: 'checking' | 'downloading' | 'verifying' | 'installing' | 'starting' | 'done' | 'failed'
   percent?: number
   bytesDone?: number
@@ -199,6 +206,13 @@ export interface PeerPartyStatus {
   busy: PeerPartyProgress | null
   /** This game runs through PeerParty now. */
   running: boolean
+  /**
+   * Offline Mode (Settings > Library) while it is on: whether Play starts this game through Offline Mode's PeerParty
+   * (`through`), or starts it normally and why (`reason`). `checking` while its folder is scanned. Null while Offline
+   * Mode is off, and for a game it never applies to (an emulated game, a recompilation, another PC's game, one that is
+   * not installed).
+   */
+  offline?: { through: boolean; checking: boolean; reason: string | null } | null
 }
 
 /**
@@ -217,8 +231,8 @@ export interface PeerPartySession {
   startedAt: string
   exe: string
   pid?: number
-  /** LAN play or split-screen (absent in a session from before split-screen: LAN). */
-  mode?: PeerPartyMode
+  /** LAN play, split-screen or Offline Mode (absent in a session from before split-screen: LAN). */
+  mode?: PeerPartySessionMode
   /** Split-screen: the copies started on this PC. */
   players?: number
 }
@@ -226,6 +240,38 @@ export interface PeerPartySession {
 /** Name of PlayOut's PeerParty folder in userData (peerparty.exe, peerparty-data, logs). */
 export const PEERPARTY_FOLDER = 'PeerParty'
 export const PEERPARTY_REPO_URL = 'https://github.com/MaximumFreak/PeerParty'
+
+/**
+ * Offline Mode's own PeerParty (code-reviewer-x/PeerParty, a fork of MaximumFreak/PeerParty, MIT): its rolling
+ * `nightly` build, downloaded into this folder of userData, apart from the LAN / split-screen copy in PEERPARTY_FOLDER.
+ */
+export const PEERPARTY_OFFLINE_FOLDER = 'PeerPartyOffline'
+export const PEERPARTY_OFFLINE_REPO_URL = 'https://github.com/code-reviewer-x/PeerParty'
+
+/** Offline Mode's PeerParty for Settings > Library ('peerPartyOfflineStatus', 'peerparty:offline'). */
+export interface OfflineModeStatus {
+  /** Its PeerParty is downloaded and checked. */
+  installed: boolean
+  /** The release's name ("PeerParty Nightly (111f72c)"), null before the first download. */
+  name: string | null
+  /** The commit the build was made from (from the release's name), else null. */
+  commit: string | null
+  /** When GitHub was last asked about the build (ISO time), else null. */
+  checkedAt: string | null
+  /** A download or check running now, else null. */
+  progress: PeerPartyProgress | null
+  /** Why the last download failed (shown with Try again), else null. */
+  error: string | null
+}
+
+/**
+ * How a Play with Offline Mode on went: started through PeerParty (`started`), refused (`failed`: the error is shown
+ * as for any launch), or to be started normally (`normal`), with a notice saying why when the user should know.
+ */
+export type OfflinePlayOutcome =
+  | { kind: 'started'; result: LaunchResult }
+  | { kind: 'failed'; result: LaunchResult }
+  | { kind: 'normal'; notice: string | null }
 
 /**
  * The overlay's PeerParty tab ('peerPartyOverlay'), shown in place of Friends while a game runs through PeerParty.
@@ -258,14 +304,31 @@ const baseNameLower = (path: string): string => (path.split(/[\\/]/).pop() ?? pa
 
 /**
  * Whether the overlay shows the PeerParty tab for a session: the overlay opened over that game (by PlayOut's game id,
- * or by its program when the overlay knows only the program), or over nothing in particular.
+ * or by its program when the overlay knows only the program), or over nothing in particular. Never for an Offline Mode
+ * session.
  */
 export function peerPartyForOverlay(
-  session: Pick<PeerPartySession, 'gameId' | 'exe'> | null | undefined,
+  session: Pick<PeerPartySession, 'gameId' | 'exe' | 'mode'> | null | undefined,
   target: { gameId?: string; program?: string }
 ): boolean {
-  if (!session) return false
+  // Offline Mode has no LAN to show or invite to: the overlay keeps its Friends tab.
+  if (!session || session.mode === 'offline') return false
   if (target.gameId) return target.gameId === session.gameId
   if (target.program) return baseNameLower(target.program) === baseNameLower(session.exe)
   return true
+}
+
+/**
+ * The game page's Offline Mode state for Play: main's answer, unless another game's PeerParty session runs now (main's
+ * answer may be older than that session), when Play starts the game normally, `otherReason` saying why.
+ */
+export function offlinePlayState(
+  offline: PeerPartyStatus['offline'] | undefined,
+  session: Pick<PeerPartySession, 'gameId' | 'title'> | null | undefined,
+  gameId: string,
+  otherReason: (title: string) => string
+): PeerPartyStatus['offline'] {
+  if (!offline) return null
+  if (!offline.through || !session || session.gameId === gameId) return offline
+  return { through: false, checking: false, reason: otherReason(session.title) }
 }

@@ -168,6 +168,17 @@ it are listed in the release's `THIRD-PARTY-NOTICES.md`
 its settings and data in PlayOut's data folder (`%APPDATA%\PlayOut\PeerParty`, or PlayOut's folder under
 `~/.config` on Linux).
 
+Offline Mode (Settings › Library) starts games through a separate build of PeerParty from
+**code-reviewer-x/PeerParty** (https://github.com/code-reviewer-x/PeerParty), a fork of the project above, licensed
+under the **MIT License**, © 2026 PeerParty contributors (its `LICENSE` file). It is not shipped with PlayOut either
+and PlayOut contains none of its code: `peerparty.exe` on Windows, or `peerparty-linux-x86_64.tar.gz` on Linux (whose
+`peerparty` and `peerparty.exe` are unpacked), is downloaded at run time from that project's rolling `nightly` release,
+only when Offline Mode is used, and used only after it matches the release's published `.sha256` checksum and
+GitHub's own digest of the file, each when the release gives it (at least one is required). The licences of the software built into it are listed in the release's
+`THIRD-PARTY-NOTICES.md` (https://github.com/code-reviewer-x/PeerParty/releases/tag/nightly). PlayOut runs it
+unmodified, in its portable mode, with its settings and data in `%APPDATA%\PlayOut\PeerPartyOffline` (or
+`~/.config/PlayOut/PeerPartyOffline` on Linux), apart from the copy LAN play and split-screen use.
+
 ## Emulators
 
 The emulators PlayOut sets up are separate programs under their own licences; PlayOut contains none of their code and

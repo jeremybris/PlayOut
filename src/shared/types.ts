@@ -1387,6 +1387,13 @@ export interface Settings {
      */
     copyPcSaves: boolean
     /**
+     * Offline Mode (Settings › Library): every PC game without anti-cheat starts through code-reviewer-x/PeerParty's
+     * nightly build (main/peerparty/offline-release.ts), with its online services answered on this PC and internet play
+     * off. Games with anti-cheat, or whose anti-cheat PlayOut can't check, start normally. Per PC: never synced to
+     * paired PCs (no settings sync carries settings.library). Default false.
+     */
+    offlineMode: boolean
+    /**
      * The user's own filters (a game's options menu > Create a filter; Filters > Custom): each a name, an icon and the
      * games put in it (by Game.id, the id Favorites follow). Ids of games no longer in the library stay and match
      * nothing. shared/custom-filters.ts has the limits and the icons. Default [].
@@ -2040,6 +2047,10 @@ export interface PlayOutEvents {
   'peerparty:progress': import('./peerparty').PeerPartyProgress
   /** A game started or stopped running through PeerParty. */
   'peerparty:session': { session: import('./peerparty').PeerPartySession | null }
+  /** Offline Mode's PeerParty downloading, checked or failed (Settings › Library). */
+  'peerparty:offline': import('./peerparty').OfflineModeStatus
+  /** With Offline Mode on, a game started normally instead of through PeerParty: why (anti-cheat, no program …). */
+  'peerparty:offline-notice': { gameId: string; title: string; message: string }
   /** The background HowLongToBeat pass, a few times a second at most; total 0 = idle. */
   'hltb:progress': HltbProgress
   /** The background Steam screenshot downloads, a few times a second at most; total 0 = idle. */

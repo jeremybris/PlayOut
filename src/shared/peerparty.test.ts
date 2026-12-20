@@ -5,7 +5,9 @@ import {
   PEERPARTY_MULTIPLAYER_TAGS,
   peerPartyBlockTags,
   peerPartyHasMultiplayer,
+  peerPartyForOverlay,
   peerPartyKernelAntiCheat,
+  offlinePlayState,
   splitScreenMaxPlayers,
   splitScreenPlan
 } from './peerparty'
@@ -118,5 +120,38 @@ describe('split-screen set-up', () => {
     expect(splitScreenMaxPlayers(players(8))).toBe(8)
     expect(splitScreenMaxPlayers(players(64))).toBe(16)
     expect(splitScreenMaxPlayers(players())).toBe(16)
+  })
+})
+
+describe('peerPartyForOverlay', () => {
+  const lan = { gameId: 'g1', exe: 'D:\\Games\\G\\Game.exe', mode: 'lan' as const }
+  it('follows the game, its program or any game, but never an Offline Mode session', () => {
+    expect(peerPartyForOverlay(lan, { gameId: 'g1' })).toBe(true)
+    expect(peerPartyForOverlay(lan, { gameId: 'g2' })).toBe(false)
+    expect(peerPartyForOverlay(lan, { program: 'C:\\x\\game.EXE' })).toBe(true)
+    expect(peerPartyForOverlay(lan, {})).toBe(true)
+    expect(peerPartyForOverlay({ ...lan, mode: 'offline' }, { gameId: 'g1' })).toBe(false)
+    expect(peerPartyForOverlay({ ...lan, mode: 'offline' }, {})).toBe(false)
+    expect(peerPartyForOverlay(null, {})).toBe(false)
+  })
+})
+
+describe('offlinePlayState', () => {
+  const through = { through: true, checking: false, reason: null }
+  const other = (title: string): string => `PeerParty is already running ${title}.`
+  it("reads 'starts normally' while another game's PeerParty session runs", () => {
+    expect(offlinePlayState(through, { gameId: 'a', title: 'A' }, 'b', other)).toEqual({
+      through: false,
+      checking: false,
+      reason: 'PeerParty is already running A.'
+    })
+  })
+  it("keeps main's answer for no session, the game's own session, or a game not going through", () => {
+    expect(offlinePlayState(through, null, 'b', other)).toBe(through)
+    expect(offlinePlayState(through, { gameId: 'b', title: 'B' }, 'b', other)).toBe(through)
+    const normal = { through: false, checking: false, reason: 'anti-cheat' }
+    expect(offlinePlayState(normal, { gameId: 'a', title: 'A' }, 'b', other)).toBe(normal)
+    expect(offlinePlayState(null, { gameId: 'a', title: 'A' }, 'b', other)).toBeNull()
+    expect(offlinePlayState(undefined, null, 'b', other)).toBeNull()
   })
 })

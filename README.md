@@ -44,6 +44,8 @@ The game detail and filter pictures are from PlayOut running on a real library; 
   mapped, Big Picture modes and a Start + Select menu.
 - **LAN play and split-screen through PeerParty.** Games that only play online can play over your own network
   instead, or split-screen on one PC with one player per controller, set up by itself, started from the game's page.
+- **Offline Mode.** One switch in Settings › Library starts your PC games through PeerParty with their online services
+  answered on your PC and internet play off; games with anti-cheat start normally, and cloud saves may not sync.
 - **Built-in PC tools.** DLSS swapping (DLSS 5 through AiO Swapper), OptiScaler, and game compression to save disk
   space, from each game's Upgrade menu.
 - **Recompilations.** Browse and download the latest native PC recompilations of console games, with their updates.
@@ -98,7 +100,7 @@ downloads it with a progress bar and restarts to install; the portable exe opens
 
 PlayOut also runs on Linux and on Android. Both are the same interface over the parts of PlayOut that exist on
 those systems; the Windows-only tools (DLSS swapping, recompilations, streaming between PCs, the in-game overlay)
-are left out there, and PeerParty (LAN play and split-screen) runs on Windows and Linux but not Android.
+are left out there, and PeerParty (LAN play, split-screen and Offline Mode) runs on Windows and Linux but not Android.
 
 | File                                      | What it is                                                                     |
 | ----------------------------------------- | ------------------------------------------------------------------------------ |

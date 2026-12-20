@@ -1384,6 +1384,63 @@ squares, and `verdictForPlay` checks the folder again before every start. There 
 - **Filter**: Local Multiplayer's `split-screen` choice (`lib/localMultiplayer.ts` `SPLIT_SCREEN`) matches by the
   same ids as `lan-party` (`isPeerPartyChoice`).
 
+**Offline Mode** (Settings › Library `library.offlineMode`, `host.offlineMode`: Windows and Linux; per PC, never
+synced, since no sync in `streaming/*` carries `settings.library`). Play starts every PC game without anti-cheat
+through a second PeerParty build, code-reviewer-x/PeerParty (MIT, a fork of MaximumFreak/PeerParty at 111f72c) and
+its rolling `nightly` release. LAN play and split-screen keep the MaximumFreak build unchanged.
+
+- **Release** (`offline-release.ts`): `OFFLINE_RELEASE_URL` is the `nightly` tag. `offlineAsset(platform)`:
+  `peerparty.exe` (MZ) on Windows; `peerparty-linux-x86_64.tar.gz` on Linux, unpacked by `util/tar.ts`
+  (`readTarGzEntries`: streaming gunzip, header checksums, GNU `L` and pax `path`/`size`, only the exact wanted names
+  as regular files to fixed part files, links/devices at a wanted name fail, caps of 256 MB per entry, 512 MB in all and
+  64 entries; no npm dependency) into `peerparty` (ELF) and `peerparty.exe` (MZ; the Linux launcher looks for it
+  beside itself to run inside Proton), both `chmod 755`, plus `THIRD-PARTY-NOTICES.md`. Into
+  `<userData>/PeerPartyOffline` with its own `peerparty-data` (portable, Guide hotkey off) and `logs`, and the record
+  `playout-peerparty-offline.json` (`assetSha256` of the downloaded asset, `sha256` of the program, the release name
+  and its commit). The tag never changes, so a new build is told by the asset's digest (GitHub's, else the
+  `.sha256` file's); both must match the file when present, and the size too (the two disagreeing fails before any
+  download). `ensureOfflinePeerParty({ reason })`: `'play'` with a copy there never asks GitHub; `'refresh'` asks at
+  most every `UPDATE_CHECK_MS` unless `force`, waits while `busy()` (asked before the download and again before
+  installing, as a Play may start the old copy meanwhile), keeps the copy on any failure (a failure after the lookup
+  still writes `checkedAt`, so a broken nightly is not fetched after every session), and installs every file through
+  `.old` with a rollback. The same-digest path writes only `checkedAt` (the fork renames the release before it
+  replaces its assets). A record that cannot be written after an install is a warning; a missing record with the
+  programs there is rebuilt from the program's hash. Each run first removes leftover `*.<pid>-<hex>.download|part|tmp`
+  and `*.old` files. One
+  run at a time per folder (single-flight). `release.ts` exports the helpers it shares (`downloadTo`,
+  `fetchChecksum`, `renameIntoPlace`, `hashFile`), with the LAN download unchanged.
+- **Eligibility** (`eligibility.ts` `purpose: 'offline'`): the LAN checks without `no-multiplayer` and `no-service`;
+  every anti-cheat check stays (unknown = anti-cheat), and a store whose anti-cheat leaves no files
+  (`OFFLINE_UNKNOWN_STORES`: Battle.net's Warden) is `anti-cheat-unknown`. `offlineFallsThrough` (remote, rom, recomp, not installed, no
+  folder) starts normally with no notice; any other block starts normally with a notice.
+- **Start** (`handlers.ts` `launchGame`, after the recompilation branch): with the setting on and no emulator,
+  `peerParty.playOffline(id, { launchOptionId })` answers `started` (the result), `failed` (`launch:error`, kind
+  kept, so a PC Saves `save-conflict` opens its dialog) or `normal` (the launcher starts it; once that worked a
+  `'peerparty:offline-notice'` toast says why, a parked notice too). `playOffline` (`service.ts`): one PeerParty
+  session at a time with LAN and split (a session or a start of another game, or a stray PeerParty: normal + notice;
+  the same game: refused), the chosen launch option (`chosenOption` + `gameWithOption(…, { streamed: true })`; a tool or a
+  gone option is the launcher's; `offlineProgram` takes the resolved exe only when it is the option's own program,
+  else the game starts normally rather than with the folder's main exe), `verdictForPlay(game, 'offline')` with the anti-cheat rescan, the download (a Play waiting for one
+  gets its progress as `mode: 'offline'`), `launchBlocked`, `beforeGameLaunch` (PC Saves), Steam started first,
+  then `buildPeerPartyCommand({ offline: true })`: `--log-dir L --room off --set internet=off <exe> [args]
+  [extraArgs]` with `PEERPARTY_INTERNET=0` (PeerParty lets the environment win) and no `PEERPARTY_ROOM` /
+  `PEERPARTY_DATA_DIR`, and the shared `spawnTracked` (`reason: 'PeerParty Offline Mode'`, session `mode:
+  'offline'`). A spawn refused by the system starts normally with a notice; so does an early exit with a PeerParty
+  failure line (its own anti-cheat refusal, no Proton): `onExit` calls `launcher.launch(game, { launchOptionId })`
+  and sends `'peerparty:offline-notice'`. A stream for a paired PC calls the
+  launcher directly and is never affected.
+- **Status and events**: `PeerPartyStatus.offline` (`through`, `checking`, `reason`; null when off or never
+  applying, or for a remembered tool; `through: false` while another PeerParty session runs or when the remembered
+  option's program cannot be started) drives Play's second line on the game page, which also reads "Starts normally"
+  while the renderer knows another game's session runs; `peerPartyOfflineStatus` / `peerPartyOfflineRefresh` and
+  `'peerparty:offline'` (`OfflineModeStatus`) drive Settings' status line. A background download sends only
+  `'peerparty:offline'`, never `'peerparty:progress'`, so the LAN square is not busy. `PeerPartySessionMode` adds
+  `'offline'` to sessions and progress (`PeerPartyMode` stays `lan | split`, so `playWithPeerParty` cannot start
+  it); `peerPartyForOverlay` is false for it (the overlay keeps Friends and reads no board). Close game is the
+  launcher's stop, as for LAN.
+- **Updates**: `index.ts` calls `refreshOffline({ force: true })` when the setting turns on and `refreshOffline()`
+  with the deferred start-up work; the service calls it after an Offline Mode session ends.
+
 **Nucleus Co-op removed.** Nucleus Co-op split-screen (`coop/*`, the GPL-3 helper `PlayOutCoop.exe` built from the
 `coop-helper/` subtree, the handler pack and the Nucleus tools download) was removed before PeerParty's split-screen
 took its square. The public helper repository (jeremybris/PlayOut-CoOp) is no longer built or shipped from here. What

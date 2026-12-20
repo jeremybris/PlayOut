@@ -1,4 +1,5 @@
 import { dirname, resolve } from 'path'
+import { tokenizeArgs } from '../../shared/launch-options'
 import type { Game } from '../../shared/types'
 
 /**
@@ -30,7 +31,9 @@ export function buildPeerPartyCommand(input: {
   peerPartyExe: string
   logsDir: string
   gameExe: string
-  game: Pick<Game, 'source' | 'externalId' | 'installDir' | 'launch'>
+  game: Pick<Game, 'source' | 'externalId' | 'installDir' | 'launch'> & {
+    user?: Pick<Game['user'], 'extraArgs'>
+  }
   env: NodeJS.ProcessEnv
   handoffDir: (dir: string | undefined) => string | undefined
   /**
@@ -40,6 +43,13 @@ export function buildPeerPartyCommand(input: {
    * (--no-kbm) when every player has a controller (`keyboardMouse` false).
    */
   split?: { players: number; keyboardMouse: boolean }
+  /**
+   * Offline Mode (Offline Mode's own PeerParty, offline-release.ts): no internet room and internet play off
+   * (`--room off --set internet=off`, and PEERPARTY_INTERNET=0, since PeerParty lets the environment win over its
+   * flags), the game's extra arguments after its own (as a normal Play passes them), and PEERPARTY_ROOM and
+   * PEERPARTY_DATA_DIR left out so the portable peerparty-data folder beside it applies.
+   */
+  offline?: boolean
 }): PeerPartyCommand {
   const { game } = input
   const gameArgs =
@@ -51,6 +61,27 @@ export function buildPeerPartyCommand(input: {
   if (game.source === 'steam' && /^\d+$/.test(game.externalId)) {
     env['SteamAppId'] = game.externalId
     env['SteamGameId'] = game.externalId
+  }
+  if (input.offline) {
+    env['PEERPARTY_INTERNET'] = '0'
+    delete env['PEERPARTY_ROOM']
+    delete env['PEERPARTY_DATA_DIR']
+    return {
+      file: input.peerPartyExe,
+      args: [
+        '--log-dir',
+        input.logsDir,
+        '--room',
+        'off',
+        '--set',
+        'internet=off',
+        input.gameExe,
+        ...gameArgs,
+        ...tokenizeArgs(game.user?.extraArgs ?? '')
+      ],
+      cwd: dirname(input.gameExe),
+      env
+    }
   }
   return {
     file: input.peerPartyExe,

@@ -18,6 +18,11 @@ export interface HostCaps {
   emulatorSetup: boolean
   /** PeerParty: LAN play and split-screen (it downloads peerparty.exe on Windows, its AppImage on Linux). */
   peerParty: boolean
+  /**
+   * Offline Mode (Settings > Library): PC games start through code-reviewer-x/PeerParty's nightly build (peerparty.exe
+   * on Windows, its Linux tarball on Linux).
+   */
+  offlineMode: boolean
   /** DLSS swapping, OptiScaler, game compression (the Upgrade menu). */
   upgrades: boolean
   /** Native PC recompilations of console games. */
@@ -66,6 +71,7 @@ const WINDOWS: HostCaps = {
   manualGames: true,
   emulatorSetup: true,
   peerParty: true,
+  offlineMode: true,
   upgrades: true,
   recomp: true,
   vrMods: true,
@@ -99,6 +105,7 @@ const LINUX: HostCaps = {
   manualGames: true,
   emulatorSetup: false,
   peerParty: true,
+  offlineMode: true,
   upgrades: false,
   recomp: false,
   vrMods: false,
@@ -127,6 +134,7 @@ const ANDROID: HostCaps = {
   manualGames: false,
   emulatorSetup: false,
   peerParty: false,
+  offlineMode: false,
   upgrades: false,
   recomp: false,
   vrMods: false,

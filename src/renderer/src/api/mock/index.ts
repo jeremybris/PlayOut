@@ -183,6 +183,10 @@ export interface MockFlags {
    * (with `queue=1` the seeded store games wait behind it), for the Library's Downloads part and its cover bar.
    */
   rom?: boolean
+  /** `offline=1`: Settings › Library's Offline Mode starts on, with its PeerParty downloaded (mock/peerparty.ts). */
+  offline?: boolean
+  /** `offlinefail=1`: Offline Mode's PeerParty download fails (Settings shows Try again). */
+  offlineFail?: boolean
 }
 
 /** Where the `rom=1` seed's host ROM download starts (percent). */
@@ -224,7 +228,9 @@ export function readMockFlags(search?: string): MockFlags {
     friends: friendsMode(params.get('friends')),
     igdbRejected: params.get('igdb') === 'rejected' || undefined,
     queuePaused: params.get('paused') === '1' || undefined,
-    rom: params.get('rom') === '1' || undefined
+    rom: params.get('rom') === '1' || undefined,
+    offline: params.get('offline') === '1' || undefined,
+    offlineFail: params.get('offlinefail') === '1' || undefined
   }
 }
 
@@ -293,6 +299,8 @@ function loadSettings(flags: MockFlags): Settings {
   if (!stored?.library?.customFilters) settings.library.customFilters = mockCustomFilters()
   // Over the stored settings, which always carry hostEnabled; updateSettings does not save while this screen is up.
   if (flags.streaming) settings.streaming.hostEnabled = true
+  // `offline=1`: Settings › Library's Offline Mode is on (its PeerParty downloaded, mock/peerparty.ts).
+  if (flags.offline) settings.library.offlineMode = true
   // As main's startup sync (keepRomsRootInSync), the empty screen too: the ROM folder is the Emulation folder's roms
   // folder, over a stored one of an older mock session.
   settings.library.romsRoot = `${settings.library.emulationDir ?? MOCK_EMULATION_DIR}\\roms`
@@ -705,7 +713,10 @@ export function createMockApi(options: MockOptions = {}): PlayOutApi {
 
   const updateSettings = (patch: SettingsPatch): Settings => {
     const igdbBefore = JSON.stringify(settings.scrapers.igdb)
+    const offlineBefore = settings.library.offlineMode
     settings = mergeSettings(settings, patch)
+    // As main: turning Offline Mode on downloads its PeerParty in the background.
+    if (settings.library.offlineMode && !offlineBefore) void peerParty.refreshOffline()
     if (JSON.stringify(settings.scrapers.igdb) !== igdbBefore) liftIgdbRejection()
     // As main (keepRomsRootInSync): the ROM folder is the Emulation folder's roms folder, so it follows a new one.
     if (patch.library && 'emulationDir' in patch.library)
@@ -1375,6 +1386,9 @@ export function createMockApi(options: MockOptions = {}): PlayOutApi {
     runningGameId: () => running?.gameId ?? null,
     startWithSession: flags.overlay && flags.peerParty,
     ...(flags.peerPartySplit ? { startSplit: true } : {}),
+    offlineMode: () => settings.library.offlineMode,
+    ...(flags.offline ? { offlineInstalled: true } : {}),
+    ...(flags.offlineFail ? { offlineFail: true } : {}),
     log
   })
 
@@ -2089,7 +2103,13 @@ export function createMockApi(options: MockOptions = {}): PlayOutApi {
           options?.launchOptionId
         )
       log(`launch ${title}: ${describeLaunch(started.launch)}`)
-      return { ok: true, startedAt: beginSession(game) }
+      const startedAt = beginSession(game)
+      // Offline Mode (as main's launchGame): through PeerParty, or normally with a notice saying why.
+      if (settings.library.offlineMode && game.launch.kind !== 'emulator' && !options?.emulatorId) {
+        const notice = peerParty.startedWithOfflineMode(game)
+        if (notice) emitter.emit('peerparty:offline-notice', { gameId: id, title, message: notice })
+      }
+      return { ok: true, startedAt }
     },
     async setLaunchDefault(id, optionId) {
       const game = requireGame(id)

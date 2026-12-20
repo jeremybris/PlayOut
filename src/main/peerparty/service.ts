@@ -1,28 +1,49 @@
 import { spawn as nodeSpawn, type ChildProcess, type SpawnOptions } from 'child_process'
 import { closeSync, mkdirSync, openSync, promises as fs, writeFileSync } from 'fs'
-import { join } from 'path'
+import { isAbsolute, join, resolve } from 'path'
 import {
   PEERPARTY_FOLDER,
+  PEERPARTY_OFFLINE_FOLDER,
   splitScreenPlan,
+  type OfflineModeStatus,
+  type OfflinePlayOutcome,
   type PeerPartyCompatible,
   type PeerPartyMode,
   type PeerPartyPlayOptions,
   type PeerPartyProgress,
   type PeerPartyService as PeerPartyServiceId,
   type PeerPartySession,
+  type PeerPartySessionMode,
   type PeerPartyStatus
 } from '../../shared/peerparty'
-import { DEFAULT_OPTION_ID, rememberedRun } from '../../shared/launch-options'
-import type { Game, LaunchResult } from '../../shared/types'
+import {
+  chosenOption,
+  DEFAULT_OPTION_ID,
+  gameWithOption,
+  rememberedRun
+} from '../../shared/launch-options'
+import type { Game, LaunchError, LaunchResult } from '../../shared/types'
 import type { EventBus } from '../events'
 import { safeHandoffDir } from '../launcher/launcher'
 import type { ProcessInfo } from '../launcher/process-monitor'
 import type { LauncherService } from '../launcher/types'
 import type { Logger } from '../logger'
 import { AntiCheatScanError, nodeFsIo, scanAntiCheat, type FsIo } from '../upgrades/anticheat'
-import { peerPartyEligibility, type PeerPartyProbe, type PeerPartyVerdict } from './eligibility'
+import {
+  offlineFallsThrough,
+  peerPartyEligibility,
+  type EligibilityPurpose,
+  type PeerPartyProbe,
+  type PeerPartyVerdict
+} from './eligibility'
 import { nodeExeIo, resolvePeerPartyExe, type ExeIo } from './exe'
-import { buildPeerPartyCommand, peerPartyFailure } from './launch'
+import { buildPeerPartyCommand, peerPartyFailure, type PeerPartyCommand } from './launch'
+import {
+  ensureOfflinePeerParty,
+  offlineInstalled,
+  offlinePrograms,
+  readOfflineRecord
+} from './offline-release'
 import { DATA_DIR_NAME, ensurePortablePrefs } from './prefs'
 import { ensurePeerParty, peerPartyAsset, readInstallRecord } from './release'
 import { scanNetworkServices } from './scan'
@@ -31,7 +52,9 @@ import { tMain } from '../i18n'
 /**
  * PeerParty (LAN play for games without it, and split-screen: several copies of the game on this PC, joined over the
  * same LAN hook): which installed games may be started through it, starting one (PeerParty is downloaded or updated
- * first) and the session while it runs. Both modes use the same list of games and one session at a time.
+ * first) and the session while it runs. Both modes use the same list of games and one session at a time. Offline Mode
+ * (Settings > Library) starts every PC game without anti-cheat through another build, code-reviewer-x/PeerParty's
+ * nightly (offline-release.ts, its own folder), from Play (playOffline); it shares the one session at a time.
  */
 
 export interface PeerPartyService {
@@ -47,6 +70,19 @@ export interface PeerPartyService {
   /** Filters > L.A.N. Party: the games offered PeerParty now; starts a background check of unscanned folders. */
   compatible(): Promise<PeerPartyCompatible>
   session(): PeerPartySession | null
+  /**
+   * Play with Offline Mode on: starts the game through Offline Mode's PeerParty (downloaded first when it is not
+   * there), or answers that the launcher should start it normally (anti-cheat, an unknown answer, no program, another
+   * PeerParty running …), with a notice saying why when the user should know.
+   */
+  playOffline(gameId: string, options?: { launchOptionId?: string }): Promise<OfflinePlayOutcome>
+  /** Offline Mode's PeerParty: downloaded or not, a download running, the last failure. */
+  offlineStatus(): Promise<OfflineModeStatus>
+  /**
+   * Downloads Offline Mode's PeerParty, or looks for a newer nightly build (at most daily unless `force`); every step
+   * is sent as 'peerparty:offline'. A newer build waits while a PeerParty of ours runs.
+   */
+  refreshOffline(options?: { force?: boolean }): Promise<OfflineModeStatus>
   dispose(): void
 }
 
@@ -57,7 +93,9 @@ export interface PeerPartyServiceDeps {
     /** Every game of the library (Filters > L.A.N. Party). */
     games?(): Game[]
   }
-  launcher: Pick<LauncherService, 'running' | 'track'> & Partial<Pick<LauncherService, 'stop'>>
+  /** `launch`: an Offline Mode start PeerParty refused or failed early starts the game normally through it. */
+  launcher: Pick<LauncherService, 'running' | 'track'> &
+    Partial<Pick<LauncherService, 'stop' | 'launch'>>
   events: EventBus
   log: Logger
   userData: string
@@ -85,6 +123,10 @@ export interface PeerPartyServiceDeps {
   closeGently?: (pid: number) => Promise<void>
   /** Linux: send a signal to one process (default process.kill, a process already gone is ignored). */
   signal?: (pid: number, signal: NodeJS.Signals) => void
+  /** Whether Offline Mode is on (Settings > Library, on a system that has it). Default: off. */
+  offlineMode?(): boolean
+  /** Before an Offline Mode start, as before a normal one (PC Saves): an error refuses the start. */
+  beforeGameLaunch?(game: Game, context: { streamed: boolean }): Promise<LaunchError | null>
 }
 
 /** The anti-cheat part of a folder scan. */
@@ -175,6 +217,12 @@ export function createPeerPartyService(deps: PeerPartyServiceDeps): PeerPartySer
       .filter(Boolean)
       .map((n) => n.toLowerCase())
   )
+  // Offline Mode's own PeerParty (offline-release.ts), its portable data and logs: apart from the LAN copy's.
+  const offlineRoot = join(deps.userData, PEERPARTY_OFFLINE_FOLDER)
+  const offlineExePaths = offlinePrograms(platform).map((f) => join(offlineRoot, f).toLowerCase())
+  const offlineDataDir = join(offlineRoot, DATA_DIR_NAME)
+  const offlineLogsDir = join(offlineRoot, 'logs')
+  const offlineOn = (): boolean => deps.offlineMode?.() ?? false
   const closeGently = deps.closeGently ?? defaultCloseGently
   const signal = deps.signal ?? defaultSignal
   const dataDir = join(root, DATA_DIR_NAME)
@@ -191,6 +239,17 @@ export function createPeerPartyService(deps: PeerPartyServiceDeps): PeerPartySer
   let disposed = false
   /** The game being started through PeerParty now: one start at a time, for every game. */
   let starting: Game | null = null
+  /** Offline Mode's PeerParty as last read from its folder, a download or check running, the last failure. */
+  let offlineInfo: Omit<OfflineModeStatus, 'progress' | 'error'> = {
+    installed: false,
+    name: null,
+    commit: null,
+    checkedAt: null
+  }
+  let offlineProgress: PeerPartyProgress | null = null
+  let offlineError: string | null = null
+  /** A Play waiting for Offline Mode's PeerParty to download: its game gets the download's progress too. */
+  let offlineWaiter: string | null = null
 
   const cache = new Map<string, CacheEntry>()
   let cacheLoaded: Promise<void> | null = null
@@ -307,7 +366,12 @@ export function createPeerPartyService(deps: PeerPartyServiceDeps): PeerPartySer
     return null
   }
 
-  function toStatus(gameId: string, verdict: PeerPartyVerdict, checking: boolean): PeerPartyStatus {
+  function toStatus(
+    gameId: string,
+    verdict: PeerPartyVerdict,
+    checking: boolean,
+    offline: PeerPartyStatus['offline'] = null
+  ): PeerPartyStatus {
     return {
       gameId,
       supported: !checking && verdict.blocked === null && !verdict.needsScan,
@@ -319,7 +383,8 @@ export function createPeerPartyService(deps: PeerPartyServiceDeps): PeerPartySer
       exe: verdict.exe,
       installedVersion,
       busy: busyProgress(gameId),
-      running: current?.session.gameId === gameId
+      running: current?.session.gameId === gameId,
+      offline
     }
   }
 
@@ -333,11 +398,58 @@ export function createPeerPartyService(deps: PeerPartyServiceDeps): PeerPartySer
   }
 
   /** The cached verdict when its key still holds, else null. */
-  async function cachedVerdict(game: Game): Promise<PeerPartyVerdict | null> {
+  async function cachedVerdict(
+    game: Game,
+    purpose: EligibilityPurpose = 'lan'
+  ): Promise<PeerPartyVerdict | null> {
     const entry = cache.get(game.id)
     if (!entry || !entry.key) return null
     if ((await cacheKey(game.installDir!, entry.exe)) !== entry.key) return null
-    return peerPartyEligibility(game, probeOf(entry))
+    return peerPartyEligibility(game, probeOf(entry), purpose)
+  }
+
+  /**
+   * The program Offline Mode starts for the launch option Play uses: the verdict's for the game's own launch, else the
+   * option's own program when PeerParty can start it (inside the game folder, an .exe), else null. resolvePeerPartyExe
+   * falls back to the folder's main program; that other program must never start in place of the one picked.
+   */
+  async function offlineProgram(
+    run: Game,
+    optionId: string,
+    verdictExe: string | null
+  ): Promise<string | null> {
+    if (optionId === DEFAULT_OPTION_ID) return verdictExe
+    const own = run.launch.kind === 'exec' ? run.launch.file : run.exePath
+    const dir = run.installDir
+    if (!own || !dir) return null
+    const exe = await resolvePeerPartyExe(run, exeIo).catch(() => null)
+    if (!exe) return null
+    const full = isAbsolute(own) ? resolve(own) : resolve(dir, own)
+    return resolve(exe).toLowerCase() === full.toLowerCase() ? exe : null
+  }
+
+  /** A "through Offline Mode" status checked against what Play does now (see playOffline). */
+  async function offlineNow(
+    game: Game,
+    offline: NonNullable<PeerPartyStatus['offline']>
+  ): Promise<PeerPartyStatus['offline']> {
+    const no = (reason: string): PeerPartyStatus['offline'] => ({
+      through: false,
+      checking: false,
+      reason
+    })
+    if (current && current.session.gameId !== game.id)
+      return no(
+        tMain('mainPeerParty.offline.alreadyRunningOther', { title: current.session.title })
+      )
+    const chosen = chosenOption(game, {})
+    // A tool starts as a tool, with no notice (as playOffline).
+    if ('error' in chosen || !chosen.isPlay) return null
+    if (chosen.id === DEFAULT_OPTION_ID) return offline
+    const run = gameWithOption(game, chosen, { streamed: true })
+    return (await offlineProgram(run, chosen.id, null))
+      ? offline
+      : no(tMain('mainPeerParty.blocked.noExe'))
   }
 
   async function status(gameId: string, startScan = true): Promise<PeerPartyStatus> {
@@ -356,28 +468,57 @@ export function createPeerPartyService(deps: PeerPartyServiceDeps): PeerPartySer
         },
         false
       )
+    let needScan = false
+    let lan: { verdict: PeerPartyVerdict; checking: boolean }
     const first = peerPartyEligibility(game)
-    if (!first.needsScan) return toStatus(gameId, first, false)
-    const cached = await cachedVerdict(game)
-    if (cached) return toStatus(gameId, cached, false)
-    if (startScan)
+    if (!first.needsScan) lan = { verdict: first, checking: false }
+    else {
+      const cached = await cachedVerdict(game)
+      if (cached) lan = { verdict: cached, checking: false }
+      else {
+        lan = { verdict: first, checking: true }
+        needScan = true
+      }
+    }
+    // Offline Mode: whether Play starts the game through it (a game without multiplayer is scanned too).
+    let offline: PeerPartyStatus['offline'] = null
+    if (offlineOn()) {
+      const quick = peerPartyEligibility(game, undefined, 'offline')
+      if (offlineFallsThrough(quick.blocked)) offline = null
+      else if (!quick.needsScan) offline = { through: false, checking: false, reason: quick.reason }
+      else {
+        const cached = await cachedVerdict(game, 'offline')
+        if (cached)
+          offline = { through: cached.blocked === null, checking: false, reason: cached.reason }
+        else {
+          offline = { through: false, checking: true, reason: null }
+          needScan = true
+        }
+      }
+      // What Play would really do now (as playOffline): another PeerParty running, or the remembered launch option.
+      if (offline?.through) offline = await offlineNow(game, offline)
+    }
+    if (needScan && startScan)
       void scan(game)
         .then(() => emitStatus(gameId))
         .catch((err) => log.warn(`PeerParty: scan of ${game.title}: ${errorText(err)}`))
-    return toStatus(gameId, first, true)
+    return toStatus(gameId, lan.verdict, lan.checking, offline)
   }
 
   /**
    * The verdict for a start: scans the folder now when no valid answer is cached. With a cached answer the folder is
    * still checked for anti-cheat again, since an update can add anti-cheat in a subfolder without changing the key.
    */
-  async function verdictForPlay(game: Game): Promise<PeerPartyVerdict> {
+  async function verdictForPlay(
+    game: Game,
+    purpose: EligibilityPurpose = 'lan'
+  ): Promise<PeerPartyVerdict> {
     await loadCache()
-    const first = peerPartyEligibility(game)
+    const first = peerPartyEligibility(game, undefined, purpose)
     if (!first.needsScan) return first
     const entry = cache.get(game.id)
-    if (!(await cachedVerdict(game)) || !entry)
-      return peerPartyEligibility(game, probeOf(await scan(game)))
+    if (!(await cachedVerdict(game, purpose)) || !entry)
+      return peerPartyEligibility(game, probeOf(await scan(game)), purpose)
     const ac = await antiCheatProbe(game)
     const fresh: CacheEntry = {
       ...entry,
@@ -391,7 +532,7 @@ export function createPeerPartyService(deps: PeerPartyServiceDeps): PeerPartySer
       cache.set(game.id, fresh)
       saveCache()
     }
-    return peerPartyEligibility(game, probeOf(fresh))
+    return peerPartyEligibility(game, probeOf(fresh), purpose)
   }
 
   /** The verdict known without a new scan (the quick checks, else a cached scan), or null when a scan is needed. */
@@ -480,11 +621,13 @@ export function createPeerPartyService(deps: PeerPartyServiceDeps): PeerPartySer
       const list = await deps.processes()
       const ours = exePath.toLowerCase()
       // An AppImage runs from a mount of its own (/tmp/.mount_…), so on Linux its name counts even with a path.
+      // Offline Mode's PeerParty is ours too (its launcher and, on Linux, the Windows build beside it).
       const found = list.some(
         (p) =>
           p.pid !== current?.child.pid &&
           (p.path
             ? p.path.toLowerCase() === ours ||
+              offlineExePaths.includes(p.path.toLowerCase()) ||
               (platform === 'linux' && processNames.has(p.name.toLowerCase()))
             : processNames.has(p.name.toLowerCase()))
       )
@@ -602,62 +745,24 @@ export function createPeerPartyService(deps: PeerPartyServiceDeps): PeerPartySer
         handoffDir: safeHandoffDir,
         ...(split ? { split } : {})
       })
-      const launchLog = join(logsDir, `launch-${Date.now()}.txt`)
-      // A file, not a pipe, takes PeerParty's error line: a pipe broken when PlayOut quits could end it.
-      const fd = openSync(launchLog, 'w')
-      let child: ChildProcess
-      try {
-        child = spawn(cmd.file, cmd.args, {
-          cwd: cmd.cwd,
-          env: cmd.env,
-          detached: true,
-          windowsHide: false,
-          stdio: ['ignore', 'ignore', fd]
-        })
-        await new Promise<void>((resolve, reject) => {
-          child.once('spawn', () => resolve())
-          child.once('error', reject)
-        })
-      } finally {
-        closeSync(fd)
-      }
-      child.on('error', (err) => log.warn(`PeerParty: ${errorText(err)}`))
-      child.unref()
-      log.info(
-        `PeerParty ${tag}: started ${game.title} (${gameExe})${
-          split
-            ? ` in split-screen, ${split.players} players${split.keyboardMouse ? ' (player 1 on keyboard and mouse)' : ''}`
-            : ''
-        }, pid ${child.pid}`
-      )
-      // PeerParty lives until its last copy exits, so tracking it alone covers every copy of a split-screen session.
-      deps.launcher.track(game, child, {
-        ...(game.installDir ? { handoffDir: game.installDir } : {}),
-        reason: split ? 'PeerParty split-screen' : 'PeerParty',
-        launched: { optionId, ...(optionId !== DEFAULT_OPTION_ID ? { exe: gameExe } : {}) }
-      })
-      const startedAt = new Date().toISOString()
-      const session: PeerPartySession = {
-        gameId,
-        title: game.title,
-        startedAt,
-        exe: gameExe,
-        ...(child.pid !== undefined ? { pid: child.pid } : {}),
+      const result = await spawnTracked({
+        game,
+        gameExe,
+        cmd,
         mode,
+        optionId,
+        logsDir,
+        reason: split ? 'PeerParty split-screen' : 'PeerParty',
+        describe: (pid) =>
+          `PeerParty ${tag}: started ${game.title} (${gameExe})${
+            split
+              ? ` in split-screen, ${split.players} players${split.keyboardMouse ? ' (player 1 on keyboard and mouse)' : ''}`
+              : ''
+          }, pid ${pid}`,
         ...(split ? { players: split.players } : {})
-      }
-      current = { session, game, child }
-      events.emit('peerparty:session', { session })
-      const spawnedAt = Date.now()
-      child.once('exit', (code) => {
-        if (current?.child === child) {
-          current = null
-          if (!disposed) events.emit('peerparty:session', { session: null })
-        }
-        void onExit(game, launchLog, code, Date.now() - spawnedAt)
       })
       setProgress({ gameId, phase: 'done' })
-      return { ok: true, startedAt }
+      return result
     } catch (err) {
       const message = errorText(err)
       const code = (err as NodeJS.ErrnoException | null)?.code
@@ -676,11 +781,300 @@ export function createPeerPartyService(deps: PeerPartyServiceDeps): PeerPartySer
     }
   }
 
+  /**
+   * Spawns PeerParty detached (its error line goes to a launch log), has the launcher track it as the game, and keeps
+   * it as the session until it exits. Throws when it could not be spawned.
+   */
+  async function spawnTracked(input: {
+    game: Game
+    gameExe: string
+    cmd: PeerPartyCommand
+    mode: PeerPartySessionMode
+    optionId: string
+    logsDir: string
+    reason: string
+    describe: (pid: number | undefined) => string
+    players?: number
+  }): Promise<LaunchResult> {
+    const { game, gameExe, cmd, mode, optionId } = input
+    const launchLog = join(input.logsDir, `launch-${Date.now()}.txt`)
+    // A file, not a pipe, takes PeerParty's error line: a pipe broken when PlayOut quits could end it.
+    const fd = openSync(launchLog, 'w')
+    let child: ChildProcess
+    try {
+      child = spawn(cmd.file, cmd.args, {
+        cwd: cmd.cwd,
+        env: cmd.env,
+        detached: true,
+        windowsHide: false,
+        stdio: ['ignore', 'ignore', fd]
+      })
+      await new Promise<void>((resolve, reject) => {
+        child.once('spawn', () => resolve())
+        child.once('error', reject)
+      })
+    } finally {
+      closeSync(fd)
+    }
+    child.on('error', (err) => log.warn(`PeerParty: ${errorText(err)}`))
+    child.unref()
+    log.info(input.describe(child.pid))
+    // PeerParty lives until its last copy exits, so tracking it alone covers every copy of a split-screen session.
+    deps.launcher.track(game, child, {
+      ...(game.installDir ? { handoffDir: game.installDir } : {}),
+      reason: input.reason,
+      launched: { optionId, ...(optionId !== DEFAULT_OPTION_ID ? { exe: gameExe } : {}) }
+    })
+    const startedAt = new Date().toISOString()
+    const session: PeerPartySession = {
+      gameId: game.id,
+      title: game.title,
+      startedAt,
+      exe: gameExe,
+      ...(child.pid !== undefined ? { pid: child.pid } : {}),
+      mode,
+      ...(input.players !== undefined ? { players: input.players } : {})
+    }
+    current = { session, game, child }
+    events.emit('peerparty:session', { session })
+    const spawnedAt = Date.now()
+    child.once('exit', (code) => {
+      if (current?.child === child) {
+        current = null
+        if (!disposed) events.emit('peerparty:session', { session: null })
+      }
+      void onExit(game, launchLog, code, Date.now() - spawnedAt, { mode, optionId })
+      // After an Offline Mode session: a newer nightly build waited for it (at most one check a day).
+      if (mode === 'offline' && offlineOn() && !disposed)
+        void refreshOffline().catch((err) => log.warn(`PeerParty Offline: ${errorText(err)}`))
+    })
+    return { ok: true, startedAt }
+  }
+
+  // --- Offline Mode -------------------------------------------------------------------------------------------
+
+  const offlineSnapshot = (): OfflineModeStatus => ({
+    ...offlineInfo,
+    progress: offlineProgress,
+    error: offlineError
+  })
+
+  function emitOffline(): void {
+    if (!disposed) events.emit('peerparty:offline', offlineSnapshot())
+  }
+
+  async function reloadOfflineInfo(): Promise<void> {
+    const [record, installed] = await Promise.all([
+      readOfflineRecord(offlineRoot),
+      offlineInstalled(offlineRoot, platform)
+    ])
+    offlineInfo = {
+      installed,
+      name: installed ? (record?.name ?? null) : null,
+      commit: installed ? (record?.commit ?? null) : null,
+      checkedAt: record?.checkedAt || null
+    }
+  }
+
+  /** Every step of an Offline Mode download: Settings' status line, and the game of a Play waiting for it. */
+  function onOfflineProgress(p: PeerPartyProgress): void {
+    offlineProgress = p.phase === 'done' || p.phase === 'failed' ? null : { ...p, gameId: null }
+    emitOffline()
+    if (offlineWaiter) setProgressAll({ ...p, gameId: offlineWaiter, mode: 'offline' })
+  }
+
+  const offlineDeps = {
+    dir: offlineRoot,
+    platform,
+    log,
+    busy,
+    onProgress: onOfflineProgress,
+    ...(deps.fetch ? { fetch: deps.fetch } : {})
+  }
+
+  async function offlineStatus(): Promise<OfflineModeStatus> {
+    await reloadOfflineInfo()
+    return offlineSnapshot()
+  }
+
+  async function refreshOffline(options: { force?: boolean } = {}): Promise<OfflineModeStatus> {
+    // A newer build never replaces the one running a game (ensureOfflinePeerParty also checks, for any PeerParty).
+    if (current?.session.mode === 'offline') return offlineStatus()
+    offlineError = null
+    try {
+      await ensureOfflinePeerParty(offlineDeps, {
+        reason: 'refresh',
+        ...(options.force ? { force: true } : {})
+      })
+    } catch (err) {
+      offlineError = errorText(err)
+      log.warn(`PeerParty Offline: ${offlineError}`)
+    }
+    offlineProgress = null
+    await reloadOfflineInfo()
+    emitOffline()
+    return offlineSnapshot()
+  }
+
+  const normal = (notice: string | null): OfflinePlayOutcome => ({ kind: 'normal', notice })
+  const refused = (message: string): OfflinePlayOutcome => ({
+    kind: 'failed',
+    result: failed(message)
+  })
+  const startsNormally = (game: Game, reason: string): string =>
+    tMain('mainPeerParty.offline.startedNormally', { title: game.title, reason })
+
+  async function playOffline(
+    gameId: string,
+    options: { launchOptionId?: string } = {}
+  ): Promise<OfflinePlayOutcome> {
+    const game = view(gameId)
+    if (!game || !offlineOn()) return normal(null)
+    if (current) {
+      if (current.session.gameId === gameId)
+        return refused(tMain('mainPeerParty.alreadyRunning', { title: current.session.title }))
+      return normal(
+        startsNormally(
+          game,
+          tMain('mainPeerParty.offline.alreadyRunningOther', { title: current.session.title })
+        )
+      )
+    }
+    if (starting) {
+      if (starting.id === gameId)
+        return refused(tMain('mainPeerParty.alreadyStartingThis', { title: game.title }))
+      // Another game being started through PeerParty: this one starts normally, as with one running (above).
+      return normal(
+        startsNormally(game, tMain('mainPeerParty.alreadyStarting', { title: starting.title }))
+      )
+    }
+    // Running already (started normally): the launcher answers as it always does.
+    if (deps.launcher.running()?.gameId === gameId) return normal(null)
+    const chosen = chosenOption(game, options)
+    // A launch option gone is the launcher's to report; a tool starts as a tool.
+    if ('error' in chosen || !chosen.isPlay) return normal(null)
+    // PeerParty starts the game's program, so Steam's launch-option menu never applies (as rememberedRun).
+    const run = gameWithOption(game, chosen, { streamed: true })
+    starting = game
+    try {
+      return await startOffline(game, run, chosen.id)
+    } finally {
+      starting = null
+    }
+  }
+
+  async function startOffline(
+    game: Game,
+    run: Game,
+    optionId: string
+  ): Promise<OfflinePlayOutcome> {
+    const gameId = game.id
+    const setProgress = (p: Omit<PeerPartyProgress, 'gameId'>): void =>
+      setProgressAll({ ...p, gameId, mode: 'offline' })
+    const finish = (outcome: OfflinePlayOutcome): OfflinePlayOutcome => {
+      setProgress(
+        outcome.kind === 'failed'
+          ? { phase: 'failed', message: outcome.result.error?.message ?? '' }
+          : { phase: 'done' }
+      )
+      return outcome
+    }
+    setProgress({ phase: 'checking', message: tMain('mainPeerParty.checking') })
+    try {
+      const verdict = await verdictForPlay(game, 'offline')
+      if (verdict.blocked) {
+        if (offlineFallsThrough(verdict.blocked)) return finish(normal(null))
+        log.info(`PeerParty Offline: ${game.title} starts normally: ${verdict.reason}`)
+        return finish(normal(startsNormally(game, verdict.reason ?? '')))
+      }
+      // The chosen launch option's own program; one PeerParty cannot start is no reason to start another program.
+      const gameExe = await offlineProgram(run, optionId, verdict.exe)
+      if (!gameExe) {
+        log.info(`PeerParty Offline: ${game.title} starts normally: no program found`)
+        return finish(normal(startsNormally(game, tMain('mainPeerParty.blocked.noExe'))))
+      }
+      if (await strayPeerParty())
+        return finish(normal(startsNormally(game, tMain('mainPeerParty.offline.busy'))))
+      let exe: string
+      offlineWaiter = gameId
+      try {
+        exe = (await ensureOfflinePeerParty(offlineDeps, { reason: 'play', gameId })).exe
+        offlineError = null
+      } catch (err) {
+        offlineError = errorText(err)
+        log.warn(`PeerParty Offline: ${game.title} starts normally: ${offlineError}`)
+        // The error says what failed ("PeerParty for Offline Mode could not be downloaded: …").
+        return finish(normal(startsNormally(game, offlineError)))
+      } finally {
+        offlineWaiter = null
+        offlineProgress = null
+        await reloadOfflineInfo().catch(() => {})
+        emitOffline()
+      }
+      if (!(await busy())) await ensurePortablePrefs(offlineDataDir, log)
+      else await fs.mkdir(offlineDataDir, { recursive: true })
+      const blocked = deps.launchBlocked?.(game) ?? null
+      if (blocked) return finish(refused(blocked))
+      if (deps.beforeGameLaunch) {
+        let before: LaunchError | null = null
+        try {
+          before = await deps.beforeGameLaunch(run, { streamed: false })
+        } catch (err) {
+          log.warn(`before-launch step for ${game.title} failed: ${errorText(err)}`)
+        }
+        if (before) return finish({ kind: 'failed', result: { ok: false, error: before } })
+      }
+      await ensureSteam(game)
+      setProgress({ phase: 'starting', message: tMain('mainPeerParty.offline.starting') })
+      await fs.mkdir(offlineLogsDir, { recursive: true })
+      const cmd = buildPeerPartyCommand({
+        peerPartyExe: exe,
+        logsDir: offlineLogsDir,
+        gameExe,
+        game: run,
+        env: process.env,
+        handoffDir: safeHandoffDir,
+        offline: true
+      })
+      try {
+        const result = await spawnTracked({
+          game,
+          gameExe,
+          cmd,
+          mode: 'offline',
+          optionId,
+          logsDir: offlineLogsDir,
+          reason: 'PeerParty Offline Mode',
+          describe: (pid) =>
+            `PeerParty Offline (${offlineInfo.name ?? 'nightly'}): started ${game.title} (${gameExe}), pid ${pid}`
+        })
+        return finish({ kind: 'started', result })
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException | null)?.code
+        const why =
+          code === 'EPERM' || code === 'EACCES' || code === 'ENOENT'
+            ? tMain(
+                platform === 'win32'
+                  ? 'mainPeerParty.blockedByWindows'
+                  : 'mainPeerParty.blockedBySystem',
+                { code }
+              )
+            : errorText(err)
+        log.warn(`PeerParty Offline: ${game.title} could not be started through it: ${why}`)
+        return finish(normal(startsNormally(game, why)))
+      }
+    } catch (err) {
+      log.warn(`PeerParty Offline: ${game.title}: ${errorText(err)}`)
+      return finish(normal(startsNormally(game, errorText(err))))
+    }
+  }
+
   async function onExit(
     game: Game,
     launchLog: string,
     code: number | null,
-    ranMs: number
+    ranMs: number,
+    started: { mode: PeerPartySessionMode; optionId: string }
   ): Promise<void> {
     if (code === 0 || code === null || ranMs > EARLY_EXIT_MS) {
       log.info(`PeerParty: ${game.title} ended (exit code ${code})`)
@@ -690,6 +1084,34 @@ export function createPeerPartyService(deps: PeerPartyServiceDeps): PeerPartySer
     const said = peerPartyFailure(text)
     if (!said) {
       log.info(`PeerParty: ${game.title} ended early (exit code ${code})`)
+      return
+    }
+    // Offline Mode: PeerParty refused the game (its own anti-cheat check) or could not start it, so it starts normally.
+    if (started.mode === 'offline' && deps.launcher.launch && !disposed) {
+      log.warn(`PeerParty Offline: ${game.title} starts normally: PeerParty said ${said}`)
+      const launchOptionId = started.optionId
+      try {
+        const result = await deps.launcher.launch(game, { launchOptionId })
+        if (disposed) return
+        if (result.ok)
+          events.emit('peerparty:offline-notice', {
+            gameId: game.id,
+            title: game.title,
+            message: startsNormally(game, said)
+          })
+        else if (result.error)
+          events.emit('launch:error', { gameId: game.id, error: result.error, launchOptionId })
+      } catch (err) {
+        log.warn(
+          `PeerParty Offline: ${game.title} could not be started normally: ${errorText(err)}`
+        )
+        if (!disposed)
+          events.emit('launch:error', {
+            gameId: game.id,
+            error: { kind: 'failed', message: errorText(err) },
+            launchOptionId
+          })
+      }
       return
     }
     const message = tMain('mainPeerParty.couldNotStart', { title: game.title, error: said })
@@ -773,6 +1195,9 @@ export function createPeerPartyService(deps: PeerPartyServiceDeps): PeerPartySer
     stop,
     compatible,
     session: () => current?.session ?? null,
+    playOffline,
+    offlineStatus,
+    refreshOffline,
     dispose() {
       disposed = true
       if (saveTimer) {

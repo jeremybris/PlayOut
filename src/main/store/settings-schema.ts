@@ -118,6 +118,7 @@ const library = {
   trimGames: z.boolean(),
   autoCompressGames: z.boolean(),
   copyPcSaves: z.boolean(),
+  offlineMode: z.boolean(),
   customFilters
 }
 const emulators = {

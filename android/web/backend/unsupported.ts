@@ -19,6 +19,8 @@ import type {
   OverlayExtrasStatus
 } from '../../../src/shared/overlay-extras'
 import type {
+  OfflineModeStatus,
+  OfflinePlayOutcome,
   PeerPartyCompatible,
   PeerPartyInviteResult,
   PeerPartyOverlayStatus,
@@ -120,8 +122,17 @@ export function unsupportedServices(deps: {
     exe: null,
     installedVersion: null,
     busy: null,
-    running: false
+    running: false,
+    offline: null
   })
+  const offlineStatus: OfflineModeStatus = {
+    installed: false,
+    name: null,
+    commit: null,
+    checkedAt: null,
+    progress: null,
+    error: null
+  }
   const catalog: RecompCatalogStatus = {
     fetchedAt: { 'decomp-buddy': null, recomplauncher: null },
     entries: 0,
@@ -199,7 +210,11 @@ export function unsupportedServices(deps: {
     peerParty: service('PeerParty', {
       status: async (gameId: string) => peerParty(gameId),
       compatible: async (): Promise<PeerPartyCompatible> => ({ ids: [], scanning: false }),
-      session: () => null
+      session: () => null,
+      // Offline Mode is a desktop feature (host caps): Play always starts the game normally here.
+      playOffline: async (): Promise<OfflinePlayOutcome> => ({ kind: 'normal', notice: null }),
+      offlineStatus: async (): Promise<OfflineModeStatus> => offlineStatus,
+      refreshOffline: async (): Promise<OfflineModeStatus> => offlineStatus
     }),
     peerPartyOverlay: service('PeerParty', {
       status: async (): Promise<PeerPartyOverlayStatus> => ({ active: false, lan: 'off' }),

@@ -82,5 +82,16 @@
       "label": "Mostrar duplicados",
       "description": "Muestra cada copia de un juego que tengas en varias consolas (PS2, Xbox, GameCube...). Las copias de tiendas de PC siguen compartiendo una tarjeta. Desactivado: una tarjeta por juego, que muestra la recompilación, si no Steam, GOG, Epic, PS3, PS2, GameCube, Xbox 360, Xbox y luego las demás tiendas de PC."
     }
+  },
+  "offlineMode": {
+    "title": "Modo sin conexión",
+    "label": "Modo sin conexión",
+    "description": "Los juegos de PC se inician a través de PeerParty, con sus servicios en línea respondidos en este PC y el juego por internet desactivado. Los juegos con antitrampas, o cuyo antitrampas PlayOut no puede comprobar, se inician de forma normal. Puede que las partidas en la nube no se sincronicen mientras esté activado. Los juegos emulados, las recompilaciones y los juegos transmitidos no se ven afectados.",
+    "status": {
+      "notDownloaded": "PeerParty para el Modo sin conexión aún no está descargado. Se descarga en segundo plano, o cuando juegues.",
+      "ready": "Listo: {name}",
+      "failed": "La descarga falló: {error}"
+    },
+    "retry": "Reintentar"
   }
 }

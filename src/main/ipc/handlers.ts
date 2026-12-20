@@ -762,12 +762,46 @@ export function createHandlers(s: AppServices): ApiHandlers {
         s.events.emit('launch:error', { gameId: game.id, error })
         return { ok: false, error }
       }
+      // Offline Mode (Settings › Library): a PC game of this PC starts through Offline Mode's PeerParty, unless it has
+      // anti-cheat (or its anti-cheat can't be checked), no program PeerParty can start, or another PeerParty runs:
+      // then it starts normally below, with a notice saying why. Emulated games, recompilations (above) and another
+      // PC's games are never touched; a stream for a paired PC starts through the launcher directly.
+      let offlineNotice: string | null = null
+      if (
+        s.settings.get().library.offlineMode &&
+        !opts?.emulatorId &&
+        game.launch.kind !== 'emulator' &&
+        game.source !== 'rom' &&
+        !game.remote
+      ) {
+        const offline = await s.peerParty.playOffline(
+          game.id,
+          opts?.launchOptionId ? { launchOptionId: opts.launchOptionId } : {}
+        )
+        if (offline.kind === 'started') return offline.result
+        if (offline.kind === 'failed') {
+          if (offline.result.error)
+            s.events.emit('launch:error', {
+              gameId: game.id,
+              error: offline.result.error,
+              ...(opts?.launchOptionId ? { launchOptionId: opts.launchOptionId } : {})
+            })
+          return offline.result
+        }
+        offlineNotice = offline.notice
+      }
       const result = await s.launcher.launch(game, opts)
       if (!result.ok && result.error)
         s.events.emit('launch:error', {
           gameId: game.id,
           error: result.error,
           ...(opts?.launchOptionId ? { launchOptionId: opts.launchOptionId } : {})
+        })
+      else if (result.ok && offlineNotice)
+        s.events.emit('peerparty:offline-notice', {
+          gameId: game.id,
+          title: game.title,
+          message: offlineNotice
         })
       return result
     },
@@ -1108,6 +1142,12 @@ export function createHandlers(s: AppServices): ApiHandlers {
     },
     async peerPartySession() {
       return s.peerParty.session()
+    },
+    peerPartyOfflineStatus() {
+      return s.peerParty.offlineStatus()
+    },
+    peerPartyOfflineRefresh() {
+      return s.peerParty.refreshOffline({ force: true })
     },
     peerPartyOverlay() {
       return s.peerPartyOverlay.status()

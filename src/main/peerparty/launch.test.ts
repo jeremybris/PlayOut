@@ -114,3 +114,63 @@ describe('peerPartyFailure', () => {
     expect(peerPartyFailure('nothing here')).toBeNull()
   })
 })
+
+describe('buildPeerPartyCommand for Offline Mode', () => {
+  const game = {
+    source: 'steam' as const,
+    externalId: '620',
+    installDir: 'D:\\Games\\Portal 2',
+    launch: { kind: 'exec' as const, file: 'D:\\Games\\Portal 2\\portal2.exe', args: ['-novid'] },
+    user: { extraArgs: '-windowed "-name x"' }
+  }
+
+  it('turns the room and internet play off, then the game, its arguments and its extra arguments', () => {
+    const cmd = buildPeerPartyCommand({
+      ...base,
+      peerPartyExe: 'C:\\Data\\PeerPartyOffline\\peerparty.exe',
+      gameExe: 'D:\\Games\\Portal 2\\portal2.exe',
+      game,
+      env: {
+        PATH: 'x',
+        PEERPARTY_ROOM: 'ABCD',
+        PEERPARTY_DATA_DIR: 'C:\\elsewhere',
+        PEERPARTY_INTERNET: '1'
+      },
+      offline: true
+    })
+    expect(cmd.file).toBe('C:\\Data\\PeerPartyOffline\\peerparty.exe')
+    expect(cmd.args).toEqual([
+      '--log-dir',
+      base.logsDir,
+      '--room',
+      'off',
+      '--set',
+      'internet=off',
+      'D:\\Games\\Portal 2\\portal2.exe',
+      '-novid',
+      '-windowed',
+      '-name x'
+    ])
+    expect(cmd.env['PEERPARTY_INTERNET']).toBe('0')
+    expect(cmd.env['PEERPARTY_ROOM']).toBeUndefined()
+    expect(cmd.env['PEERPARTY_DATA_DIR']).toBeUndefined()
+    expect(cmd.env).toMatchObject({ PATH: 'x', SteamAppId: '620', SteamGameId: '620' })
+  })
+
+  it('leaves the LAN and split-screen commands as they were (no extra arguments)', () => {
+    const lan = buildPeerPartyCommand({
+      ...base,
+      gameExe: 'D:\\Games\\Portal 2\\portal2.exe',
+      game,
+      env: { PEERPARTY_ROOM: 'ABCD' }
+    })
+    expect(lan.args).toEqual([
+      '--log-dir',
+      base.logsDir,
+      'D:\\Games\\Portal 2\\portal2.exe',
+      '-novid'
+    ])
+    expect(lan.env['PEERPARTY_ROOM']).toBe('ABCD')
+    expect(lan.env['PEERPARTY_INTERNET']).toBeUndefined()
+  })
+})

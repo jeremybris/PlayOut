@@ -26,7 +26,8 @@ export const PARKED_NOTICE_CHANNELS = [
   'accounts:changed',
   'upgrades:progress',
   'ps3-update:progress',
-  'recomp:held-images'
+  'recomp:held-images',
+  'peerparty:offline-notice'
 ] as const satisfies readonly (keyof PlayOutEvents)[]
 
 export type ParkedNoticeChannel = (typeof PARKED_NOTICE_CHANNELS)[number]

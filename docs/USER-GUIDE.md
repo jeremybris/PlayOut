@@ -780,6 +780,40 @@ games can also be played split-screen on this PC (section 4.1).
   keeps opening PlayOut's overlay. PeerParty's keyboard shortcuts (Shift+Tab, Shift+F3) still open its overlay.
 - PeerParty is MIT-licensed and made by its own contributors; it is not part of PlayOut (see LICENSES.md).
 
+#### Offline Mode
+
+**Settings → Library → Offline Mode** (off by default) starts your PC games through a separate build of PeerParty,
+[code-reviewer-x/PeerParty](https://github.com/code-reviewer-x/PeerParty), so they run without their online
+services: PeerParty answers them on this PC, and internet play is off.
+
+- **Which games.** Every installed PC game of this PC that PlayOut can find the program of, from any store (Steam,
+  Epic, GOG, Xbox app, EA, Ubisoft) or added by you, single-player games included, when you press **Play**. The game
+  page says so under **Play** ("Offline Mode"). Emulated games, recompilations and games streamed from or to another
+  PC are never affected.
+- **Never for a game with anti-cheat.** A game with anti-cheat, or whose anti-cheat PlayOut can't check (the same
+  checks as LAN play above: its folder, Valve Anti-Cheat, Call of Duty's kernel anti-cheat, free-to-play or
+  competitive tags; Battle.net games always count, as Blizzard's anti-cheat leaves no files to check), **starts
+  normally**, as if Offline Mode were off, and a short notice says why. The same happens when PlayOut can't find a
+  program PeerParty can start (some Xbox app games, or a chosen launch option whose program is outside the game's
+  folder), when another game already runs or is being started through PeerParty, when its PeerParty could not be
+  downloaded, or when PeerParty itself refuses the game or fails to start it. Under **Play**, such a game reads "Starts normally".
+- **Cloud saves may not sync** while Offline Mode is on: PeerParty stands in for services such as GOG Galaxy's cloud
+  saves and Unity's Cloud Save, and anything it does not carry behaves as if that service were offline. Turn Offline
+  Mode off before playing if you need your cloud saves to sync.
+- **The download.** Turning Offline Mode on downloads its PeerParty in the background (Settings shows the progress,
+  and **Try again** after a failure); it is kept apart from the PeerParty that LAN play and split-screen use, which
+  are unchanged and always use their own. It is that project's rolling nightly build, checked against its published
+  checksum and GitHub's own (each one the release gives; at least one is needed) before it is used, and looked for
+  again at most once a day, never when you press Play and never while a game runs through it (a newer build waits
+  until the game ends). A build that fails its check is not downloaded again until the next day. Turning Offline Mode
+  off keeps the files.
+- **Steam games:** Steam must be running; PlayOut starts it first when it is not. Your chosen launch option is used
+  when it starts a program in the game's folder.
+- Games that need their store's launcher (some Ubisoft, EA and Epic games) may still open it, or fail to start from
+  their program: turn Offline Mode off for them.
+- **Linux:** Offline Mode works there too, for Windows games run through Proton. **Android:** not available.
+- The overlay's Close game ends the game as usual. PeerParty's Home button shortcut is off, as for LAN play.
+
 ### 4.3 Streaming: play another PC's games on this one
 
 Two PCs with PlayOut can share their games. The **host** (say, the gaming PC in the living room) lets other PlayOut

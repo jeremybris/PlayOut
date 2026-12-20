@@ -1,6 +1,6 @@
 import type { EmulationMoveRequest } from '@shared/emulation-move'
 import type { ScanProgress, SourceId, SourceStatus } from '@shared/types'
-import { Copy, Download, Eye, FolderTree, Package, RefreshCw, Save } from 'lucide-react'
+import { Copy, Download, Eye, FolderTree, Package, RefreshCw, Save, WifiOff } from 'lucide-react'
 import { useCallback, useEffect, useState, type ReactElement } from 'react'
 import { api } from '../../../api/client'
 import { Button } from '../../../components/Button'
@@ -10,6 +10,12 @@ import { Toggle } from '../../../components/Toggle'
 import { useT, type Translate } from '../../../i18n'
 import { formatRelativeDay } from '../../../lib/format'
 import { useLibraryStore } from '../../../state/library'
+import {
+  retryOfflineDownload,
+  useOfflineModeStatus,
+  useOfflineModeStore
+} from '../../../state/offlineMode'
+import { peerPartyBusy, peerPartyProgressText } from '../../../state/peerparty'
 import { useUiStore } from '../../../state/ui'
 import { fk, log, type SectionProps } from '../common'
 import { host } from '../../../lib/host'
@@ -340,6 +346,14 @@ export function LibrarySection({ settings, patch }: SectionProps): ReactElement 
         )}
       </div>
 
+      {/* Offline Mode (main/peerparty/offline-release.ts): Windows and Linux only (host caps). */}
+      {host.offlineMode && (
+        <OfflineModeSection
+          on={settings.library.offlineMode}
+          onChange={(v) => patch({ library: { offlineMode: v } })}
+        />
+      )}
+
       <div className="section">
         <div className="section__title">{t('settingsLibrary.coverSize.title')}</div>
         {/* Every Library tab draws its covers at this size (LibraryGrid.tsx). */}
@@ -380,5 +394,67 @@ export function LibrarySection({ settings, patch }: SectionProps): ReactElement 
 
       <LibraryTabsSettings settings={settings} />
     </>
+  )
+}
+
+/**
+ * Settings › Library › Offline Mode: the toggle, what it does (anti-cheat games start normally, cloud saves may not
+ * sync, internet play is off) and, while it is on, the state of its PeerParty download with Try again after a failure.
+ */
+function OfflineModeSection({
+  on,
+  onChange
+}: {
+  on: boolean
+  onChange: (on: boolean) => void
+}): ReactElement {
+  const t = useT()
+  const status = useOfflineModeStatus(on)
+  const retrying = useOfflineModeStore((s) => s.retrying)
+  const progress = status?.progress && peerPartyBusy(status.progress) ? status.progress : null
+  const line = !on
+    ? null
+    : progress
+      ? peerPartyProgressText(progress)
+      : status?.error
+        ? t('settingsLibrary.offlineMode.status.failed', { error: status.error })
+        : status?.installed
+          ? t('settingsLibrary.offlineMode.status.ready', { name: status.name ?? 'PeerParty' })
+          : status
+            ? t('settingsLibrary.offlineMode.status.notDownloaded')
+            : null
+  return (
+    <div className="section">
+      <div className="section__title">{t('settingsLibrary.offlineMode.title')}</div>
+      <Toggle
+        focusKey={fk(SECTION, 'offlineMode')}
+        icon={<WifiOff />}
+        label={t('settingsLibrary.offlineMode.label')}
+        description={t('settingsLibrary.offlineMode.description')}
+        checked={on}
+        onChange={onChange}
+      />
+      {line && (
+        <div className="settings-row">
+          <div className="settings-row__text">
+            <span className="settings-row__desc" role="status">
+              {line}
+            </span>
+          </div>
+          {status?.error && !progress ? (
+            <div className="settings-row__actions">
+              <Button
+                focusKey={fk(SECTION, 'offlineModeRetry')}
+                icon={retrying ? <Spinner size="sm" /> : <RefreshCw />}
+                disabled={retrying}
+                onPress={retryOfflineDownload}
+              >
+                {t('settingsLibrary.offlineMode.retry')}
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      )}
+    </div>
   )
 }

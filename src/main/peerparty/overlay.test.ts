@@ -322,6 +322,21 @@ describe('the LAN invite', () => {
     expect(await split.o.status()).toMatchObject({ active: true, mode: 'split', splitPlayers: 2 })
   })
 
+  it('shows nothing for an Offline Mode session: no tab, no board, no invite', async () => {
+    const offline = overlay({ ok: true, taken: true }, { current: session({ mode: 'offline' }) })
+    expect(await offline.o.status()).toEqual({ active: false, lan: 'off' })
+    expect((await offline.o.invite()).result).toBe('none')
+    expect(offline.helper.peerPartyInvite).not.toHaveBeenCalled()
+    expect(
+      overlayStatus({
+        session: session({ mode: 'offline' }),
+        target: {},
+        board: { live: true, players: 3 },
+        now: 1_000_000
+      })
+    ).toEqual({ active: false, lan: 'off' })
+  })
+
   it('shares one invite between two presses', async () => {
     const both = overlay({ ok: true, taken: true })
     const [a, b] = await Promise.all([both.o.invite(), both.o.invite()])

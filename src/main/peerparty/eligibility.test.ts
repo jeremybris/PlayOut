@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { Game } from '../../shared/types'
-import { peerPartyEligibility, type PeerPartyProbe } from './eligibility'
+import {
+  offlineFallsThrough,
+  peerPartyEligibility,
+  type PeerPartyProbe,
+  type PeerPartyVerdict
+} from './eligibility'
 
 function makeGame(overrides: Partial<Game> = {}): Game {
   return {
@@ -125,5 +130,82 @@ describe('peerPartyEligibility', () => {
     ).toBe('anti-cheat-unknown')
     expect(peerPartyEligibility(g, { ...clean, exe: null }).blocked).toBe('no-exe')
     expect(peerPartyEligibility(g, { ...clean, services: [] }).blocked).toBe('no-service')
+  })
+})
+
+describe('peerPartyEligibility for Offline Mode', () => {
+  const offline = (g: Partial<Game>, probe: PeerPartyProbe = clean): PeerPartyVerdict =>
+    peerPartyEligibility(makeGame(g), probe, 'offline')
+  const solo = { metadata: { steamTags: { tags: ['Puzzle'], vac: false } } as Game['metadata'] }
+
+  it('passes a single-player game with no multiplayer service', () => {
+    expect(offline(solo, { ...clean, services: [] })).toMatchObject({
+      blocked: null,
+      exe: clean.exe,
+      needsScan: false
+    })
+    expect(peerPartyEligibility(makeGame(solo), undefined, 'offline').needsScan).toBe(true)
+    // The LAN verdict for the same game is unchanged.
+    expect(peerPartyEligibility(makeGame(solo), { ...clean, services: [] }).blocked).toBe(
+      'no-multiplayer'
+    )
+    expect(peerPartyEligibility(makeGame(), { ...clean, services: [] }).blocked).toBe('no-service')
+  })
+
+  it('keeps every anti-cheat check: VAC, VAC unknown, kernel titles, competitive tags, the scan', () => {
+    const vac = { metadata: { steamTags: { tags: ['Puzzle'], vac: true } } as Game['metadata'] }
+    expect(offline(vac).blocked).toBe('anti-cheat')
+    expect(
+      offline({ metadata: { steamTags: { tags: ['Puzzle'] } } as Game['metadata'] }).blocked
+    ).toBe('anti-cheat-unknown')
+    expect(offline({ ...solo, title: 'Call of Duty: Black Ops 6' }).blocked).toBe('anti-cheat')
+    expect(
+      offline({
+        metadata: { steamTags: { tags: ['Free to Play'], vac: false } } as Game['metadata']
+      }).blocked
+    ).toBe('competitive')
+    expect(offline(solo, { ...clean, antiCheat: ['EasyAntiCheat'] }).blocked).toBe('anti-cheat')
+    expect(offline(solo, { ...clean, antiCheatComplete: false }).blocked).toBe('anti-cheat-unknown')
+    expect(offline(solo, { ...clean, antiCheatError: true }).blocked).toBe('anti-cheat-unknown')
+  })
+
+  it('counts a Battle.net game as anti-cheat unknown (Warden leaves no files), before any scan', () => {
+    const d2r = { ...solo, source: 'battlenet' as const, title: 'Diablo II: Resurrected' }
+    const v = offline(d2r)
+    expect(v.blocked).toBe('anti-cheat-unknown')
+    expect(v.reason).toMatch(/Battle\.net/)
+    expect(peerPartyEligibility(makeGame(d2r), undefined, 'offline')).toMatchObject({
+      blocked: 'anti-cheat-unknown',
+      needsScan: false
+    })
+    expect(offlineFallsThrough(v.blocked)).toBe(false)
+    // Other stores still go by the scan.
+    expect(offline({ ...solo, source: 'gog' }).blocked).toBeNull()
+  })
+
+  it('blocks a game with no program and an Xbox 360 game', () => {
+    expect(offline(solo, { ...clean, exe: null }).blocked).toBe('no-exe')
+    expect(
+      offline(
+        { ...solo, source: 'xbox', externalId: 'Microsoft.Xbox360BackwardCompatibility_x' },
+        clean
+      ).reason
+    ).toMatch(/Xbox 360/)
+  })
+
+  it('lets games it never applies to fall through silently', () => {
+    for (const g of [
+      { remote: {} as Game['remote'] },
+      { source: 'rom' as const },
+      { extra: { recompOnly: 'sm64' }, installed: false },
+      { installed: false },
+      { installDir: undefined }
+    ]) {
+      const v = offline({ ...solo, ...g })
+      expect(offlineFallsThrough(v.blocked)).toBe(true)
+    }
+    expect(offlineFallsThrough('anti-cheat')).toBe(false)
+    expect(offlineFallsThrough('no-exe')).toBe(false)
+    expect(offlineFallsThrough(null)).toBe(false)
   })
 })

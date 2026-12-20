@@ -521,5 +521,13 @@
       "cancel": "Cancel",
       "always": "Always use this"
     }
+  },
+  "offlineMode": {
+    "badge": "Offline Mode",
+    "through": "Play starts it through PeerParty with internet play off. Cloud saves may not sync.",
+    "startsNormally": "Starts normally",
+    "startsNormallyWhy": "Offline Mode: starts normally. {reason}",
+    "checking": "Checking for Offline Mode…",
+    "otherRunning": "PeerParty is already running {title}."
   }
 }

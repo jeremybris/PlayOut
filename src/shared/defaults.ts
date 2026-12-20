@@ -47,6 +47,8 @@ export function defaultSettings(): Settings {
       // Newly installed PC games are not compressed (Settings > Convert "Compress games automatically" off).
       autoCompressGames: false,
       copyPcSaves: true,
+      // PC games start as they always do (Settings > Library "Offline Mode" off).
+      offlineMode: false,
       // No filters of the user's own yet (a game's options menu > Create a filter).
       customFilters: []
     },

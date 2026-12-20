@@ -521,5 +521,13 @@
       "cancel": "Cancelar",
       "always": "Usar siempre"
     }
+  },
+  "offlineMode": {
+    "badge": "Modo sin conexión",
+    "through": "Jugar lo inicia a través de PeerParty con el juego por internet desactivado. Puede que las partidas en la nube no se sincronicen.",
+    "startsNormally": "Se inicia de forma normal",
+    "startsNormallyWhy": "Modo sin conexión: se inicia de forma normal. {reason}",
+    "checking": "Comprobando el Modo sin conexión…",
+    "otherRunning": "PeerParty ya está ejecutando {title}."
   }
 }

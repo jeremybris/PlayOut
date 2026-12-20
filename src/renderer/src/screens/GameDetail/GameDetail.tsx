@@ -8,7 +8,7 @@ import {
   recompToPlay
 } from '@shared/recomp-play'
 import { upgradeRunningMessage } from '@shared/upgrades'
-import { splitScreenMaxPlayers } from '@shared/peerparty'
+import { offlinePlayState, splitScreenMaxPlayers } from '@shared/peerparty'
 import { Gamepad, Gamepad2, Glasses, Keyboard, Layers, Pointer, X } from 'lucide-react'
 import {
   useCallback,
@@ -363,7 +363,38 @@ export function GameDetailModal({ gameId, onClose }: GameDetailModalProps): Reac
   const peerPartyProgress = usePeerPartyProgress(game?.id ?? '', 'lan')
   // Split-screen (PeerParty with several copies on this PC): offered for the same games, one player per controller.
   const splitProgress = usePeerPartyProgress(game?.id ?? '', 'split')
+  // Offline Mode (Settings › Library): Play's second line says whether it starts the game through PeerParty.
+  const offlineProgress = usePeerPartyProgress(game?.id ?? '', 'offline')
   const peerPartySession = usePeerPartySession()
+  // Another game's PeerParty session running: Play starts this one normally (main's status may predate the session).
+  const offlineState = host.offlineMode
+    ? offlinePlayState(peerPartyStatus?.offline, peerPartySession, game?.id ?? '', (title) =>
+        t('gameDetail.offlineMode.otherRunning', { title })
+      )
+    : null
+  const offlineMode = !offlineState
+    ? undefined
+    : offlineProgress?.mode === 'offline'
+      ? {
+          subLabel: peerPartyProgressText(offlineProgress),
+          hint: t('gameDetail.offlineMode.through')
+        }
+      : offlineState.checking
+        ? {
+            subLabel: t('gameDetail.offlineMode.checking'),
+            hint: t('gameDetail.offlineMode.checking')
+          }
+        : offlineState.through
+          ? {
+              subLabel: t('gameDetail.offlineMode.badge'),
+              hint: t('gameDetail.offlineMode.through')
+            }
+          : {
+              subLabel: t('gameDetail.offlineMode.startsNormally'),
+              hint: t('gameDetail.offlineMode.startsNormallyWhy', {
+                reason: offlineState.reason ?? ''
+              })
+            }
   const peerPartyOffered = host.peerParty && !!peerPartyStatus?.supported
 
   // Recompilations (main/recomp): the UP square (top left of the grid right of Play). Any recompilation installed = it starts one (the chosen
@@ -845,6 +876,7 @@ export function GameDetailModal({ gameId, onClose }: GameDetailModalProps): Reac
         achievementsOpen={achievementsOpen}
         onPlay={() => play()}
         playsRecomp={!!recompToPlay(game)}
+        {...(offlineMode ? { offlineMode } : {})}
         recomp={
           // A recompilation of it is installed and Play already starts it: the UP square opens the Recompilation page
           // instead (accent-filled, as an installed recompilation), except while one installs or updates (UP shows its

@@ -82,5 +82,16 @@
       "label": "Show duplicates",
       "description": "Show every copy of a game you have on several consoles (PS2, Xbox, GameCube...). Copies from PC stores still share one card. Off: one card per game, showing the recompilation, else Steam, GOG, Epic, PS3, PS2, GameCube, Xbox 360, Xbox, then the other PC stores."
     }
+  },
+  "offlineMode": {
+    "title": "Offline Mode",
+    "label": "Offline Mode",
+    "description": "PC games start through PeerParty, with their online services answered on this PC and internet play off. Games with anti-cheat, or whose anti-cheat PlayOut can’t check, start normally. Cloud saves may not sync while it’s on. Emulated games, recompilations and streamed games aren’t affected.",
+    "status": {
+      "notDownloaded": "PeerParty for Offline Mode isn’t downloaded yet. It downloads in the background, or when you play a game.",
+      "ready": "Ready: {name}",
+      "failed": "Download failed: {error}"
+    },
+    "retry": "Try again"
   }
 }

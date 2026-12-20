@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { PeerPartyProgress } from '@shared/peerparty'
+import type { OfflineModeStatus, PeerPartyProgress } from '@shared/peerparty'
 import { createMockApi } from './index'
-import { MOCK_PEERPARTY_VERSION } from './peerparty'
+import { MOCK_OFFLINE_NAME, MOCK_PEERPARTY_VERSION } from './peerparty'
 
 function createStorageStub(): Storage {
   const store = new Map<string, string>()
@@ -126,5 +126,59 @@ describe('mock PeerParty', () => {
     const { ids, scanning } = await api.peerPartyCompatible()
     expect(scanning).toBe(false)
     expect(ids).toContain(portal)
+  })
+
+  it('Offline Mode: turning it on downloads its PeerParty; the status says whether Play goes through it', async () => {
+    const api = createMockApi({ search: '' })
+    const portal = await idOf(api, 'Portal 2')
+    expect((await api.peerPartyStatus(portal)).offline).toBeNull()
+    const sent: OfflineModeStatus[] = []
+    api.on('peerparty:offline', (s) => sent.push(s))
+    await api.updateSettings({ library: { offlineMode: true } })
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(sent.some((s) => s.progress?.phase === 'downloading')).toBe(true)
+    expect(sent.at(-1)).toMatchObject({ installed: true, name: MOCK_OFFLINE_NAME, progress: null })
+    expect((await api.peerPartyOfflineStatus()).installed).toBe(true)
+    expect((await api.peerPartyStatus(portal)).offline).toEqual({
+      through: true,
+      checking: false,
+      reason: null
+    })
+    const helldivers = await idOf(api, 'Helldivers 2')
+    expect((await api.peerPartyStatus(helldivers)).offline).toMatchObject({ through: false })
+  })
+
+  it('Offline Mode: offlinefail=1 fails the download, and Try again works', async () => {
+    const api = createMockApi({ search: '?offlinefail=1' })
+    await api.updateSettings({ library: { offlineMode: true } })
+    await vi.advanceTimersByTimeAsync(5000)
+    const failed = await api.peerPartyOfflineStatus()
+    expect(failed.installed).toBe(false)
+    expect(failed.error).toMatch(/could not be downloaded/)
+    const retry = api.peerPartyOfflineRefresh()
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(await retry).toMatchObject({ installed: true, error: null })
+  })
+
+  it('Offline Mode: Play runs a game through it, and an anti-cheat game normally with a notice', async () => {
+    const api = createMockApi({ search: '?offline=1' })
+    expect((await api.getSettings()).library.offlineMode).toBe(true)
+    const portal = await idOf(api, 'Portal 2')
+    const sessions: (string | undefined)[] = []
+    api.on('peerparty:session', ({ session }) => sessions.push(session?.mode))
+    const notices: string[] = []
+    api.on('peerparty:offline-notice', (n) => notices.push(n.message))
+    expect((await api.launchGame(portal)).ok).toBe(true)
+    expect(sessions).toEqual(['offline'])
+    expect(notices).toEqual([])
+
+    const other = createMockApi({ search: '?offline=1' })
+    const helldivers = await idOf(other, 'Helldivers 2')
+    const otherNotices: string[] = []
+    other.on('peerparty:offline-notice', (n) => otherNotices.push(n.message))
+    expect((await other.launchGame(helldivers)).ok).toBe(true)
+    expect(otherNotices).toHaveLength(1)
+    expect(otherNotices[0]).toMatch(/started normally, without Offline Mode/)
+    expect(await other.peerPartySession()).toBeNull()
   })
 })

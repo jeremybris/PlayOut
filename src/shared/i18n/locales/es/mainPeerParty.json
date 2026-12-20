@@ -16,6 +16,7 @@
     "competitiveTags": "Sus etiquetas ({tags}) lo marcan como un juego en línea gratuito, competitivo o multijugador masivo, donde el anticheat podría banear un juego modificado.",
     "vac": "Steam indica Valve Anti-Cheat para este juego, que podría banear un juego modificado.",
     "vacUnknown": "Aún no se le preguntó a Steam si usa Valve Anti-Cheat.",
+    "storeAntiCheatUnknown": "Los juegos de Battle.net pueden usar el anticheat de Blizzard, que no deja archivos que revisar.",
     "antiCheatNamed": "Su carpeta tiene anticheat ({names}), que podría banear un juego modificado."
   },
   "notInLibrary": "El juego no está en la biblioteca.",
@@ -43,6 +44,7 @@
     "cannotCheck": "No se pudo comprobar la descarga de PeerParty",
     "hashNotChecksum": "su hash no es el de {file}",
     "hashNotGithub": "su hash no es el de GitHub",
+    "checksumNotGithub": "su {file} y el resumen de GitHub indican hashes distintos",
     "sizeMismatch": "ocupa {size} bytes, no {expected}",
     "sizeMismatchChecksum": "ocupa {size} bytes, no {expected}",
     "notWindows": "no es un programa de Windows",
@@ -50,5 +52,15 @@
     "notLinux": "no es un programa de Linux"
   },
   "startingSplit": "Iniciando la pantalla dividida con PeerParty…",
-  "blockedBySystem": "No se pudo iniciar PeerParty ({code})."
+  "blockedBySystem": "No se pudo iniciar PeerParty ({code}).",
+  "offline": {
+    "startedNormally": "{title} se inició de forma normal, sin el Modo sin conexión. {reason}",
+    "alreadyRunningOther": "PeerParty ya está ejecutando {title}.",
+    "busy": "PeerParty ya está ejecutando un juego.",
+    "starting": "Iniciando con el Modo sin conexión…",
+    "release": {
+      "downloadFailed": "No se pudo descargar PeerParty para el Modo sin conexión: {error}",
+      "draft": "la versión nightly de PeerParty no está publicada"
+    }
+  }
 }

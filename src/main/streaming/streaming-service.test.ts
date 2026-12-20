@@ -4556,6 +4556,32 @@ describe('Library tabs sync with paired computers', () => {
   })
   const NEVER = '1970-01-01T00:00:00.000Z'
 
+  it("as host: Offline Mode (this PC's own setting) is in nothing a paired PC gets", async () => {
+    const { s, handlers } = await host((x) => {
+      x.library.offlineMode = true
+      x.scrapers.steamgriddb.apiKey = 'fake-key-1'
+    })
+    expect(s.settings.get().library.offlineMode).toBe(true)
+    const t = Date.now()
+    const ctx = ctxOf('client-1')
+    const answers = [
+      handlers.info(),
+      await handlers.library(ctx),
+      handlers.logins(ctx),
+      handlers.libraryTabs!(ctx, {
+        doc: docOf([tab('c1')], new Date(t).toISOString(), 'client-1'),
+        now: t
+      })
+    ]
+    // Each answer is real (a check of nothing would pass whatever is sent).
+    expect(answers[2]).toMatchObject({ steamgriddb: { apiKey: 'fake-key-1' } })
+    expect(answers[3]).toMatchObject({ doc: { tabs: [tab('c1')] } })
+    for (const answer of answers) {
+      expect(JSON.stringify(answer ?? null)).not.toMatch(/offlineMode/i)
+      expect(JSON.stringify(answer ?? null)).not.toContain('"library":{')
+    }
+  })
+
   it('as host: takes a newer copy from a client and answers with it; an older one gets the host copy', async () => {
     const { s, handlers } = await host()
     const t = Date.now()

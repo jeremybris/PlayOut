@@ -427,6 +427,13 @@ export interface PlayOutApi {
   peerPartyCompatible(): Promise<import('./peerparty').PeerPartyCompatible>
   /** The game running through PeerParty now, or null. */
   peerPartySession(): Promise<import('./peerparty').PeerPartySession | null>
+  /** Offline Mode's PeerParty (Settings › Library): downloaded or not, a download running, the last failure. */
+  peerPartyOfflineStatus(): Promise<import('./peerparty').OfflineModeStatus>
+  /**
+   * Download Offline Mode's PeerParty now, or look for a newer nightly build (Settings › Library's Try again); every
+   * step also arrives through 'peerparty:offline'.
+   */
+  peerPartyOfflineRefresh(): Promise<import('./peerparty').OfflineModeStatus>
   /**
    * The overlay's PeerParty tab (shown instead of Friends while the game under the overlay runs through PeerParty):
    * whether LAN play is on and how many players of the game PeerParty sees on the network. Read only while the tab is
@@ -899,6 +906,8 @@ export const API_METHODS = [
   'playWithPeerParty',
   'peerPartyCompatible',
   'peerPartySession',
+  'peerPartyOfflineStatus',
+  'peerPartyOfflineRefresh',
   'peerPartyOverlay',
   'peerPartyInvite',
   'getConvertStatus',

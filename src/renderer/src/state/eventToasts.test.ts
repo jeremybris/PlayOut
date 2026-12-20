@@ -45,6 +45,19 @@ describe('parked notice toasts', () => {
     expect(toasts[2]!.text).toContain('boom')
   })
 
+  it("an Offline Mode notice is an info toast with main's message", () => {
+    expect(
+      parkedNoticeToasts([
+        {
+          channel: 'peerparty:offline-notice',
+          payload: { gameId: 'g', title: 'G', message: 'G started normally, without Offline Mode.' }
+        }
+      ])
+    ).toEqual([
+      { text: 'G started normally, without Offline Mode.', kind: 'info', durationMs: 8000 }
+    ])
+  })
+
   it('a malformed or unknown notice is skipped, never thrown', () => {
     expect(
       parkedNoticeToasts([

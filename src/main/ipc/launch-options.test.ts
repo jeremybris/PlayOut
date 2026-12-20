@@ -7,7 +7,8 @@ vi.mock('electron', () => ({
   shell: {}
 }))
 
-import type { Game, LaunchOption } from '../../shared/types'
+import type { OfflinePlayOutcome } from '../../shared/peerparty'
+import type { Game, LaunchOption, LaunchResult } from '../../shared/types'
 import { createHandlers, userPatchSchema, type AppServices } from './handlers'
 
 const GAME_ONLY: LaunchOption = {
@@ -47,8 +48,16 @@ function game(overrides: Partial<Game> = {}): Game {
 
 // The handlers plus what they called, for the assertions.
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type
-function setup(start: Game = game()) {
+function setup(
+  start: Game = game(),
+  options: {
+    offlineMode?: boolean
+    offline?: OfflinePlayOutcome
+    launchResult?: LaunchResult
+  } = {}
+) {
   let current = start
+  const offlineCalls: unknown[][] = []
   const launches: unknown[][] = []
   const events: unknown[][] = []
   const recomps: unknown[][] = []
@@ -68,7 +77,16 @@ function setup(start: Game = game()) {
     launcher: {
       launch: async (...args: unknown[]) => {
         launches.push(args)
-        return { ok: false, error: { kind: 'save-conflict', message: 'saves' } }
+        return (
+          options.launchResult ?? { ok: false, error: { kind: 'save-conflict', message: 'saves' } }
+        )
+      }
+    },
+    settings: { get: () => ({ library: { offlineMode: !!options.offlineMode } }) },
+    peerParty: {
+      playOffline: async (...args: unknown[]) => {
+        offlineCalls.push(args)
+        return options.offline ?? { kind: 'normal', notice: null }
       }
     },
     recomp: {
@@ -81,7 +99,15 @@ function setup(start: Game = game()) {
     log: { error: vi.fn(), warn: vi.fn(), info: vi.fn() },
     window: { get: () => null }
   } as unknown as AppServices)
-  return { handlers, launches, events, recomps, updates, current: () => current }
+  return {
+    handlers,
+    launches,
+    events,
+    recomps,
+    updates,
+    offlineCalls,
+    current: () => current
+  }
 }
 
 describe('user.launch patch', () => {
@@ -189,5 +215,82 @@ describe('launchGame with a launch option', () => {
     await r.handlers.launchGame('gog:1454587428', { launchOptionId: 'gog:aaaaaaaaaa' })
     expect(r.recomps).toHaveLength(1)
     expect(r.launches).toEqual([])
+  })
+})
+
+describe('launchGame with Offline Mode on', () => {
+  const ok: LaunchResult = { ok: true, startedAt: '2026-12-20T10:00:00.000Z' }
+
+  it('asks PeerParty first, with the launch option; a start through it is the answer', async () => {
+    const s = setup(game(), { offlineMode: true, offline: { kind: 'started', result: ok } })
+    const result = await s.handlers.launchGame('gog:1454587428', {
+      launchOptionId: 'gog:aaaaaaaaaa'
+    })
+    expect(s.offlineCalls).toEqual([['gog:1454587428', { launchOptionId: 'gog:aaaaaaaaaa' }]])
+    expect(result).toEqual(ok)
+    expect(s.launches).toEqual([])
+  })
+
+  it('a refusal is a launch error and nothing starts', async () => {
+    const error = { kind: 'save-conflict' as const, message: 'Pick the saves.' }
+    const s = setup(game(), {
+      offlineMode: true,
+      offline: { kind: 'failed', result: { ok: false, error } }
+    })
+    const result = await s.handlers.launchGame('gog:1454587428')
+    expect(result.ok).toBe(false)
+    expect(s.launches).toEqual([])
+    expect(s.events).toEqual([['launch:error', { gameId: 'gog:1454587428', error }]])
+  })
+
+  it('starts normally, with the notice only once the normal start worked', async () => {
+    const notice: OfflinePlayOutcome = { kind: 'normal', notice: 'started normally: anti-cheat' }
+    const s = setup(game(), { offlineMode: true, offline: notice, launchResult: ok })
+    await s.handlers.launchGame('gog:1454587428')
+    expect(s.launches).toHaveLength(1)
+    expect(s.events).toEqual([
+      [
+        'peerparty:offline-notice',
+        {
+          gameId: 'gog:1454587428',
+          title: 'Fallout: New Vegas',
+          message: 'started normally: anti-cheat'
+        }
+      ]
+    ])
+
+    const failed = setup(game(), { offlineMode: true, offline: notice })
+    await failed.handlers.launchGame('gog:1454587428')
+    expect(failed.events.map((e) => e[0])).toEqual(['launch:error'])
+
+    const silent = setup(game(), { offlineMode: true, launchResult: ok })
+    await silent.handlers.launchGame('gog:1454587428')
+    expect(silent.events).toEqual([])
+  })
+
+  it("is not asked while off, for an emulator, a picked emulator or another PC's game", async () => {
+    const off = setup(game(), { launchResult: ok })
+    await off.handlers.launchGame('gog:1454587428')
+    expect(off.offlineCalls).toEqual([])
+    expect(off.launches).toHaveLength(1)
+
+    const rom = setup(
+      game({
+        source: 'rom',
+        launch: { kind: 'emulator', systemId: 'snes', romPath: 'C:\\roms\\a.sfc' },
+        launchOptions: undefined
+      }),
+      { offlineMode: true, launchResult: ok }
+    )
+    await rom.handlers.launchGame('gog:1454587428')
+    await rom.handlers.launchGame('gog:1454587428', { emulatorId: 'snes9x' })
+    expect(rom.offlineCalls).toEqual([])
+
+    const remote = setup(
+      game({ remote: { hostId: 'h', hostName: 'Desk' } as unknown as Game['remote'] }),
+      { offlineMode: true, launchResult: ok }
+    )
+    await remote.handlers.launchGame('gog:1454587428')
+    expect(remote.offlineCalls).toEqual([])
   })
 })

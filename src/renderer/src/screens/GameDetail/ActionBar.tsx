@@ -120,6 +120,12 @@ export interface ActionBarProps {
    * shown, and starts it, even though the game is not installed.
    */
   playsRecomp?: boolean
+  /**
+   * Offline Mode (Settings › Library) is on and applies to this game: Play's second line says whether Play starts it
+   * through Offline Mode's PeerParty ("Offline Mode", or its download / start progress) or normally, and `hint` (its
+   * tooltip) says why.
+   */
+  offlineMode?: { subLabel: string; hint: string }
   /** Install (or retry a failed install) through the store client. */
   onInstall: () => void
   /**
@@ -195,6 +201,7 @@ export function ActionBar({
   peerParty,
   splitScreen,
   playsRecomp,
+  offlineMode,
   onInstall,
   queued: queuedProp,
   streaming,
@@ -503,6 +510,13 @@ export function ActionBar({
       ) : game.installed || justInstalled || playsRecomp ? (
         <PlaySplitButton
           label={running ? t('gameDetail.bar.running') : t('gameDetail.bar.play')}
+          {...(offlineMode && !running && !justInstalled
+            ? {
+                subLabel: offlineMode.subLabel,
+                ariaLabel: `${t('gameDetail.bar.play')}, ${offlineMode.subLabel}`,
+                hint: offlineMode.hint
+              }
+            : {})}
           disabled={running || justInstalled}
           running={running}
           menuOpen={menuOpen}
@@ -684,8 +698,10 @@ interface PlaySplitButtonProps {
   ariaLabel?: string
   /** Glyph before the label (the Install / Retry variants). */
   icon?: ReactElement
-  /** A smaller second line under the label (Install's and Download's size: "45 GB"). */
+  /** A smaller second line under the label (Install's and Download's size: "45 GB"; Play's "Offline Mode"). */
   subLabel?: string
+  /** The tooltip, when it is not the screen reader's label (Play with Offline Mode: why it starts as it does). */
+  hint?: string
   disabled?: boolean
   running?: boolean
   menuOpen: boolean
@@ -700,6 +716,7 @@ function PlaySplitButton({
   ariaLabel,
   icon,
   subLabel,
+  hint,
   disabled = false,
   running = false,
   menuOpen,
@@ -721,7 +738,7 @@ function PlaySplitButton({
         className="gdetail__play-main"
         disabled={disabled}
         aria-label={ariaLabel ?? label}
-        title={ariaLabel}
+        title={hint ?? ariaLabel}
         {...mainProps}
       >
         {icon ? <span className="gdetail__play-icon">{icon}</span> : null}

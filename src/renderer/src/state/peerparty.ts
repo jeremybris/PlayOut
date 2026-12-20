@@ -7,6 +7,7 @@ import type {
   PeerPartyMode,
   PeerPartyProgress,
   PeerPartySession,
+  PeerPartySessionMode,
   PeerPartyStatus
 } from '@shared/peerparty'
 import { PEERPARTY_SERVICE_LABELS } from '@shared/peerparty'
@@ -21,6 +22,7 @@ import { displayTitle } from '../lib/library'
 import { isPeerPartyChoice } from '../lib/localMultiplayer'
 import { connectedPadIds, countControllers, waitForPads } from '../lib/padCount'
 import { createLog } from '../lib/log'
+import { useSettingsStore } from './settings'
 import { useUiStore } from './ui'
 import { useUpgradesStore } from './upgrades'
 
@@ -144,7 +146,7 @@ export function peerPartyTitle(status: Pick<PeerPartyStatus, 'services'>): strin
 
 /**
  * The game's PeerParty status, asked of main when the page opens and again when the game is installed, uninstalled or
- * moved. Main may answer `checking` first (its folder is being scanned) and send 'peerparty:status' when done.
+ * moved, and when Offline Mode is turned on or off. Main may answer `checking` first (its folder is being scanned) and send 'peerparty:status' when done.
  */
 export function usePeerPartyStatus(
   game: Pick<Game, 'id' | 'installed' | 'installDir' | 'remote'> | undefined
@@ -153,6 +155,8 @@ export function usePeerPartyStatus(
   const installed = !!game?.installed
   const installDir = game?.installDir
   const remote = !!game?.remote
+  // Offline Mode turned on or off: whether Play starts the game through it is asked again.
+  const offlineMode = useSettingsStore((s) => s.settings?.library.offlineMode ?? false)
   useEffect(() => {
     startPeerPartyEvents()
     if (!id || remote) return
@@ -166,7 +170,7 @@ export function usePeerPartyStatus(
     return () => {
       live = false
     }
-  }, [id, installed, installDir, remote])
+  }, [id, installed, installDir, remote, offlineMode])
   return usePeerPartyStore((s) => (id ? s.status[id] : undefined))
 }
 
@@ -226,7 +230,7 @@ export function lanPartyIdsNow(players: readonly string[]): ReadonlySet<string> 
  */
 export function usePeerPartyProgress(
   gameId: string,
-  mode?: PeerPartyMode
+  mode?: PeerPartySessionMode
 ): PeerPartyProgress | null {
   return usePeerPartyStore((s) => {
     const fits = (p: PeerPartyProgress | undefined): boolean =>
@@ -241,7 +245,7 @@ export function usePeerPartyProgress(
 /** The mode of a session (one from before split-screen has none: LAN). */
 export function sessionMode(
   session: Pick<PeerPartySession, 'mode'> | null | undefined
-): PeerPartyMode {
+): PeerPartySessionMode {
   return session?.mode ?? 'lan'
 }
 

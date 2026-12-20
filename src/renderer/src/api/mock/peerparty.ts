@@ -8,11 +8,16 @@
 // on with 1 player. The LAN invite is "sent" while a session runs. Split-screen (`mode: 'split'`) is offered for the
 // same games and starts one player per controller the page counted (2 at least, the game's maximum at most); its
 // session says how many, and the overlay's tab shows them with PeerParty's keys instead of the LAN board.
+// Offline Mode (Settings › Library): turning it on "downloads" its PeerParty ('peerparty:offline', `offlinefail=1`
+// makes the download fail); with it on, Play starts an installed PC game through it (a 'peerparty:session' of mode
+// 'offline') unless the game has anti-cheat or a competitive tag, which starts normally with a
+// 'peerparty:offline-notice'. `offline=1` starts with Offline Mode on and its PeerParty downloaded.
 import type { PlayOutApi } from '@shared/api'
 import {
   peerPartyBlockTags,
   peerPartyHasMultiplayer,
   splitScreenPlan,
+  type OfflineModeStatus,
   type PeerPartyBlock,
   type PeerPartyProgress,
   type PeerPartyService,
@@ -28,6 +33,8 @@ export type PeerPartyApi = Pick<
   | 'playWithPeerParty'
   | 'peerPartyCompatible'
   | 'peerPartySession'
+  | 'peerPartyOfflineStatus'
+  | 'peerPartyOfflineRefresh'
   | 'peerPartyOverlay'
   | 'peerPartyInvite'
 >
@@ -42,7 +49,29 @@ export interface PeerPartyMockDeps {
   startWithSession?: boolean
   /** With startWithSession: that session is split-screen, 3 players (`peerparty=split`). */
   startSplit?: boolean
+  /** Whether Settings › Library's Offline Mode is on. */
+  offlineMode?: () => boolean
+  /** `offline=1`: Offline Mode's PeerParty is downloaded already. */
+  offlineInstalled?: boolean
+  /** `offlinefail=1`: Offline Mode's download fails. */
+  offlineFail?: boolean
   log?: (...args: unknown[]) => void
+}
+
+/** The nightly build the mock "downloads" for Offline Mode. */
+export const MOCK_OFFLINE_NAME = 'PeerParty Nightly (111f72c)'
+
+/**
+ * Offline Mode for a game (as main's 'offline' eligibility): null when it never applies (another PC's game, an
+ * emulated one, one not installed), else whether Play starts it through PeerParty and why not.
+ */
+export function mockOfflineVerdict(game: Game): { through: boolean; reason: string | null } | null {
+  if (game.remote || game.source === 'rom' || game.launch.kind === 'emulator') return null
+  if (!game.installed || !game.installDir) return null
+  if (peerPartyBlockTags(game).length) return { through: false, reason: REASONS.competitive }
+  if (game.metadata.steamTags?.vac || ANTI_CHEAT[game.title])
+    return { through: false, reason: REASONS['anti-cheat'] }
+  return { through: true, reason: null }
 }
 
 /** The release tag the mock "downloads". */
@@ -102,7 +131,16 @@ export function mockPeerPartyBlock(game: Game): PeerPartyBlock | null {
   return null
 }
 
-export function createPeerPartyMock(deps: PeerPartyMockDeps): { api: PeerPartyApi } {
+export function createPeerPartyMock(deps: PeerPartyMockDeps): {
+  api: PeerPartyApi
+  /** Offline Mode was turned on: its PeerParty "downloads" when it is not there yet. */
+  refreshOffline(): Promise<OfflineModeStatus>
+  /**
+   * A Play with Offline Mode on, once the game's session began: the notice to show when it started normally, else
+   * null (it runs through Offline Mode's PeerParty: a session of mode 'offline').
+   */
+  startedWithOfflineMode(game: Game): string | null
+} {
   const { emitter, games } = deps
   const log = deps.log ?? (() => undefined)
   const scanned = new Set<string>()
@@ -111,6 +149,62 @@ export function createPeerPartyMock(deps: PeerPartyMockDeps): { api: PeerPartyAp
   let session: PeerPartySession | null = null
   /** Players the overlay's PeerParty tab counts for the session (`peerparty=1`: 2). */
   let players = 1
+  const offlineOn = deps.offlineMode ?? (() => false)
+  let offline: OfflineModeStatus = {
+    installed: !!deps.offlineInstalled,
+    name: deps.offlineInstalled ? MOCK_OFFLINE_NAME : null,
+    commit: deps.offlineInstalled ? '111f72c' : null,
+    checkedAt: deps.offlineInstalled ? new Date().toISOString() : null,
+    progress: null,
+    error: null
+  }
+  let offlineRun: Promise<OfflineModeStatus> | null = null
+  const setOffline = (next: Partial<OfflineModeStatus>): void => {
+    offline = { ...offline, ...next }
+    emitter.emit('peerparty:offline', { ...offline })
+  }
+  function refreshOffline(): Promise<OfflineModeStatus> {
+    if (offline.installed) return Promise.resolve({ ...offline })
+    offlineRun ??= (async () => {
+      setOffline({ error: null, progress: { gameId: null, phase: 'checking' } })
+      await delay(300)
+      const total = 40_478_208
+      const stop = deps.offlineFail ? 40 : 100
+      for (let percent = 0; percent <= stop; percent += 10) {
+        setOffline({
+          progress: {
+            gameId: null,
+            phase: 'downloading',
+            percent,
+            bytesDone: Math.round((total * percent) / 100),
+            bytesTotal: total
+          }
+        })
+        await delay(150)
+      }
+      if (deps.offlineFail) {
+        setOffline({
+          progress: null,
+          error: 'PeerParty for Offline Mode could not be downloaded: HTTP 503'
+        })
+      } else {
+        setOffline({ progress: { gameId: null, phase: 'verifying' } })
+        await delay(250)
+        setOffline({
+          progress: null,
+          installed: true,
+          name: MOCK_OFFLINE_NAME,
+          commit: '111f72c',
+          checkedAt: new Date().toISOString()
+        })
+      }
+      log(`peerparty offline: ${offline.installed ? 'downloaded' : 'download failed'}`)
+      return { ...offline }
+    })().finally(() => {
+      offlineRun = null
+    })
+    return offlineRun
+  }
 
   const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -127,7 +221,12 @@ export function createPeerPartyMock(deps: PeerPartyMockDeps): { api: PeerPartyAp
       exe: game.installDir ? `${game.installDir}\\${game.title.replace(/[^\w]+/g, '')}.exe` : null,
       installedVersion,
       busy: busy && busy.gameId === game.id ? busy : null,
-      running: session?.gameId === game.id
+      running: session?.gameId === game.id,
+      offline: offlineOn()
+        ? ((v) => (v ? { through: v.through, checking: false, reason: v.reason } : null))(
+            mockOfflineVerdict(game)
+          )
+        : null
     }
   }
 
@@ -246,6 +345,16 @@ export function createPeerPartyMock(deps: PeerPartyMockDeps): { api: PeerPartyAp
       return session
     },
 
+    async peerPartyOfflineStatus() {
+      return { ...offline }
+    },
+
+    async peerPartyOfflineRefresh() {
+      // Try again after a failure: the next try works (as it would once GitHub answers again).
+      deps.offlineFail = false
+      return refreshOffline()
+    },
+
     async peerPartyOverlay() {
       if (!session) return { active: false, lan: 'off' }
       if (session.mode === 'split')
@@ -269,5 +378,28 @@ export function createPeerPartyMock(deps: PeerPartyMockDeps): { api: PeerPartyAp
       return lan ? { result: 'sent' } : { result: 'none' }
     }
   }
-  return { api }
+  function startedWithOfflineMode(game: Game): string | null {
+    const verdict = mockOfflineVerdict(game)
+    if (!verdict) return null
+    const title = game.user.titleOverride || game.title
+    if (!verdict.through || !offline.installed) {
+      const reason = !verdict.through
+        ? verdict.reason
+        : (offline.error ?? 'PeerParty for Offline Mode is not downloaded yet.')
+      if (!offline.installed && verdict.through) void refreshOffline()
+      log(`peerparty offline: ${title} started normally: ${reason}`)
+      return `${title} started normally, without Offline Mode. ${reason}`
+    }
+    setSession({
+      gameId: game.id,
+      title,
+      startedAt: new Date().toISOString(),
+      exe: statusOf(game).exe ?? 'Game.exe',
+      mode: 'offline'
+    })
+    log(`peerparty offline: started ${title} through ${MOCK_OFFLINE_NAME}`)
+    return null
+  }
+
+  return { api, refreshOffline, startedWithOfflineMode }
 }

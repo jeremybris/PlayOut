@@ -21,10 +21,10 @@ import { tMain } from '../i18n'
 /** The project's releases, newest first (a page is plenty: only the newest usable one is wanted). */
 export const RELEASES_URL =
   'https://api.github.com/repos/MaximumFreak/PeerParty/releases?per_page=30'
-const USER_AGENT = 'PlayOut'
+export const USER_AGENT = 'PlayOut'
 /** How long a release check is trusted before the next start looks again. */
 export const UPDATE_CHECK_MS = 24 * 60 * 60_000
-const DOWNLOAD_TIMEOUT_MS = 30 * 60_000
+export const DOWNLOAD_TIMEOUT_MS = 30 * 60_000
 /** The checksum file is a line or a few: anything larger is not one. */
 const CHECKSUM_MAX_BYTES = 4096
 export const EXE_NAME = 'peerparty.exe'
@@ -66,7 +66,7 @@ export interface PeerPartyInstallRecord {
   installedAt: string
 }
 
-interface ReleaseAsset {
+export interface ReleaseAsset {
   name: string
   browser_download_url: string
   size: number
@@ -234,7 +234,7 @@ export interface ReleaseDeps {
  * the same moment (EPERM / EBUSY / EACCES): tried again a few times, and when peerparty.exe meanwhile is a file with
  * this very hash (another download of the same release won), that one is kept and this download dropped.
  */
-async function renameIntoPlace(part: string, exe: string, sha: string): Promise<void> {
+export async function renameIntoPlace(part: string, exe: string, sha: string): Promise<void> {
   for (let attempt = 0; ; attempt++) {
     try {
       await fs.rename(part, exe)
@@ -276,7 +276,7 @@ async function writeRecord(dir: string, record: PeerPartyInstallRecord): Promise
   await fs.writeFile(join(dir, RECORD_NAME), JSON.stringify(record, null, 2))
 }
 
-async function isFile(path: string): Promise<boolean> {
+export async function isFile(path: string): Promise<boolean> {
   return fs.stat(path).then(
     (s) => s.isFile() && s.size > 0,
     () => false
@@ -332,7 +332,7 @@ async function fetchLatest(http: typeof fetch, asset: string): Promise<Release> 
 }
 
 /** The checksum asset's text, or null when it is missing, too large or could not be downloaded. */
-async function fetchChecksum(
+export async function fetchChecksum(
   http: typeof fetch,
   asset: ReleaseAsset | undefined,
   log: Logger
@@ -355,6 +355,48 @@ async function fetchChecksum(
     log.warn(`PeerParty: ${asset.name} could not be downloaded: ${(err as Error).message}`)
     return null
   }
+}
+
+/**
+ * Downloads a release asset to `part`, with 'downloading' progress at most every PROGRESS_EVERY_MS (and at the end).
+ * Throws on an HTTP error or a timeout (DOWNLOAD_TIMEOUT_MS by default).
+ */
+export async function downloadTo(
+  http: typeof fetch,
+  asset: Pick<ReleaseAsset, 'browser_download_url' | 'size'>,
+  part: string,
+  options: {
+    gameId: string | null
+    onProgress?(progress: PeerPartyProgress): void
+    now?(): number
+    timeoutMs?: number
+  }
+): Promise<void> {
+  const now = options.now ?? Date.now
+  const res = await http(asset.browser_download_url, {
+    headers: { 'User-Agent': USER_AGENT },
+    signal: AbortSignal.timeout(options.timeoutMs ?? DOWNLOAD_TIMEOUT_MS)
+  })
+  if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`)
+  const total = asset.size || Number(res.headers.get('content-length')) || 0
+  let got = 0
+  let sentAt = 0
+  const body = Readable.fromWeb(res.body as unknown as WebReadableStream<Uint8Array>)
+  body.on('data', (chunk: Buffer) => {
+    got += chunk.length
+    const t = now()
+    if (t - sentAt >= PROGRESS_EVERY_MS || got === total) {
+      sentAt = t
+      options.onProgress?.({
+        gameId: options.gameId,
+        phase: 'downloading',
+        bytesDone: got,
+        bytesTotal: total,
+        ...(total > 0 ? { percent: Math.min(100, Math.round((got / total) * 100)) } : {})
+      })
+    }
+  })
+  await pipeline(body, createWriteStream(part))
 }
 
 /**
@@ -439,30 +481,11 @@ export async function ensurePeerParty(
   const old = join(dir, `${kind.name}.old`)
   try {
     log.info(`PeerParty: downloading ${tag} (${asset.size} bytes)`)
-    const res = await http(asset.browser_download_url, {
-      headers: { 'User-Agent': USER_AGENT },
-      signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS)
+    await downloadTo(http, asset, part, {
+      gameId,
+      now,
+      ...(deps.onProgress ? { onProgress: deps.onProgress } : {})
     })
-    if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`)
-    const total = asset.size || Number(res.headers.get('content-length')) || 0
-    let got = 0
-    let sentAt = 0
-    const body = Readable.fromWeb(res.body as unknown as WebReadableStream<Uint8Array>)
-    body.on('data', (chunk: Buffer) => {
-      got += chunk.length
-      const t = now()
-      if (t - sentAt >= PROGRESS_EVERY_MS || got === total) {
-        sentAt = t
-        deps.onProgress?.({
-          gameId,
-          phase: 'downloading',
-          bytesDone: got,
-          bytesTotal: total,
-          ...(total > 0 ? { percent: Math.min(100, Math.round((got / total) * 100)) } : {})
-        })
-      }
-    })
-    await pipeline(body, createWriteStream(part))
 
     deps.onProgress?.({ gameId, phase: 'verifying', message: 'Checking PeerParty…' })
     // The finished file itself is checked, not the bytes as they arrived, so the file installed is the file checked.

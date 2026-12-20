@@ -173,6 +173,18 @@ describe('normalizeSettings', () => {
     expect(() => parseSettingsPatch({ library: { copyPcSaves: 'no' } })).toThrow()
   })
 
+  it('Offline Mode is off by default and for files from before it existed, and takes only a boolean', () => {
+    expect(defaultSettings().library.offlineMode).toBe(false)
+    expect(normalizeSettings({ library: { romsRoot: null } })!.library.offlineMode).toBe(false)
+    expect(normalizeSettings({ library: { offlineMode: true } })!.library.offlineMode).toBe(true)
+    expect(normalizeSettings({ library: { offlineMode: 'yes' } })!.library.offlineMode).toBe(false)
+    expect(parseSettingsPatch({ library: { offlineMode: true } })).toEqual({
+      library: { offlineMode: true }
+    })
+    expect(() => parseSettingsPatch({ library: { offlineMode: 'on' } })).toThrow()
+    expect(() => parseSettingsPatch({ library: { offlineMode: null } })).toThrow()
+  })
+
   it('the PlayOut database is used and contributed to by default, and a malformed choice is repaired', () => {
     expect(defaultSettings().scrapers.gameDatabase).toEqual({ enabled: true, contribute: true })
     // A file from before the setting existed.

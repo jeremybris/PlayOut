@@ -17,6 +17,7 @@ import { trimSkippedToast, trimStartedToast } from './convert'
 import { ingameNoticeToast } from './ingameNotice'
 import { useLibraryStore } from './library'
 import { metadataCloudNoticeToast } from './metadataCloud'
+import { offlineNoticeToast } from './offlineMode'
 import { ps3UpdateToast } from './ps3Updates'
 import { recompHeldNoteToast } from './recompImage'
 import { steamDlcAppliedToast } from './steamDlc'
@@ -86,7 +87,8 @@ export const NOTICE_TOASTS: { [C in ParkedNoticeChannel]: Formatter<C> } = {
   'accounts:changed': (account) => importEndToast(account),
   'upgrades:progress': upgradeToast,
   'ps3-update:progress': ps3UpdateToast,
-  'recomp:held-images': recompHeldNoteToast
+  'recomp:held-images': recompHeldNoteToast,
+  'peerparty:offline-notice': offlineNoticeToast
 }
 
 /** The toasts for notices kept while parked: the newest few, oldest first. Unknown or malformed ones are skipped. */

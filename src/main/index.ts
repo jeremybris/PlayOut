@@ -914,7 +914,23 @@ async function main(cli: CliOptions): Promise<void> {
     userData,
     processes: async () => (await launcher.processes?.()) ?? [],
     launchBlocked: (game) => upgradeBlocked(game.id),
-    openExternal: (url) => shell.openExternal(url)
+    openExternal: (url) => shell.openExternal(url),
+    // Offline Mode (Settings > Library, per PC): Play starts PC games through code-reviewer-x/PeerParty's build.
+    offlineMode: () => caps.offlineMode && settings.get().library.offlineMode,
+    // PC Saves come back first, as before a normal start.
+    beforeGameLaunch: (game, context) =>
+      pcSavesRef?.beforePlay(game, context) ?? Promise.resolve(null)
+  })
+  // Turning Offline Mode on downloads its PeerParty in the background (or looks for a newer nightly build); turning it
+  // off keeps the files.
+  let offlineModeOn = settings.get().library.offlineMode
+  settings.onChange((next) => {
+    const on = next.library.offlineMode
+    if (on && !offlineModeOn && caps.offlineMode && !cli.mock)
+      void peerParty
+        .refreshOffline({ force: true })
+        .catch((err) => log.warn(`PeerParty Offline: ${(err as Error).message}`))
+    offlineModeOn = on
   })
   // The overlay's PeerParty tab (docs/home-overlay.md, "PeerParty"): read only while the tab is open; the LAN invite
   // goes through PlayOutIngame64.exe's peerparty-invite.
@@ -2255,6 +2271,11 @@ async function main(cli: CliOptions): Promise<void> {
       void streaming.start().catch((err) => log.error('streaming start failed', err))
     // A mock run never touches the controllers, Steam, Game Bar or the power settings.
     if (!cli.mock && caps.overlay) overlay.start()
+    // Offline Mode's PeerParty: a newer nightly build is looked for at most once a day (never at Play).
+    if (!cli.mock && caps.offlineMode && settings.get().library.offlineMode)
+      void peerParty
+        .refreshOffline()
+        .catch((err) => log.warn(`PeerParty Offline: ${(err as Error).message}`))
     const rescan = sourcesWithGames.size
       ? scan.run([...sourcesWithGames]).catch((err) => log.error('startup scan failed', err))
       : Promise.resolve()
