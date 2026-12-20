@@ -117,19 +117,59 @@ export function peerPartyBlockTags(game: Pick<Game, 'metadata'>): string[] {
   return PEERPARTY_BLOCK_TAGS.filter((t) => have.has(t.toLowerCase()))
 }
 
-/** Online or Local Multiplayer filter, a multiplayer/LAN tag, a Nucleus Co-Op handler, or LaunchBox's 2+ players. */
+/** Online or Local Multiplayer filter, a multiplayer/LAN tag, or LaunchBox's 2+ players. */
 export function peerPartyHasMultiplayer(game: Pick<Game, 'metadata'>): boolean {
   const have = lowerTags(game)
   return (
     PEERPARTY_MULTIPLAYER_TAGS.some((t) => have.has(t.toLowerCase())) ||
-    !!game.metadata.coop ||
     (game.metadata.localPlayers?.max ?? 0) >= 2
   )
+}
+
+/**
+ * How a game is started through PeerParty: 'lan' plays one copy over the network (the L.A.N. Party square), 'split'
+ * runs several copies on this PC in one shared window (split-screen, `--split-screen`), each joining the others over
+ * PeerParty's LAN hook, which is why the same games qualify for both.
+ */
+export type PeerPartyMode = 'lan' | 'split'
+
+/** What the game page asks of `playWithPeerParty`. `pads`: the controllers connected now (split-screen only). */
+export interface PeerPartyPlayOptions {
+  mode: PeerPartyMode
+  pads?: number
+}
+
+/** The most players PeerParty's split-screen runs (2.0: `--instances 1..16`). */
+export const PEERPARTY_MAX_PLAYERS = 16
+/** Split-screen always starts at least this many copies (one controller or none: player 1 plays on keyboard and mouse). */
+export const SPLIT_SCREEN_MIN_PLAYERS = 2
+
+/** The most split-screen players for a game: its known local maximum (2 or more) when it has one, else 16. */
+export function splitScreenMaxPlayers(game: Pick<Game, 'metadata'>): number {
+  const max = game.metadata.localPlayers?.max
+  return typeof max === 'number' && Number.isFinite(max) && max >= SPLIT_SCREEN_MIN_PLAYERS
+    ? Math.min(PEERPARTY_MAX_PLAYERS, Math.floor(max))
+    : PEERPARTY_MAX_PLAYERS
+}
+
+/**
+ * The automatic split-screen set-up: one player per connected controller, at least 2 and at most the game's maximum
+ * (splitScreenMaxPlayers). `keyboardMouse`: player 1 keeps the keyboard and mouse unless every player has a pad.
+ */
+export function splitScreenPlan(
+  pads: number,
+  game: Pick<Game, 'metadata'>
+): { players: number; keyboardMouse: boolean } {
+  const n = Number.isFinite(pads) && pads > 0 ? Math.floor(pads) : 0
+  const players = Math.max(SPLIT_SCREEN_MIN_PLAYERS, Math.min(n, splitScreenMaxPlayers(game)))
+  return { players, keyboardMouse: n < players }
 }
 
 export interface PeerPartyProgress {
   /** The game being started, or null for a download not tied to one. */
   gameId: string | null
+  /** The start this belongs to (absent: a download not tied to one start). */
+  mode?: PeerPartyMode
   phase: 'checking' | 'downloading' | 'verifying' | 'installing' | 'starting' | 'done' | 'failed'
   percent?: number
   bytesDone?: number
@@ -177,6 +217,10 @@ export interface PeerPartySession {
   startedAt: string
   exe: string
   pid?: number
+  /** LAN play or split-screen (absent in a session from before split-screen: LAN). */
+  mode?: PeerPartyMode
+  /** Split-screen: the copies started on this PC. */
+  players?: number
 }
 
 /** Name of PlayOut's PeerParty folder in userData (peerparty.exe, peerparty-data, logs). */
@@ -187,13 +231,17 @@ export const PEERPARTY_REPO_URL = 'https://github.com/MaximumFreak/PeerParty'
  * The overlay's PeerParty tab ('peerPartyOverlay'), shown in place of Friends while a game runs through PeerParty.
  * `lan`: 'on' while PeerParty's LAN engine runs in the game (its peer board file is held open), 'starting' for a
  * while after the start until it does, else 'off'. `players`: the players of this game PeerParty sees on the network,
- * this PC's included; left out when PeerParty's files could not be read as expected.
+ * this PC's included; left out when PeerParty's files could not be read as expected. A split-screen session has
+ * `mode: 'split'` and `splitPlayers` instead (its copies share this PC, so there is no one to invite).
  */
 export interface PeerPartyOverlayStatus {
   active: boolean
   gameTitle?: string
   lan: 'on' | 'starting' | 'off'
   players?: number
+  /** 'split': a split-screen session (no LAN board or invite; `splitPlayers` copies on this PC). */
+  mode?: PeerPartyMode
+  splitPlayers?: number
 }
 
 /**

@@ -35,7 +35,7 @@ import { useT } from '../../../i18n'
 import { cx } from '../../../lib/cx'
 import { formatBytes } from '../../../lib/format'
 import { coverUrl } from '../../../lib/media'
-import { ipcErrorMessage } from '../../../state/coop'
+import { ipcErrorMessage } from '../../../lib/ipcError'
 import { useLibraryStore } from '../../../state/library'
 import {
   clearRecompProgress,

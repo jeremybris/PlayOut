@@ -218,7 +218,7 @@ export function riskTagsOf(tags: readonly string[]): string[] {
 export const UPGRADES_FOLDER = 'Upgrades'
 
 /**
- * Why Play, Co-Op or deleting a game is refused while an upgrade runs for it (it may be rewriting the game's files).
+ * Why Play, PeerParty or deleting a game is refused while an upgrade runs for it (it may be rewriting the game's files).
  * Both processes show it, so the caller passes its translator: tMain in main, t in the renderer.
  */
 export function upgradeRunningMessage(t: Translate): string {

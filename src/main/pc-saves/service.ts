@@ -101,7 +101,7 @@ const FOLDER_READ_MS = 1500
 const TITLE_CHARS = 40
 /**
  * How soon after its before-play copy a session must start to count as started with Play (a start that failed after
- * the copy leaves no session; a Co-Op or PeerParty one started later is not copied).
+ * the copy leaves no session; a PeerParty one started later is not copied).
  */
 const ARMED_MS = 2 * 60_000
 
@@ -453,11 +453,11 @@ export function createPcSavesService(deps: PcSavesDeps): PcSavesService {
     const withPlay = startedWithPlay(gameId, startedAt)
     if (withPlay) armed.delete(gameId)
     if (!withPlay) {
-      // Started another way (Co-Op, PeerParty): its saves are left as they are (copied at its next Play).
+      // Started another way (PeerParty): its saves are left as they are (copied at its next Play).
       void store.read().then((f) => {
         if (f.games[gameId])
           log.info(
-            `pc saves: ${game.title} was not started with Play (Co-Op or PeerParty): its saves were not copied`
+            `pc saves: ${game.title} was not started with Play (PeerParty): its saves were not copied`
           )
       })
       return

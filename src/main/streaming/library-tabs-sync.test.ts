@@ -37,7 +37,6 @@ function tab(id: string, over: Partial<LibraryTabDef> = {}): LibraryTabDef {
       online: [],
       hidden: false,
       favorites: false,
-      coop: false,
       recomp: false
     },
     sort: 'title-asc',

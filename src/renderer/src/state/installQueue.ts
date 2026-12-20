@@ -4,7 +4,7 @@ import { create } from 'zustand'
 import { api } from '../api/client'
 import { currentLanguage, t } from '../i18n'
 import { createLog } from '../lib/log'
-import { ipcErrorMessage } from './coop'
+import { ipcErrorMessage } from '../lib/ipcError'
 import { useInstallsStore } from './installs'
 import { useUiStore } from './ui'
 

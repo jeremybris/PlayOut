@@ -514,8 +514,83 @@ describe('library.showDuplicates', () => {
   })
 })
 
-describe('ui.libraryTabs coop filter', () => {
-  it('reads tabs saved before the Co-Op filter as off', () => {
+describe('ui.libraryTabs Nucleus Co-Op filter', () => {
+  it('turns the removed filter into Split-screen and keeps the tab with its other filters', () => {
+    const base = defaultSettings()
+    const tab = (filters: Record<string, unknown>): Record<string, unknown> => ({
+      id: 'coop-tab',
+      filters: {
+        platforms: [],
+        stores: [],
+        genres: ['RPG'],
+        eras: [],
+        tags: [],
+        sizes: [],
+        hltb: [],
+        hidden: false,
+        favorites: true,
+        ...filters
+      },
+      sort: 'title-asc',
+      sortReversed: false
+    })
+    const raw = {
+      ...base,
+      ui: { ...base.ui, libraryTabs: [tab({ coop: true }), { ...tab({ coop: false }), id: 'b' }] }
+    }
+    const tabs = normalizeSettings(raw)!.ui.libraryTabs!
+    expect(tabs.map((t) => t.id)).toEqual(['coop-tab', 'b'])
+    expect(tabs[0]!.filters).not.toHaveProperty('coop')
+    expect(tabs[0]!.filters.genres).toEqual(['RPG'])
+    expect(tabs[0]!.filters.favorites).toBe(true)
+    expect(tabs[0]!.filters.players).toEqual(['split-screen'])
+    expect(tabs[1]!.filters).not.toHaveProperty('coop')
+    expect(tabs[1]!.filters.players).toEqual([])
+  })
+
+  it('adds Split-screen once to the Local Multiplayer choices a tab already had', () => {
+    const base = defaultSettings()
+    const filters = (players: string[]): Record<string, unknown> => ({
+      platforms: [],
+      stores: [],
+      genres: [],
+      eras: [],
+      tags: [],
+      sizes: [],
+      hltb: [],
+      hidden: false,
+      favorites: false,
+      players,
+      coop: true
+    })
+    const raw = {
+      ...base,
+      ui: {
+        ...base.ui,
+        libraryTabs: [
+          { id: 'a', filters: filters(['2']), sort: 'title-asc', sortReversed: false },
+          { id: 'b', filters: filters(['split-screen']), sort: 'title-asc', sortReversed: false }
+        ]
+      }
+    }
+    const tabs = normalizeSettings(raw)!.ui.libraryTabs!
+    expect(tabs[0]!.filters.players).toEqual(['2', 'split-screen'])
+    expect(tabs[1]!.filters.players).toEqual(['split-screen'])
+  })
+
+  it('drops the removed Co-Op settings', () => {
+    const base = defaultSettings()
+    const raw = {
+      ...base,
+      library: { ...base.library, coopKeyboardMouse: true, coopTwoPlayerLayout: 'sideBySide' }
+    }
+    expect(normalizeSettings(raw)!.library).not.toHaveProperty('coopKeyboardMouse')
+    expect(normalizeSettings(raw)!.library).not.toHaveProperty('coopTwoPlayerLayout')
+  })
+})
+
+describe('ui.libraryTabs old filters', () => {
+  it('reads tabs saved before newer filters as off', () => {
     const base = defaultSettings()
     const old = {
       id: 'a',
@@ -534,7 +609,6 @@ describe('ui.libraryTabs coop filter', () => {
       sortReversed: false
     }
     const raw = { ...base, ui: { ...base.ui, libraryTabs: [old] } }
-    expect(normalizeSettings(raw)!.ui.libraryTabs![0]!.filters.coop).toBe(false)
     // Saved before the Controls filter: none picked.
     expect(normalizeSettings(raw)!.ui.libraryTabs![0]!.filters.controls).toEqual([])
     expect(normalizeSettings(raw)!.ui.libraryTabs![0]!.filters.players).toEqual([])
@@ -585,7 +659,6 @@ describe('ui.libraryTabs developers and publishers', () => {
         online: [],
         hidden: false,
         favorites: false,
-        coop: false,
         recomp: false
       },
       sort: 'title-asc',
@@ -845,7 +918,6 @@ describe('ui.libraryTabs difficulty', () => {
       online: [],
       hidden: false,
       favorites: false,
-      coop: false,
       recomp: false
     },
     sort: 'title-asc',
@@ -896,7 +968,6 @@ describe('ui.libraryTabs reviews', () => {
       online: [],
       hidden: false,
       favorites: false,
-      coop: false,
       recomp: false
     },
     sort: 'title-asc',
@@ -1017,7 +1088,6 @@ describe('library.customFilters', () => {
         online: [],
         hidden: false,
         favorites: false,
-        coop: false,
         recomp: false
       },
       sort: 'title-asc',

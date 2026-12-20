@@ -38,6 +38,18 @@ PlayOut keeps its data in `~/.config/PlayOut` (library, settings, sessions, imag
 | Start with the system              | An XDG autostart entry, `~/.config/autostart/playout.desktop`.                                                                                                                                                              |
 | Controller, keyboard, mouse, touch | Unchanged (Chromium's Gamepad API reads SDL-mapped controllers on Linux).                                                                                                                                                   |
 
+## PeerParty: LAN play and split-screen
+
+The game page's PeerParty (LAN play) and Split-screen squares work on Linux too, for the same games as on Windows
+(installed Windows games run through Proton, with no anti-cheat). PlayOut downloads PeerParty's Linux / SteamOS build,
+`PeerParty-Linux-SteamOS.AppImage` (2.0 and later), into `~/.config/PlayOut/PeerParty`, checks it against the
+release's `.sha256` file and GitHub's digest, makes it executable and runs it directly: it finds the game's Proton
+(Steam, Heroic, Lutris) or Wine itself. Split-screen starts one player per controller (Steam Input's virtual pads are
+counted once). In SteamOS Game Mode Gamescope shows one display, so every pane shares it. Close game does not signal
+PeerParty (it takes SIGTERM as a crash and would leave its copies running): each copy gets SIGTERM, and what is still
+running 12 s later gets SIGKILL. PlayOut takes the highest-version release that has the AppImage, so a Windows-only
+1.x patch never replaces the 2.0 line.
+
 ## What is left out
 
 These exist only as Windows programs or Windows APIs, and are hidden in the Linux build:
@@ -46,7 +58,7 @@ These exist only as Windows programs or Windows APIs, and are hidden in the Linu
   Heroic when they are sold there).
 - One-click emulator setup (the bundled presets download Windows builds). Install emulators with the distribution's
   package manager or Flatpak; PlayOut finds them.
-- Nucleus Co-op split screen and PeerParty, DLSS swapping / OptiScaler / game compression (the Upgrade menu),
+- DLSS swapping / OptiScaler / game compression (the Upgrade menu),
   recompilations, VR mods, the Steam DLC manager, PC save backup, ROM conversion and Trim Games.
 - Streaming between PCs (it drives Sunshine and Moonlight builds for Windows) and the syncs that ride on it.
 - The in-game Home overlay, the Home button remaps, RTSS, Auto HDR, Dynamic TDP, "Free up memory", Enhanced

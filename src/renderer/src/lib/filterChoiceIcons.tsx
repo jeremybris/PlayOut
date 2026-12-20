@@ -1,6 +1,7 @@
 import { isDifficultyId, isToolsDifficulty } from '@shared/difficulty'
 import {
   ArrowBigUp,
+  Columns2,
   EyeClosed,
   Globe,
   Handshake,
@@ -41,7 +42,7 @@ import {
 import { HLTB_BUCKETS } from './hltb'
 import { SIZE_BUCKETS } from './installSize'
 import type { TabNamePart } from './libraryTabs'
-import { LAN_PARTY, LOCAL_LENGTH_CHOICES, PLAYER_BANDS } from './localMultiplayer'
+import { LAN_PARTY, LOCAL_LENGTH_CHOICES, PLAYER_BANDS, SPLIT_SCREEN } from './localMultiplayer'
 import { REVIEW_BANDS } from './reviews'
 import { ALL_ROM_PLATFORMS } from './platformFilters'
 import { ALL_STORES, OTHER_PC, STORE_FILTERS } from './storeFilters'
@@ -52,9 +53,6 @@ import { ALL_STORES, OTHER_PC, STORE_FILTERS } from './storeFilters'
  * (Library/TabStrip.tsx). Each returns null for a choice without an icon (an "All …" choice, a genre without a
  * picture), which then keeps its words.
  */
-
-/** Filters > Local Multiplayer's Nucleus Co-Op choice (a tab's `coop`), at the bottom of its sub-menu. */
-export const COOP_CHOICE = 'nucleus-coop'
 
 /** Online Multiplayer's choices' icons ("All Online Multiplayer" has none, like every sub-menu's All). */
 const onlineIcons: Readonly<Partial<Record<string, LucideIcon>>> = {
@@ -157,14 +155,15 @@ export function controlsChoiceIcon(id: string): ReactNode {
 }
 
 /**
- * Filters > Local Multiplayer: a length's icon, PeerParty's network, a player count's controller with its number, or
- * Nucleus Co-Op's people (COOP_CHOICE), each in its colour ("All Local Multiplayer" has none).
+ * Filters > Local Multiplayer: a length's icon, PeerParty's network, split-screen's two columns, or a player count's
+ * controller with its number,
+ * each in its colour ("All Local Multiplayer" has none).
  */
 export function localChoiceIcon(id: string): ReactNode {
   const length = LOCAL_LENGTH_CHOICES.some((c) => c.id === id) ? localLengthIcons[id] : undefined
   if (length) return menuIcon(length, LOCAL_COLORS[id])
   if (id === LAN_PARTY.id) return menuIcon(Network, LOCAL_COLORS[id])
-  if (id === COOP_CHOICE) return menuIcon(Users, LOCAL_COLORS[id])
+  if (id === SPLIT_SCREEN.id) return menuIcon(Columns2, LOCAL_COLORS[id])
   const band = PLAYER_BANDS.find((b) => b.id === id)
   return band ? (
     <span className="console-icon" aria-hidden="true" style={{ color: LOCAL_COLORS[band.id] }}>
@@ -272,8 +271,6 @@ export function tabPartIcon(
       return localChoiceIcon(part.id)
     case 'online':
       return onlineChoiceIcon(part.id)
-    case 'coop':
-      return localChoiceIcon(COOP_CHOICE)
     case 'custom': {
       const icon = customIcon(part.id)
       return icon ? customChoiceIcon(icon) : null

@@ -35,33 +35,6 @@
   "credentials": {
     "checkFailed": "{service}: no se pudo comprobar en este momento"
   },
-  "coop": {
-    "title": "Co-Op",
-    "handlers": "Handlers de Nucleus Co-Op",
-    "downloaded_one": "Handlers de Co-Op descargados: {count} juego de tu biblioteca se puede jugar en Co-Op",
-    "downloaded_other": "Handlers de Co-Op descargados: {count} juegos de tu biblioteca se pueden jugar en Co-Op",
-    "downloadFailed": "No se pudieron descargar los handlers de Co-Op",
-    "loading": "Cargando…",
-    "notDownloaded": "Aún no se han descargado. Los juegos con un handler muestran una insignia y un botón de Co-Op en su página.",
-    "handlerCount_one": "{count} handler",
-    "handlerCount_other": "{count} handlers",
-    "gameCount_one": "{count} juego",
-    "gameCount_other": "{count} juegos",
-    "summary": "Descargados: {handlers} · {games} de tu biblioteca se pueden jugar en Co-Op",
-    "progressLabel": "Descarga de los handlers de Co-Op",
-    "updateAll": "Actualizar todos los handlers",
-    "downloadAll": "Descargar todos los handlers",
-    "twoPlayer": {
-      "label": "Pantalla dividida para dos jugadores",
-      "description": "Cómo comparten la pantalla dos jugadores en Co-Op. La configuración de Co-Op de un juego puede elegir la suya.",
-      "stacked": "Arriba y abajo",
-      "sideBySide": "Izquierda y derecha"
-    },
-    "keyboardMouse": {
-      "label": "Contar el teclado y el ratón como un jugador",
-      "description": "Co-Op le da el teclado y el ratón a un jugador, en los juegos cuyo handler los admite. Desactivado: un jugador por mando."
-    }
-  },
   "retroAchievements": {
     "checking": "Comprobando…",
     "signedOut": "No has iniciado sesión. Escribe tu nombre de usuario y tu clave de Web API abajo.",

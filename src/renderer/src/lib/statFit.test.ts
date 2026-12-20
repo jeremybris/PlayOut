@@ -46,7 +46,7 @@ describe('dropUpTo', () => {
 })
 
 describe('fitPlan', () => {
-  // The game page's stats on a 16:10 screen with a Co-Op half on Play: achievements, divider, play time, review score
+  // The game page's stats on a 16:10 screen with a split Play button: achievements, divider, play time, review score
   // (rank 2), Players (rank 1). Compact: shorter play time and review score, half the gap.
   const normal = {
     items: [

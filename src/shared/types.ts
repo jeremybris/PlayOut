@@ -75,16 +75,14 @@ export interface LibraryTabFilters {
   /** Filters > Controls: CONTROLS_FILTERS ids (renderer lib/controls.ts: vr, controller, keyboard). */
   controls: string[]
   /**
-   * Filters > Local Multiplayer: 'local-all' (Steam's local multiplayer tags and every Nucleus Co-Op game) and player
-   * counts ('2', '3-4', '5+'; older '2-4' / '4+' are read as '3-4' / '5+'); its Nucleus Co-Op choice is `coop`. Renderer lib/localMultiplayer.ts.
+   * Filters > Local Multiplayer: 'local-all' (Steam's local multiplayer tags) and player counts ('2', '3-4', '5+';
+   * older '2-4' / '4+' are read as '3-4' / '5+'). Renderer lib/localMultiplayer.ts.
    */
   players: string[]
   /** Filters > Online Multiplayer: 'pvp' (All Competitive), 'coop', 'online-all', 'esports', 'mmo', 'versus', 'team' (Steam tags; renderer lib/onlineMultiplayer.ts). */
   online: string[]
   hidden: boolean
   favorites: boolean
-  /** Filters > Nucleus Co-Op: only games with a Co-Op handler (Game.metadata.coop). */
-  coop: boolean
   /** Filters > Recompilations: only games with a recompilation available (Game.metadata.recomp). */
   recomp: boolean
   /**
@@ -378,11 +376,6 @@ export interface GameMetadata {
     missedAt?: string
   }
   /**
-   * A Nucleus Co-op handler for the game (coop/coop-service.ts): split-screen with several instances of the game.
-   * `archive` is the handler package (`handler-<hubId>-v<version>.nc`); `matchedBy` says how it was found.
-   */
-  coop?: CoopGameInfo
-  /**
    * Recompilations of the game (main/recomp): native PC ports listed by decomp-buddy / RecompLauncher, matched by
    * system + normalized title (PC games: by title). Present = the game page shows the UP button. `installed`: the
    * installed entry ids; `preferred`: the user's chosen version (shared/recomp.ts).
@@ -619,8 +612,6 @@ export interface Game {
 
 export interface GameUserData {
   titleOverride?: string
-  /** Co-Op setup chosen by the user (Co-Op setup); absent = everything automatic. */
-  coop?: CoopSetup
   /** Preferred emulator id for rom games. */
   emulatorId?: string
   /** Custom launch arguments appended for exec launches. */
@@ -1244,44 +1235,6 @@ export interface RatingsProgress {
   current?: string
 }
 
-/**
- * LaunchBox's player counts (launchbox-players.ts): `stage` 'download' (bytes of Metadata.zip) or 'reading' (bytes
- * of its Metadata.xml read). total 0 = idle.
- */
-/** Tools a Co-Op handler can use that remove DRM or bypass anti-cheat: Co-Op warns once before using them. */
-export type CoopRiskTool = 'steamless' | 'smartsteamemu' | 'steamstub' | 'eac'
-
-/** What a Nucleus Co-op handler script says about itself (read without running it: coop/handler-script.ts). */
-export interface CoopHandlerScript {
-  gameName: string
-  exeName?: string
-  /** Other exe names the handler accepts (Game.ExecutableNames). */
-  exeNames: string[]
-  /** Files or folders that must exist next to the exe (Game.ExecutableContext). */
-  exeContext: string[]
-  steamId?: string
-  guid?: string
-  binariesFolder?: string
-  maxPlayers?: number
-  maxPlayersOneMonitor?: number
-  supportsKeyboard: boolean
-  supportsMultipleKeyboardsAndMice: boolean
-  hubId?: string
-  hubVersion?: number
-  risks: CoopRiskTool[]
-}
-
-/** One downloaded handler package in the Co-Op index (coop/handler-pack.ts). */
-export interface CoopHandlerEntry extends CoopHandlerScript {
-  /** The package file: `handler-<hubId>-v<version>.nc`. */
-  archive: string
-  /** The hub's title (often the game name plus a mod or mode: "Elden Ring Seamless Co-op"). */
-  title?: string
-  controllers?: boolean
-  mouseKeyboard?: boolean
-  multiMouseKeyboard?: boolean
-}
-
 /** GameMetadata.recomp: the game's recompilations (main/recomp/match.ts). */
 export interface GameRecompInfo {
   /** RecompTitle key ("<systemId>:<normalized game>"). */
@@ -1300,114 +1253,10 @@ export interface GameRecompInfo {
   updatedAt: string
 }
 
-/** The Co-Op handler matched to a game (Game.metadata.coop). */
-export interface CoopGameInfo {
-  archive: string
-  hubId?: string
-  /** The handler's game name (Nucleus's handler file name). */
-  gameName: string
-  maxPlayers?: number
-  /** The handler lets a keyboard and mouse be a player. */
-  keyboard?: boolean
-  risks?: CoopRiskTool[]
-  matchedBy: 'exe' | 'steam' | 'name'
-  updatedAt: string
-}
-
 /**
- * Nucleus screen layouts (UserScreenType): `DualHorizontal` = two players stacked top and bottom, `DualVertical` =
- * side by side, `FourPlayers` = 2×2, and so on.
+ * LaunchBox's player counts (launchbox-players.ts): `stage` 'download' (bytes of Metadata.zip) or 'reading' (bytes
+ * of its Metadata.xml read). total 0 = idle.
  */
-export type CoopLayout =
-  | 'FullScreen'
-  | 'DualHorizontal'
-  | 'DualVertical'
-  | 'FourPlayers'
-  | 'SixPlayers'
-  | 'EightPlayers'
-  | 'SixteenPlayers'
-
-/** Settings > Library > Co-Op: the default split for two players. */
-export type CoopTwoPlayerLayout = 'stacked' | 'sideBySide'
-
-/** A Co-Op input device, as the helper lists it (`devices`). */
-export interface CoopDevice {
-  /** 'xinput:0', 'dinput:{guid}', 'kb' (the keyboard and mouse together). */
-  id: string
-  kind: 'xinput' | 'dinput' | 'keyboard'
-  name: string
-  /** XInput slot. */
-  index?: number
-  guid?: string
-}
-
-/** A monitor as the helper sees it. */
-export interface CoopScreen {
-  index: number
-  primary: boolean
-  bounds: { x: number; y: number; width: number; height: number }
-  name?: string
-}
-
-/** The user's Co-Op choices for a game (GameUserData.coop); any field absent = chosen automatically. */
-export interface CoopSetup {
-  /** The game's exe to run (absent: the game's known exe, else the handler's exe found in the install folder). */
-  exePath?: string
-  players?: number
-  layout?: CoopLayout
-  /** Device id per player, in player order. */
-  devices?: string[]
-  /** The DRM / anti-cheat warning was accepted for this game. */
-  risksAccepted?: boolean
-}
-
-/** Downloading or indexing the Co-Op handlers ('coop:progress'); total 0 = idle. */
-export interface CoopProgress {
-  stage: 'listing' | 'download' | 'indexing' | 'tools'
-  done: number
-  total: number
-}
-
-/** Settings > Library's Co-Op status. */
-export interface CoopStatus {
-  /** Handler packages downloaded (zipped). */
-  handlers: number
-  /** Library games a handler was matched to. */
-  games: number
-  busy: boolean
-  /** The Nucleus tools are downloaded. */
-  toolsReady: boolean
-  /** The Co-Op helper ships with this build. */
-  helperReady: boolean
-}
-
-/** A Co-Op session's progress ('coop:session'); `state` 'ended' when it is over. */
-export interface CoopSessionEvent {
-  gameId: string
-  state: 'preparing' | 'starting' | 'running' | 'ended' | 'error'
-  message?: string
-}
-
-/** What Co-Op would do for a game now (shown by Co-Op setup, used by Co-Op play). */
-export interface CoopPlan {
-  gameId: string
-  exePath: string | null
-  /** Exes in the install folder the handler accepts (choices for Co-Op setup). */
-  exeChoices: string[]
-  players: number
-  maxPlayers: number
-  layout: CoopLayout
-  devices: CoopDevice[]
-  /** The device of each player, in order. */
-  assigned: string[]
-  screens: CoopScreen[]
-  /** The monitors in use, the main one first: each one's layout and how many players it shows. */
-  monitors: { index: number; layout: CoopLayout; players: number }[]
-  /** Why Co-Op cannot start as planned (no exe, fewer than two players, ...); null = ready. */
-  problem: string | null
-  risks: CoopRiskTool[]
-}
-
 export interface PlayersProgress {
   stage: 'download' | 'reading'
   done: number
@@ -1519,13 +1368,6 @@ export interface Settings {
      * null = PlayOut's own, `<settings folder>/Emulation`, generated at launch.
      */
     emulationDir: string | null
-    /** Co-Op: the keyboard and mouse count as a player (games whose handler supports them). Default false. */
-    coopKeyboardMouse: boolean
-    /**
-     * Co-Op: how two players share a screen by default: 'stacked' = top and bottom (side by side when the screen is too
-     * short for two windows), 'sideBySide' = left and right. Co-Op setup's layout for a game takes precedence.
-     */
-    coopTwoPlayerLayout: CoopTwoPlayerLayout
     /**
      * Trim Games (Settings › Convert): every ROM game new to the library is converted to its smaller format through
      * Settings › Convert's runs (PS2 ISO → CHD, Xbox ISO → XISO, PlayStation CUE/BIN → CHD, PSP ISO → CSO, PS3 disc
@@ -2128,8 +1970,6 @@ export interface PlayOutEvents {
   }
   /** LaunchBox's player counts being downloaded and read, a few times a second at most; total 0 = idle. */
   'players:progress': PlayersProgress
-  /** Downloading or indexing the Co-Op handlers or tools, a few times a second at most; total 0 = idle. */
-  'coop:progress': CoopProgress
   /** Settings › Convert: the converter's download and the run, each file's state. */
   'convert:progress': import('./convert').ConvertStatus
   /** The Emulation folder being moved (Settings › Library), a few times a second at most; 'done' when it ended. */
@@ -2192,8 +2032,6 @@ export interface PlayOutEvents {
   'vr-mods:progress': import('./vr-mods').VrModProgress
   /** VR mods downloaded, updated or removed, or updates found: re-read what is shown. */
   'vr-mods:changed': { ids: string[] }
-  /** A Co-Op session starting, running or ending. */
-  'coop:session': CoopSessionEvent
   /** A game's PeerParty eligibility was (re)checked. */
   'peerparty:status': import('./peerparty').PeerPartyStatus
   /** The games PeerParty is offered for (Filters > L.A.N. Party), after a sweep of unscanned folders ended. */

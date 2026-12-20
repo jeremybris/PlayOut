@@ -1013,6 +1013,19 @@ html.overlay-window #root {
   color: var(--color-text-secondary);
 }
 
+/* Split-screen: PeerParty's own keys, one per line. */
+.ov-peerparty__keys {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin: 0;
+  padding-left: 2rem;
+  font-family: var(--font-ui);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-body);
+  color: var(--color-text-secondary);
+}
+
 .ov-peerparty__dot {
   flex: none;
   width: 1rem;

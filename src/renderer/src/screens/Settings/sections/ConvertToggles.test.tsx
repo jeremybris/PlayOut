@@ -19,7 +19,7 @@ vi.mock('../../../api/client', () => {
     getSystems: () => Promise.resolve([]),
     checkConvert: () => Promise.resolve([])
   }
-  // Anything else Settings › Library asks for (sources, Co-Op, tabs...) never answers.
+  // Anything else Settings › Library asks for (sources, tabs...) never answers.
   const api = new Proxy(known, {
     get: (target, name: string) => target[name] ?? (() => new Promise(() => undefined))
   })

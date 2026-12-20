@@ -292,7 +292,7 @@ describe('PC Saves: when copies happen', () => {
     ).toBe(true)
   })
 
-  it('a Co-Op or PeerParty session (not started with Play) is not copied', async () => {
+  it('a PeerParty session (not started with Play) is not copied', async () => {
     const a = await makePc('PC-A')
     await write(a.saves, 's.dat', 'A1')
     await a.svc.setFolder(a.game.id, a.saves)
@@ -546,7 +546,7 @@ describe('PC Saves: review fixes', () => {
     expect(await read(a.saves, 's.dat')).toBe('A1')
   })
 
-  it('a start that failed after its before-play copy does not make a later Co-Op session copied', async () => {
+  it('a start that failed after its before-play copy does not make a later PeerParty session copied', async () => {
     const a = await makePc('PC-A')
     await write(a.saves, 's.dat', 'A1')
     const first = await a.svc.setFolder(a.game.id, a.saves)

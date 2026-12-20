@@ -102,8 +102,6 @@ function Harness({ start }: { start: Start }): ReactElement {
       favorites={favorites}
       onFavorites={setFavorites}
       favoriteCount={0}
-      coop={false}
-      onCoop={none}
       recomp={false}
       onRecomp={none}
       recompCount={0}
@@ -491,7 +489,6 @@ describe('Filters > Local Multiplayer', () => {
     expect(icon('Party Games')).toContain('lucide-party-popper')
     expect(icon('S.O. Games')).toContain('lucide-heart-handshake')
     expect(icon('L.A.N. Party')).toContain('lucide-network')
-    expect(icon('Nucleus Co-Op')).toContain('lucide-users')
     for (const label of ['2 Players', '2-4 Players', '4+ Players']) {
       const r = rows.find((x) => x.textContent?.endsWith(label))
       expect(r?.querySelector('span.console-icon .players-art'), label).not.toBeNull()

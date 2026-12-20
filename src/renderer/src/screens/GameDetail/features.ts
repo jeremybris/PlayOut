@@ -6,7 +6,7 @@ export const FEATURE_FOCUS = {
   features: 'detail:features',
   recomp: 'detail:recomp',
   upgrade: 'detail:upgrade',
-  coop: 'detail:coop',
+  splitScreen: 'detail:splitscreen',
   peerParty: 'detail:peerparty'
 } as const
 
@@ -27,12 +27,6 @@ export interface UpgradeFeature {
   open: boolean
 }
 
-/** Co-Op (Nucleus Co-op split-screen) for a game with a Co-Op handler. `busy` while a session is being prepared. */
-export interface CoopFeature {
-  onPress: () => void
-  busy: boolean
-}
-
 /**
  * PeerParty (main/peerparty): LAN play for an eligible installed game. `busy` while PeerParty downloads, is checked or
  * starts the game (`label` then says how far it got); `running` while this game runs through PeerParty.
@@ -44,21 +38,40 @@ export interface PeerPartyFeature {
   running: boolean
 }
 
+/**
+ * Split-screen (PeerParty, main/peerparty with mode 'split'): several copies of the game on this PC in one window, one
+ * player per connected controller, set up by itself. Offered for the same games as PeerParty's LAN play. `busy` while
+ * PeerParty downloads, is checked or starts the copies (`label` then says how far it got), `running` while this
+ * game runs in split-screen. `players`: the most players it starts (the game's maximum, else 16), for the tooltip.
+ */
+export interface SplitScreenFeature {
+  onPress: () => void
+  busy: boolean
+  label?: string
+  running: boolean
+  players: number
+}
+
 /** The features a game has; a missing one leaves its square empty. */
 export interface Features {
   recomp?: RecompFeature
   upgrade?: UpgradeFeature
-  coop?: CoopFeature
+  splitScreen?: SplitScreenFeature
   peerParty?: PeerPartyFeature
 }
 
 export type FeatureSlot = keyof Features
 
 /** The squares in grid order: top left, top right, bottom left, bottom right. */
-export const FEATURE_SLOTS: readonly FeatureSlot[] = ['recomp', 'upgrade', 'coop', 'peerParty']
+export const FEATURE_SLOTS: readonly FeatureSlot[] = [
+  'recomp',
+  'upgrade',
+  'splitScreen',
+  'peerParty'
+]
 
 /**
- * Whether Co-Op and PeerParty must wait: the game runs, its install has just finished, or a stream from a host is
+ * Whether PeerParty (LAN play and split-screen) must wait: the game runs, its install has just finished, or a stream from a host is
  * starting or running in the Play slot (either would start this PC's copy beside the stream).
  */
 export function featuresWaitForPlay(state: {
@@ -70,7 +83,18 @@ export function featuresWaitForPlay(state: {
   return state.running || state.justInstalled || state.streamConnecting || state.streamLive
 }
 
-/** The squares the game has, in grid order ('recomp|coop'); empty when it has none. */
+/**
+ * Whether the Play menu offers Split-screen (PeerParty): the same gate as the grid's square (featuresWaitForPlay), so a
+ * stream from a host that is starting or running, a running game or a just-finished install keeps it out of the menu
+ * too, and a split-screen start already under way.
+ */
+export function playMenuSplitScreen(
+  state: Parameters<typeof featuresWaitForPlay>[0] & { offered: boolean; starting: boolean }
+): boolean {
+  return state.offered && !state.starting && !featuresWaitForPlay(state)
+}
+
+/** The squares the game has, in grid order ('recomp|peerParty'); empty when it has none. */
 export function presentFeatures(features: Features): string {
   return FEATURE_SLOTS.filter((slot) => !!features[slot]).join('|')
 }

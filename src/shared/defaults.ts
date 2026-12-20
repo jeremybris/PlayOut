@@ -42,8 +42,6 @@ export function defaultSettings(): Settings {
       esdeHome: null,
       // null: PlayOut's own Emulation folder in its settings folder (made at launch).
       emulationDir: null,
-      coopKeyboardMouse: false,
-      coopTwoPlayerLayout: 'stacked',
       // New ROM games keep their format (Settings > Convert "Trim Games" off).
       trimGames: false,
       // Newly installed PC games are not compressed (Settings > Convert "Compress games automatically" off).

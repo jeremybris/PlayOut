@@ -35,33 +35,6 @@
   "credentials": {
     "checkFailed": "{service}: couldn't check right now"
   },
-  "coop": {
-    "title": "Co-Op",
-    "handlers": "Nucleus Co-Op handlers",
-    "downloaded_one": "Co-Op handlers downloaded: {count} game in your library can play in Co-Op",
-    "downloaded_other": "Co-Op handlers downloaded: {count} games in your library can play in Co-Op",
-    "downloadFailed": "Could not download the Co-Op handlers",
-    "loading": "Loading…",
-    "notDownloaded": "Not downloaded yet. Games with a handler get a Co-Op badge and button on their page.",
-    "handlerCount_one": "{count} handler",
-    "handlerCount_other": "{count} handlers",
-    "gameCount_one": "{count} game",
-    "gameCount_other": "{count} games",
-    "summary": "{handlers} downloaded · {games} in your library can play in Co-Op",
-    "progressLabel": "Co-Op handlers download",
-    "updateAll": "Update all handlers",
-    "downloadAll": "Download all handlers",
-    "twoPlayer": {
-      "label": "Two-player split-screen",
-      "description": "How two players share the screen in Co-Op. A game's Co-Op setup can choose its own.",
-      "stacked": "Top and bottom",
-      "sideBySide": "Left and right"
-    },
-    "keyboardMouse": {
-      "label": "Count the keyboard and mouse as a player",
-      "description": "Co-Op gives one player the keyboard and mouse, in games whose handler supports them. Off: one player per controller."
-    }
-  },
   "retroAchievements": {
     "checking": "Checking…",
     "signedOut": "Not signed in. Enter your username and Web API key below.",

@@ -79,7 +79,7 @@ describe('peerPartyEligibility', () => {
     )
   })
 
-  it('treats local multiplayer, LAN tags, a Co-Op handler and 2+ players as multiplayer', () => {
+  it('treats local multiplayer, LAN tags and 2+ players as multiplayer', () => {
     const ok = (metadata: Partial<Game['metadata']>): boolean =>
       peerPartyEligibility(
         makeGame({
@@ -89,7 +89,6 @@ describe('peerPartyEligibility', () => {
       ).blocked === null
     expect(ok({ tags: ['split screen'] })).toBe(true)
     expect(ok({ genres: ['LAN'] })).toBe(true)
-    expect(ok({ coop: {} as Game['metadata']['coop'] })).toBe(true)
     expect(ok({ localPlayers: { max: 4 } } as Partial<Game['metadata']>)).toBe(true)
     expect(ok({ localPlayers: { max: 1 } } as Partial<Game['metadata']>)).toBe(false)
   })

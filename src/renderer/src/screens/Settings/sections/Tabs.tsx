@@ -321,8 +321,6 @@ const TabRow = memo(function TabRow({
             favorites={def.filters.favorites}
             onFavorites={(v) => setFilter('favorites', v)}
             favoriteCount={options.favoriteCount}
-            coop={def.filters.coop}
-            onCoop={(v) => setFilter('coop', v)}
             recomp={def.filters.recomp}
             onRecomp={(v) => setFilter('recomp', v)}
             recompCount={options.recompCount}

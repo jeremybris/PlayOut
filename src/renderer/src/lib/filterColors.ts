@@ -97,10 +97,10 @@ export const LOCAL_COLORS: Readonly<Record<string, string>> = {
   party: '#ff9ff3', // a party popper
   so: '#ff6f91', // a heart handshake
   'lan-party': '#3bc9db', // a network
+  'split-screen': '#8b7cf6', // two columns
   '2': '#63b3ed',
   '3-4': '#7bd389',
-  '5+': '#f6e05e',
-  'nucleus-coop': '#f4a261' // a group, the Co-Op square
+  '5+': '#f6e05e'
 }
 
 /** Filters > Controls, by choice id. */

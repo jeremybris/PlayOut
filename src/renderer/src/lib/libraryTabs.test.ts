@@ -250,17 +250,9 @@ describe('moveTab / neighbourAfterRemoval', () => {
 describe('Recompilations filter', () => {
   it('names the tab, compares by it and defaults to off', () => {
     expect(tabName(tabFiltersOf({ recomp: true }))).toBe('Recompilations')
-    expect(tabName(tabFiltersOf({ coop: true, recomp: true }))).toMatch(/Co-Op · Recompilations$/)
+    expect(tabName(tabFiltersOf({ favorites: true, recomp: true }))).toMatch(/^Recompilations · /)
     expect(sameTabFilters(tabFiltersOf({ recomp: true }), tabFiltersOf({}))).toBe(false)
     expect(tabFiltersOf({}).recomp).toBe(false)
-  })
-})
-
-describe('Nucleus Co-Op filter', () => {
-  it('names the tab and compares by it', () => {
-    expect(tabName(tabFiltersOf({ coop: true }))).toBe('Co-Op')
-    expect(tabName(tabFiltersOf({ stores: ['steam'], coop: true }), (id) => id)).toMatch(/· Co-Op$/)
-    expect(sameTabFilters(tabFiltersOf({ coop: true }), tabFiltersOf({}))).toBe(false)
   })
 })
 
@@ -448,7 +440,7 @@ describe('Local Multiplayer filter in tabs', () => {
     const a = tabFiltersOf({ players: ['2', 'local-all'] })
     expect(sameTabFilters(a, tabFiltersOf({ players: ['local-all', '2'] }))).toBe(true)
     expect(sameTabFilters(a, tabFiltersOf({ players: ['2'] }))).toBe(false)
-    expect(tabName(tabFiltersOf({ players: ['5+'], coop: true }))).toBe('5+ Players · Co-Op')
+    expect(tabName(tabFiltersOf({ players: ['5+'] }))).toBe('5+ Players')
     // A tab saved before 0.9.88 with the old bands gets the bands that replaced them.
     expect(tabFiltersOf({ players: ['2-4', '4+'] }).players).toEqual(['3-4', '5+'])
   })

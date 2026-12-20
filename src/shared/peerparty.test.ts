@@ -5,7 +5,9 @@ import {
   PEERPARTY_MULTIPLAYER_TAGS,
   peerPartyBlockTags,
   peerPartyHasMultiplayer,
-  peerPartyKernelAntiCheat
+  peerPartyKernelAntiCheat,
+  splitScreenMaxPlayers,
+  splitScreenPlan
 } from './peerparty'
 import type { Game } from './types'
 
@@ -94,5 +96,27 @@ describe('PeerParty tags', () => {
     expect(new Set(PEERPARTY_MULTIPLAYER_TAGS).size).toBe(PEERPARTY_MULTIPLAYER_TAGS.length)
     expect(peerPartyHasMultiplayer(meta({ genres: ['multiplayer'] }))).toBe(true)
     expect(peerPartyHasMultiplayer(meta({ genres: ['Puzzle'] }))).toBe(false)
+  })
+})
+
+describe('split-screen set-up', () => {
+  const players = (max?: number): Pick<Game, 'metadata'> =>
+    meta(max === undefined ? {} : ({ localPlayers: { max } } as Partial<Game['metadata']>))
+
+  it("gives one player per controller, 2 at least and the game's maximum (else 16) at most", () => {
+    expect(splitScreenPlan(0, players())).toEqual({ players: 2, keyboardMouse: true })
+    expect(splitScreenPlan(1, players())).toEqual({ players: 2, keyboardMouse: true })
+    expect(splitScreenPlan(2, players())).toEqual({ players: 2, keyboardMouse: false })
+    expect(splitScreenPlan(5, players())).toEqual({ players: 5, keyboardMouse: false })
+    expect(splitScreenPlan(30, players())).toEqual({ players: 16, keyboardMouse: false })
+    expect(splitScreenPlan(6, players(4))).toEqual({ players: 4, keyboardMouse: false })
+    expect(splitScreenPlan(Number.NaN, players())).toEqual({ players: 2, keyboardMouse: true })
+  })
+
+  it('ignores a local maximum below 2 (an online game PeerParty joins over its LAN hook)', () => {
+    expect(splitScreenMaxPlayers(players(1))).toBe(16)
+    expect(splitScreenMaxPlayers(players(8))).toBe(8)
+    expect(splitScreenMaxPlayers(players(64))).toBe(16)
+    expect(splitScreenMaxPlayers(players())).toBe(16)
   })
 })

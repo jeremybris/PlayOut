@@ -45,8 +45,8 @@ it as part of PlayOut under this license and under any later license of PlayOut,
 6. Third-party parts
 
 Parts of this repository that come from other projects keep their own licenses, which this license does not change.
-They are listed in docs/LICENSES.md; for example the Co-Op helper in coop-helper/ is GPL-3.0, based on Nucleus
-Co-op.
+They are listed in docs/LICENSES.md; for example the PS5 package helper in ps5pkg-helper/ is
+GPL-3.0.
 
 7. Earlier versions
 

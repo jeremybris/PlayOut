@@ -685,8 +685,8 @@ game's folder (offered once you switch them on). You can add any program yoursel
 - PlayOut tracks the session of the way you chose as usual. The in-game overlay is put into a game only when the
   program that was started is known to be free of anti-cheat; a way that starts the anti-cheat (or one PlayOut
   cannot check) keeps the overlay out of the game, and the home button opens the overlay window as usual.
-- Co-Op, PeerParty and playing on another PC start the way you chose to remember, else the normal start (Co-Op
-  only when that way runs the game's own program, PeerParty only for a program in the game's folder).
+- PeerParty and playing on another PC start the way you chose to remember, else the normal start (PeerParty only
+  for a program in the game's folder).
 
 **Less memory while you play.** About 8 seconds after PlayOut steps aside for a game (or a stream), and while it sits
 in the tray (Settings → System → _Minimize to tray_, then closed), PlayOut unloads its main screen to free memory;
@@ -697,61 +697,59 @@ three at most. PlayOut does not unload while you edit a game, write a filter, ad
 import recompilations, set the home button or wait for a conversion you started, nor while a file picker or a store
 sign-in window is open. A plain minimise with no game running keeps the screen as it is.
 
-### 4.1 Co-Op: split-screen on one PC (Nucleus Co-op)
+### 4.1 Split-screen (PeerParty)
 
-Many PC games that only support online or LAN multiplayer can be played split-screen on one PC with
-[Nucleus Co-op](https://github.com/SplitScreen-Me/splitscreenme-nucleus)'s community **handlers**: Co-Op starts one
-copy of the game per player, gives each its own window on the screen and its own controller, and connects them to
-each other. PlayOut has Nucleus Co-op's engine built in (through its own helper program, _PlayOut Co-Op_); the
-Nucleus Co-op app itself is never needed or run.
+PlayOut plays a game split-screen on one PC through [PeerParty](https://github.com/MaximumFreak/PeerParty): it starts
+one copy of the game per player, side by side in one window, and the copies play together over PeerParty's LAN
+play (section 4.2) without leaving this PC. Press the **Split-screen** square (two columns), at the bottom left of
+the four squares right of **Play**, or **Split-screen (PeerParty)** in the Play menu.
 
-- **The handlers come by themselves.** When this PC has none yet, PlayOut downloads every handler in the background
-  about half a minute after it starts (about 900 games, about 1.1 GB, a few minutes; kept zipped), and looks for new
-  or newer ones about once a week. Until that first download has finished, the Nucleus Co-Op filter and badges have
-  nothing to show; offline, it is tried again a few hours later. The bar along the bottom of the Library shows the
-  download's progress. Settings → Library → **Co-Op** → **Download all handlers** (later **Update all handlers**)
-  does the same at once. A handler is extracted only for the game you play in Co-Op, the first time, and stays
-  extracted until you remove it (Co-Op setup → **Remove Co-Op handler**).
-- **Which games.** **Filters → Local Multiplayer → Nucleus Co-Op** in the Library lists them all. A game with a handler shows a **Co-Op** badge at the top left of its page, right of the players
-  badge. Handlers are matched by the game's exe, its Steam app, or its name.
-- **The Co-Op square.** Right of **Play** on a game's page sits a grid of four squares: top left
-  **Recompilation** (section 4.5), top right **Upgrade**, bottom left **Co-Op** (two people), bottom right
-  **PeerParty** (section 4.2). A square a game does not support stays empty; a game that supports none of them shows
-  no grid. For these games **Co-Op** starts the game split-screen, while **Play** starts it as usual. The first
-  Co-Op start also downloads Nucleus Co-op's tools once (about 100 MB: its hook DLLs, the Goldberg Steam emulator,
-  XInputPlus and the other utilities handlers use).
-- **Automatic setup.** Co-Op chooses everything:
-  - **Players:** one per connected controller, up to the handler's maximum. The keyboard and mouse are not counted
-    unless you turn on Settings → Library → **Count the keyboard and mouse as a player** (and the handler supports
-    them).
-  - **Controllers:** in Windows' controller order, one per player.
-  - **Screen layout:** two players as set in Settings → Library → **Two-player split-screen**: **Top and bottom**
-    (the default; side by side instead when each window would be under 540 pixels tall) or **Left and right**.
-    Three or four players in a 2 × 2 grid, more in larger grids.
-  - **Two or more monitors:** every monitor is used. The players are shared out evenly, the main monitor first, and
-    each monitor is split the same way one monitor would be: two players on two monitors get a full monitor each;
-    three get two on the main monitor (top and bottom, or as set) and one on the other; five get a 2 × 2 grid and two.
-    A layout picked in **Co-Op setup** is used on each monitor, filling the main monitor first; a player alone on a
-    monitor always gets all of it. If more players connect than the picked layout can hold, Co-Op goes back to
-    automatic for that session.
-  - **Exe:** the game's exe PlayOut already knows, or the one the handler names, found in the install folder.
-- **Co-Op setup** (the ▾ menu → **Co-Op setup…**) changes any of it for that game: the exe (or **Choose exe…**),
-  the number of players, the layout and each player's controller. **Check controllers** reads them again after you
-  connect one; **All automatic** goes back to the automatic choices. Choices are kept per game.
-- **Handlers that remove DRM or bypass anti-cheat.** A few handlers use Steamless, SmartSteamEmu, the SteamStub DRM
-  Patcher or an Easy Anti-Cheat bypass. The first Co-Op start of such a game asks first: these tools may break the
-  game's terms of service and, for online games, can get an account banned.
-- **While playing**, PlayOut minimises itself and tracks the session like any game (play time, last played). The
-  session ends when every instance has closed; Nucleus Co-op's changes (instance folders, edited settings files) are
-  undone then.
-- Co-Op needs at least two players: with one controller and the keyboard and mouse not counted, the Co-Op button
-  says what is missing.
+- **Which games.** The same games as PeerParty's LAN play, with the same rules (section 4.2): installed PC games
+  with multiplayer whose folder uses a service PeerParty stands in for, and **never a game with anti-cheat** (or one
+  whose folder could not be fully checked). **Filters → Local Multiplayer → Split-screen** lists them. The game is
+  checked again just before it starts.
+- **Set up by itself.** There is nothing to set up:
+  - **Players:** one per controller connected now (a controller Steam Input also shows as a virtual pad counts
+    once), at least 2 and at most the game's own number of local players when it has one (else 16). PlayOut can only
+    see the controllers after a button was pressed on one since it started, so if you have only used the mouse it
+    asks you to press one first; with no press in a few seconds it starts with the keyboard and mouse.
+  - **Controllers:** each player's screen takes the first controller pressed in it. With fewer controllers than
+    players, player 1 plays on the keyboard and mouse; with one controller each, the keyboard and mouse stay out.
+  - **Layout:** PeerParty picks it from the number of players: side by side for 2, two on top and one wide below
+    for 3, a grid for 4 and more.
+  - **Saves:** player 1 plays on the game's own saves; players 2 and up start from a copy of player 1's saves
+    (PeerParty keeps what they had as a backup), so they can join a game that needs a saved game first.
+  - Copies start one after the other, each when the one before shows its window.
+- **While playing:** PlayOut tracks the session like any game (play time, last played, achievements). The home
+  button's overlay shows a **PeerParty** tab with how many players share this PC and PeerParty's own keys:
+  Ctrl+Alt+1 to 9 gives the keyboard and mouse to that player, Ctrl+Alt+L changes the layout and Shift+Tab opens
+  PeerParty's own menu (its Layout Studio, zoom and the other split-screen tools).
+- **Close game** in the overlay asks PeerParty to close its window first, so every copy saves (it gives them a few
+  seconds), and ends whatever is still running after that. On Linux PeerParty cannot be asked from outside, so each
+  copy is asked to close instead (a Linux game can save then, a Windows game under Proton or Wine just closes), and
+  whatever is still running about 12 seconds later is ended. Save in the game first.
+- **One PeerParty game at a time:** split-screen and LAN play cannot run together.
+- **Windows and Linux.** On Linux (including SteamOS and the Steam Deck) PlayOut downloads PeerParty's Linux build,
+  which starts Windows games through Proton or Wine by itself. Android has no split-screen. A paired PC's games
+  are never offered.
+- Some older Direct3D 9 games show black panes; PeerParty's notes explain the fix (`PEERPARTY_DXVK`). Voice chat
+  works only in player 1's copy.
+
+**Nucleus Co-op is gone.** Split-screen used to go through Nucleus Co-op and its handlers. Its Co-Op square, badge,
+**Co-Op setup**, Settings → Library → **Co-Op** and the **Nucleus Co-Op** filter are removed.
+
+- **What Nucleus Co-op left on this PC** goes to the Recycle Bin once, about half a minute after the first start of
+  this version: the downloaded handlers and Co-Op's engine (the `coop` folder in PlayOut's settings folder, often
+  more than 1 GB), and a `PlayOut Co-Op` folder at the root of a drive when it holds only the instance folders
+  Co-Op made there (one with anything else in it is left alone). Restore them from the Recycle Bin if you want them.
+- **Library tabs** that used the Nucleus Co-Op filter keep their other filters and use **Split-screen** instead.
 
 ### 4.2 PeerParty: LAN play
 
 [PeerParty](https://github.com/MaximumFreak/PeerParty) lets games that only play online (through a store's or a
 publisher's multiplayer service) play with other PCs on your own network instead. PlayOut starts a game through it
-from the **PeerParty** square (a network icon), at the bottom right of the four squares right of **Play**.
+from the **PeerParty** square (a network icon), at the bottom right of the four squares right of **Play**. The same
+games can also be played split-screen on this PC (section 4.1).
 
 - **Which games.** Only installed PC games that PeerParty can work with, and only when it is safe:
   - The game has multiplayer: it is under **Filters → Online Multiplayer** or **Local Multiplayer**, or has a LAN,
@@ -768,10 +766,12 @@ from the **PeerParty** square (a network icon), at the bottom right of the four 
     and one tagged Free to Play, Competitive, eSports or Massively Multiplayer. A plain PvP tag does not block a game:
     many LAN games without anti-cheat have it.
   - ROMs, recompilations, games that are not installed and a paired PC's games are never offered.
-- **The first press** downloads PeerParty from the latest release on its GitHub page and checks it against the
-  checksum published with the release (and GitHub's own) before it is used; a download that does not match is thrown
-  away. A newer release is taken the same way, at most once a day, and never while a game runs through PeerParty.
-  The square pulses while it downloads, checks and starts the game.
+- **The first press** downloads PeerParty from the highest version on its GitHub page that has this system's file
+  (betas included, never the nightly build; PeerParty 2.0 is a beta for now, and an older 1.x patch released later
+  never replaces it) and checks it against the checksum published with the release (and
+  GitHub's own) before it is used; a download that does not match is thrown away. Windows gets `peerparty.exe`,
+  Linux its AppImage. A newer release is taken the same way, at most once a day, and never while a game runs through
+  PeerParty. The square pulses while it downloads, checks and starts the game.
 - **Steam games:** Steam must be running. PlayOut starts it first when it is not.
 - **While playing**, PlayOut tracks the session like any game (play time, last played) and the in-game overlay
   (section 4.4) works as usual. PeerParty's own overlay opens with Shift+Tab over the game.
@@ -1102,12 +1102,14 @@ PlayOut to open PlayOut's overlay over it. Press it again, or B, to go back to t
   - **Message:** press A on a friend. The overlay closes and **Steam's own chat** opens with that friend, in Steam's
     window (Steam must be installed). Over a game in exclusive full screen, Steam's window may make the game minimize
     while you chat; it comes back when you switch to it.
-- **PeerParty:** while the game you are in runs through PeerParty (LAN play, section 4.2), this tab takes the place of
+- **PeerParty:** while the game you are in runs through PeerParty (LAN play, section 4.2, or split-screen, section
+  4.1), this tab takes the place of
   Friends (a network icon). It shows the game, whether LAN play is on ("Starting…" just after the game starts), and
   how many players of the game PeerParty sees on your network, you included. **Invite everyone on the LAN** asks the
   game to invite them all; the tab says "Invite sent", or "No PeerParty game took the invite" when the game did not
   answer. PeerParty does not share its players' names, so the tab cannot list them or invite just one player: use
-  PeerParty's own overlay (Shift+Tab) for that. When the game ends, Friends comes back.
+  PeerParty's own overlay (Shift+Tab) for that. In split-screen it shows how many players share this PC and
+  PeerParty's keys instead (no LAN state, no invite). When the game ends, Friends comes back.
 
 The overlay draws over borderless, windowed and most full-screen games, which stay on screen under it (the overlay
 leaves them in front). If such a game is not paused (because of anti-cheat or a competitive online game), it also sees
@@ -1134,8 +1136,8 @@ once a day). Started offline, it uses the copy from last time and checks as soon
 - **Which games.** **Filters → Recompilations** in the Library lists every game with a recompilation available,
   installed or not, including a host's games ready to download.
 - **The UP button.** A game with at least one recompilation shows an **UP arrow** square at the top left of the four
-  squares right of **Play** on its page (the bottom-left and right squares are Co-Op and PeerParty, the top right
-  one Upgrade; an unsupported one stays empty). ROM games are matched by their system and name; store and manual PC games by name (so a source port of a PC
+  squares right of **Play** on its page (the top right one is Upgrade, the bottom right one PeerParty, the bottom left
+  one Split-screen; an unsupported one stays empty). ROM games are matched by their system and name; store and manual PC games by name (so a source port of a PC
   original shows up too). A console game's name with or without its sequel number is the same game when the
   recompilation lists are seen to use both names for it ("Ratchet & Clank - Going Commando" finds the recompilations
   of "Ratchet & Clank 2: Going Commando"), and "II" and "2" are one number; a recompilation that got a
@@ -1434,7 +1436,7 @@ once a day). Started offline, it uses the copy from last time and checks as soon
   copies its saves, and anything over 512 MB or 20,000 files. All of this is checked again before every copy: a
   folder that no longer passes is skipped with a message, never copied in part. A save folder that is gone together
   with the folder around it (the game was moved) shows **Save folder not found**: choose it again. Games started
-  with Co-Op or PeerParty, or outside PlayOut, are copied at their next start with Play; a game started again while
+  with PeerParty, or outside PlayOut, are copied at their next start with Play; a game started again while
   it still runs copies nothing back; a game a paired PC streams starts even with the question open, which then waits
   for you here. **Settings → Library → Copy saves of games you added** turns it off for every game.
 - **Achievements (Xbox 360 recompilations):** an Xbox 360 recompilation built on ReXGlue keeps its own record of the
@@ -1947,8 +1949,6 @@ the Library (the gear and wrench left of _All_), which shows the same menu in pl
   adds ready-made tabs with one press: _All_ (every store, A-Z, playable games first; it counts as added when a tab with no filters
   exists, whatever its sort); more will follow. With **Sync Library tabs with the host / clients** on (Settings →
   Streaming), the tabs are kept the same on the PCs paired with this one, the newest change winning.
-- **Library → Co-Op** (section 4.1): **Download all handlers**, **Two-player split-screen** (top and bottom, or left
-  and right) and **Count the keyboard and mouse as a player**.
 - **Library**: sources with their status (client found, last scan, count, errors) and an on/off switch
   each; the ROM folder; _Import from ES-DE_ and the ES-DE home folder; _Show hidden_ and _Show games that are
   not installed_ (on by default: owned and previously installed games stay visible, greyed out); **Cover size** for
@@ -2203,18 +2203,17 @@ The controller rumbles briefly on activation when _Vibration_ is on and the cont
 - **Filters → Local Multiplayer** (its left arrow opens the list) keeps games played together on one PC. A game
   matching any of the choices picked shows:
   - **All Local Multiplayer**: every game Steam tags _4 Player Local_, _Co-op Campaign_, _Local Co-Op_, _Local
-    Multiplayer_ or _Split Screen_, and every Nucleus Co-Op game.
+    Multiplayer_ or _Split Screen_.
   - **Party Games**: All Local Multiplayer games that take 0-3 or 3-10 hours to beat (How Long To Beat).
   - **S.O. Games** (significant other games): All Local Multiplayer games that take 10 hours or more to beat (10-20,
     20-50, 50-100 and 100+ hours). A game without a How Long To Beat time is in neither.
   - **L.A.N. Party**: every game the game page offers the **PeerParty** square for (LAN play, section 4.2). The
     first time it is picked, PlayOut checks the folders of the installed games it has not checked before, one at a
     time in the background ("Checking your games for PeerParty…"), and the games appear as they are found.
+  - **Split-screen**: every game the game page offers the **Split-screen** square for (section 4.1): the same games
+    as L.A.N. Party, since split-screen's copies play together over PeerParty's LAN play.
   - The player counts, drawn as a controller with the number above it: **2**, **3-4** and **5+** players (each
-    game is under exactly one; tabs saved with the old 2-4 and 4+ choices now use 3-4 and 5+). The count is the one the game page's players badge shows (LaunchBox's), or
-    the Nucleus Co-Op handler's players when it has more or LaunchBox has none.
-  - **Nucleus Co-Op** (at the bottom; it used to be its own row): only the games you can play split-screen in Co-Op
-    (section 4.1). A tab with it on is named _Co-Op_.
+    game is under exactly one; tabs saved with the old 2-4 and 4+ choices now use 3-4 and 5+). The count is the one the game page's players badge shows (LaunchBox's).
 - **Filters → Online Multiplayer** (its left arrow opens the list) keeps games played online, by their Steam tags (a
   game matching any of the choices picked shows; games without Steam tags, none read yet or no Steam version found,
   are left out while a choice is picked):
@@ -2565,7 +2564,7 @@ not read) and is worth reporting with `logs\main.log` and `logs\store-import.log
 | `%APPDATA%\PlayOut\metadata-cloud\`      | The metadata cloud: last `all.json` (`cache.json`), relay and encrypted maintainer token (`config.json`), edits waiting to be suggested (`queue.json`) |
 | `%APPDATA%\PlayOut\media\<game id>\`     | Cached artwork (`cover.<ext>`, `hero.<ext>`, `logo.<ext>`, `icon.<ext>`, `screenshot-<n>.<ext>`)                                                       |
 | `%APPDATA%\PlayOut\streaming\`           | Streaming (section 4.3): pairings (encrypted), the host certificate, Sunshine, Moonlight, host art                                                     |
-| `%APPDATA%\PlayOut\PeerParty\`           | PeerParty (section 4.2): `peerparty.exe`, its settings and player data (`peerparty-data\`), its logs (`logs\`)                                         |
+| `%APPDATA%\PlayOut\PeerParty\`           | PeerParty (sections 4.1, 4.2): `peerparty.exe`, its settings and player data (`peerparty-data\`), its logs (`logs\`)                                   |
 | `%APPDATA%\PlayOut\logs\main.log`        | Log file                                                                                                                                               |
 | `<Emulation folder>\PlayOut\Favorites\`  | Your favourites, one list per PC (section 1); kept when PlayOut is uninstalled, read back after a reinstall                                            |
 | `%APPDATA%\PlayOut\Emulators\<name>\`    | Optional: emulators PlayOut should find without configuration                                                                                          |

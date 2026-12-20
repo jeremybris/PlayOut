@@ -108,7 +108,7 @@ const MAX_DEPTH = 8
 const MAX_ENTRIES = 50_000
 /** Folders that hold installers and redistributables, never the game. */
 const SKIP_DIRS =
-  /^(_commonredist|__installer|redist|redistributables?|directx|vcredist|dotnet|support|\$recycle\.bin|playout co-op)$/i
+  /^(_commonredist|__installer|redist|redistributables?|directx|vcredist|dotnet|support|\$recycle\.bin)$/i
 /** Exes that are not the game itself. */
 const NOT_GAME_EXE =
   /(launch|crash|report|unins|setup|install|redist|prereq|updater|patcher|helper|easyanticheat|battleye|^eac|be_service|cefprocess|webhelper|dxsetup|vc_?redist|dotnet|benchmark|config|settings)/i

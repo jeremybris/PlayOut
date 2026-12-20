@@ -14,11 +14,7 @@
     "unfavourite": "Unfavourite",
     "options": "Options"
   },
-  "badges": {
-    "coopLabel": "Co-Op",
-    "coop": "Nucleus Co-Op: split-screen",
-    "coopMax": "Nucleus Co-Op: split-screen for up to {max} players"
-  },
+  "badges": {},
   "players": {
     "upTo_one": "1 player",
     "upTo_other": "Up to {count} players"
@@ -125,11 +121,11 @@
   "features": {
     "label": "Game features",
     "upgrade": "Upgrade",
-    "coopStarting": "Starting Co-Op",
-    "coopPlay": "Play in Co-Op (split-screen)",
-    "coopTitle": "Nucleus Co-Op: split-screen with a controller for each player",
     "peerPartyTitle": "PeerParty: LAN play",
-    "peerPartyPlay": "Play on your network with PeerParty"
+    "peerPartyPlay": "Play on your network with PeerParty",
+    "splitTitle_one": "Split-screen with PeerParty: up to {count} player",
+    "splitTitle_other": "Split-screen with PeerParty: up to {count} players",
+    "splitPlay": "Play split-screen on this PC with PeerParty"
   },
   "playMenu": {
     "label": "Play options",
@@ -159,7 +155,6 @@
     "ps3Update": "Update PS3 game",
     "manageDlc": "Manage DLC",
     "deleteRecomp": "Delete recompilation",
-    "coopSetup": "Co-Op setup…",
     "convertEntry": "Convert…",
     "openFolder": "Open install folder",
     "openStorePage": "Open store page",
@@ -215,7 +210,8 @@
       "confirm": "Remove"
     },
     "playOption": "Play: {option}",
-    "defaultOption": "Default"
+    "defaultOption": "Default",
+    "splitScreen": "Split-screen (PeerParty)"
   },
   "upgrades": {
     "label": "Upgrades",
@@ -298,42 +294,6 @@
     "recompPlayOnce": "No achievements to show yet. Play the game once; its achievements appear here after you unlock one.",
     "recompCountOnly_one": "{count} achievement unlocked. The game's achievement list could not be read from your copy of the game.",
     "recompCountOnly_other": "{count} achievements unlocked. The game's achievement list could not be read from your copy of the game."
-  },
-  "coop": {
-    "subtitle": "Co-Op setup",
-    "label": "Co-Op setup for {title}",
-    "controller": "Controller {number}",
-    "keyboardMouse": "Keyboard + mouse",
-    "readFailed": "Could not read the Co-Op setup",
-    "saveFailed": "Could not save the Co-Op setup",
-    "chooseExeTitle": "Choose {title}'s exe",
-    "programs": "Programs",
-    "handlerRemoved": "Co-Op handler removed. It is extracted again the next time you play in Co-Op.",
-    "removeFailed": "Could not remove the Co-Op handler",
-    "handler": "Handler: {name}. Co-Op sets everything up automatically; change anything here and it is kept for this game.",
-    "handlerMax": "Handler: {name} · up to {max} players. Co-Op sets everything up automatically; change anything here and it is kept for this game.",
-    "noHandler": "No Co-Op handler matches this game.",
-    "risks": "This handler uses {risks}.",
-    "readingControllers": "Reading controllers",
-    "ready": "Ready: {players} players, {layout}.",
-    "play": "Play Co-Op",
-    "checkControllers": "Check controllers",
-    "allAutomatic": "All automatic",
-    "automatic": "Automatic",
-    "gameTitle": "Game",
-    "gameExe": "Game exe",
-    "notFound": "Not found",
-    "chooseExe": "Choose exe…",
-    "playersTitle": "Players",
-    "players": "Players",
-    "playersNow_one": "{players} now · {count} device connected",
-    "playersNow_other": "{players} now · {count} devices connected",
-    "layout": "Screen layout",
-    "layoutNow": "Now: {layout}",
-    "player": "Player {number}",
-    "handlerTitle": "Handler",
-    "removeHandler": "Remove Co-Op handler",
-    "handlerNote": "The handler stays downloaded and is extracted again the next time you play in Co-Op."
   },
   "edit": {
     "subtitle": "Edit game",

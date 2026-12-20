@@ -43,7 +43,7 @@ function fits(m: FitMeasure, upTo: number, available: number): boolean {
  * How a row fits in `available` pixels, from its widths as it is (`normal`) and with its compact styles (`compact`:
  * tighter gaps, shorter labels and values, `fit-compact`): everything as it is; else the first rank (the least
  * important stat) left out; else compact, leaving out as few ranks as fit. Compact before dropping more keeps a
- * stat (the review score of a game whose Play button has a Co-Op half, on a 16:10 screen) in a shorter form.
+ * stat (the review score on a 16:10 screen, with every stat shown) in a shorter form.
  */
 export function fitPlan(
   normal: FitMeasure,

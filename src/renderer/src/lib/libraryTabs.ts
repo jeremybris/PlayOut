@@ -45,7 +45,6 @@ export function emptyTabFilters(): LibraryTabFilters {
     online: [],
     hidden: false,
     favorites: false,
-    coop: false,
     recomp: false
     // No `developers` / `publishers` / `difficulty` / `reviews` / `custom`: absent is none (left out of a saved tab while empty,
     // tabFiltersOf).
@@ -325,7 +324,6 @@ export function tabFiltersOf(
     online: knownOnlineMultiplayerIds(source.online ?? base.online),
     hidden: source.hidden ?? false,
     favorites: source.favorites ?? false,
-    coop: source.coop ?? false,
     recomp: source.recomp ?? false,
     ...(developers.length ? { developers } : {}),
     ...(publishers.length ? { publishers } : {}),
@@ -356,7 +354,6 @@ export function sameTabFilters(a: LibraryTabFilters, b: LibraryTabFilters): bool
     same(a.custom ?? [], b.custom ?? []) &&
     a.hidden === b.hidden &&
     a.favorites === b.favorites &&
-    !!a.coop === !!b.coop &&
     !!a.recomp === !!b.recomp &&
     sameNames(a.developers, b.developers) &&
     sameNames(a.publishers, b.publishers)
@@ -401,7 +398,6 @@ export type TabNameKind =
   | 'controls'
   | 'players'
   | 'online'
-  | 'coop'
   | 'recomp'
   | 'developer'
   | 'publisher'
@@ -445,7 +441,6 @@ export function tabNameGroups(
     parts('controls', filters.controls ?? [], controlsFilterLabel),
     parts('players', filters.players ?? [], localMultiplayerLabel),
     parts('online', filters.online ?? [], onlineMultiplayerLabel),
-    flag('coop', filters.coop, t('lib.tabs.coop')),
     flag('recomp', filters.recomp, t('lib.tabs.recomp')),
     parts('developer', creatorNames(filters.developers), (name) => name),
     // A publisher that is also a developer picked is named once.
@@ -467,7 +462,7 @@ export function tabNameGroups(
 /**
  * A tab's name, from its filters: every active choice, the choices of one filter joined by "+" and the filters by
  * " · " ("Epic · RPG · 2020-2025", "Epic + G.O.G · RPG"); "All Games" with none. Platform first, then PC (stores),
- * Genre, Release, Tags, Size, H.L.T.B., Difficulty, Reviews, Co-Op, Recompilations, developer, publisher (a game page's buttons),
+ * Genre, Release, Tags, Size, H.L.T.B., Difficulty, Reviews, Recompilations, developer, publisher (a game page's buttons),
  * the user's own filters (Filters > Custom, by `customName`; one it does not know is left out), Favorites, Hidden.
  */
 export function tabName(

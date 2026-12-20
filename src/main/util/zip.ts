@@ -6,8 +6,8 @@ import { createInflateRaw, inflateRawSync } from 'zlib'
 
 /**
  * A minimal zip reader (no dependency): the central directory, one entry read into memory, entries extracted to disk.
- * Stored and deflated entries, optionally with traditional PKWARE encryption (ZipCrypto: the Nucleus Co-op release is
- * password-protected); no zip64, AES or spanning (Nucleus handler packages and the Nucleus release are under 4 GB).
+ * Stored and deflated entries, optionally with traditional PKWARE encryption (ZipCrypto, for a password-protected
+ * download); no zip64, AES or spanning (every archive PlayOut reads is under 4 GB).
  */
 
 export interface ZipEntry {

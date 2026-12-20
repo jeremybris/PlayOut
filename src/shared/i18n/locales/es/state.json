@@ -24,14 +24,6 @@
     "trimSkipped": "Recortar juegos dejó {title} como estaba: {reason}",
     "trimSkippedMany": "Recortar juegos dejó {count} juegos como estaban: {reason}"
   },
-  "coop": {
-    "risksTitle": "Antes de Co-Op",
-    "risks": "El handler de Co-Op de {title} usa {tools}. Estas herramientas quitan la protección anticopia o esquivan el antitrampas, lo que puede incumplir los términos de servicio del juego y, en juegos en línea, puede hacer que se bloquee una cuenta. ¿Usar Co-Op con este juego de todos modos?",
-    "risksConfirm": "Usar Co-Op",
-    "saveFailed": "No se pudo guardar la elección",
-    "startFailed": "No se pudo iniciar Co-Op: {error}",
-    "starting": "Iniciando {title} en Co-Op…"
-  },
   "favorite": {
     "added": "{title} se añadió a favoritos",
     "removed": "{title} se quitó de favoritos",
@@ -127,7 +119,9 @@
     "titleServices": "PeerParty: juego en LAN ({services})",
     "scanning": "Revisando tus juegos para PeerParty…",
     "startingGame": "Iniciando {title} con PeerParty…",
-    "startFailed": "No se pudo iniciar {title} con PeerParty"
+    "startFailed": "No se pudo iniciar {title} con PeerParty",
+    "startingSplit": "Iniciando {title} a pantalla dividida con PeerParty…",
+    "pressController": "Pulsa un botón de un mando para contar los jugadores. Si no hay ninguno, la pantalla dividida se inicia en unos segundos con el teclado y el ratón."
   },
   "ps3Updates": {
     "updated": "{title} se actualizó a {version}"

@@ -213,8 +213,6 @@ export interface LibraryFilters {
   hidden: boolean
   /** Filters > Favorites: only favourite games. */
   favorites: boolean
-  /** Filters > Nucleus Co-Op: only games with a Co-Op handler. */
-  coop: boolean
   /** Filters > Recompilations: only games with a recompilation available. */
   recomp: boolean
   /** A game page's developer buttons: games by any of these developers (case-insensitive); empty = any. */
@@ -245,7 +243,6 @@ export const DEFAULT_LIBRARY_FILTERS: LibraryFilters = {
   online: [],
   hidden: false,
   favorites: false,
-  coop: false,
   recomp: false,
   developers: [],
   publishers: [],

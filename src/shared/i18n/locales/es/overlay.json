@@ -344,6 +344,15 @@
     "checking": "Comprobando PeerParty…",
     "noGame": "Ningún juego se ejecuta con PeerParty ahora.",
     "inviting": "Invitando…",
-    "invite": "Invitar a todos en la LAN"
+    "invite": "Invitar a todos en la LAN",
+    "split": "Pantalla dividida en este PC",
+    "splitPlayers_one": "Pantalla dividida: {count} jugador en este PC",
+    "splitPlayers_other": "Pantalla dividida: {count} jugadores en este PC",
+    "splitKeys": {
+      "move": "Ctrl+Alt+1 a 9 da el teclado y el ratón a ese jugador",
+      "layout": "Ctrl+Alt+L cambia la distribución",
+      "shell": "Mayús+Tab abre el menú propio de PeerParty"
+    },
+    "splitClose": "Cerrar juego cierra todas las copias; cada una guarda antes."
   }
 }

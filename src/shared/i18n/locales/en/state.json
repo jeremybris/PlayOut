@@ -24,14 +24,6 @@
     "trimSkipped": "Trim Games left {title} as it is: {reason}",
     "trimSkippedMany": "Trim Games left {count} games as they are: {reason}"
   },
-  "coop": {
-    "risksTitle": "Before Co-Op",
-    "risks": "{title}'s Co-Op handler uses {tools}. These tools remove copy protection or get around anti-cheat, which may break the game's terms of service and, for online games, can get an account banned. Use Co-Op with this game anyway?",
-    "risksConfirm": "Use Co-Op",
-    "saveFailed": "Could not save the choice",
-    "startFailed": "Could not start Co-Op: {error}",
-    "starting": "Starting {title} in Co-Op…"
-  },
   "favorite": {
     "added": "Added {title} to favourites",
     "removed": "Removed {title} from favourites",
@@ -127,7 +119,9 @@
     "titleServices": "PeerParty: LAN play ({services})",
     "scanning": "Checking your games for PeerParty…",
     "startingGame": "Starting {title} with PeerParty…",
-    "startFailed": "Could not start {title} with PeerParty"
+    "startFailed": "Could not start {title} with PeerParty",
+    "startingSplit": "Starting {title} in split-screen with PeerParty…",
+    "pressController": "Press a button on a controller to count the players. With none, split-screen starts in a few seconds with the keyboard and mouse."
   },
   "ps3Updates": {
     "updated": "{title} is updated to {version}"

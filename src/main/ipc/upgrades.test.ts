@@ -8,7 +8,7 @@ function services(busy: string | null = null): {
     'upgradeStatus' | 'runUpgrade' | 'cancelUpgrade' | 'busyFor',
     ReturnType<typeof vi.fn>
   >
-  coop: { play: ReturnType<typeof vi.fn> }
+  peerParty: { play: ReturnType<typeof vi.fn> }
   handlers: ReturnType<typeof createHandlers>
 } {
   const upgrades = {
@@ -17,14 +17,14 @@ function services(busy: string | null = null): {
     cancelUpgrade: vi.fn(async () => undefined),
     busyFor: vi.fn(() => busy)
   }
-  const coop = { play: vi.fn(async () => undefined) }
+  const peerParty = { play: vi.fn(async () => undefined) }
   const handlers = createHandlers({
     upgrades,
-    coop,
+    peerParty,
     log: { error: vi.fn(), warn: vi.fn() },
     window: { get: () => null }
   } as unknown as AppServices)
-  return { upgrades, coop, handlers }
+  return { upgrades, peerParty, handlers }
 }
 
 describe('Upgrade menu handlers', () => {
@@ -56,12 +56,27 @@ describe('Upgrade menu handlers', () => {
     expect(upgrades.runUpgrade).not.toHaveBeenCalled()
   })
 
-  it('refuses Co-Op while an upgrade is changing the game, and starts it otherwise', async () => {
+  it('refuses PeerParty while an upgrade is changing the game, and starts it otherwise', async () => {
     const busy = services('compress')
-    await expect(busy.handlers.playCoop('steam:620')).rejects.toThrow(upgradeRunningMessage(tMain))
-    expect(busy.coop.play).not.toHaveBeenCalled()
+    await expect(busy.handlers.playWithPeerParty('steam:620')).rejects.toThrow(
+      upgradeRunningMessage(tMain)
+    )
+    expect(busy.peerParty.play).not.toHaveBeenCalled()
     const idle = services()
-    await idle.handlers.playCoop('steam:620')
-    expect(idle.coop.play).toHaveBeenCalledWith('steam:620')
+    await idle.handlers.playWithPeerParty('steam:620')
+    expect(idle.peerParty.play).toHaveBeenCalledWith('steam:620', { mode: 'lan' })
+  })
+
+  it('refuses split-screen while an upgrade is changing the game, and passes its controllers otherwise', async () => {
+    const busy = services('compress')
+    await expect(
+      busy.handlers.playWithPeerParty('steam:620', { mode: 'split', pads: 3 })
+    ).rejects.toThrow(upgradeRunningMessage(tMain))
+    expect(busy.peerParty.play).not.toHaveBeenCalled()
+    const idle = services()
+    await idle.handlers.playWithPeerParty('steam:620', { mode: 'split', pads: 3 })
+    expect(idle.peerParty.play).toHaveBeenCalledWith('steam:620', { mode: 'split', pads: 3 })
+    for (const bad of [{ mode: 'couch' }, { mode: 'split', pads: -1 }, { mode: 'split', x: 1 }])
+      await expect(idle.handlers.playWithPeerParty('steam:620', bad as never)).rejects.toThrow()
   })
 })

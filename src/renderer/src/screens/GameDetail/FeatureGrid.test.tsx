@@ -5,8 +5,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { FeatureGridProps } from './FeatureGrid'
 
 /**
- * The four-square grid right of Play: Recompilation, Upgrade, Co-Op and PeerParty in that order, an empty square for a
- * feature the game does not have, no grid at all for a game with none, and the Upgrade menu anchored to the grid.
+ * The four-square grid right of Play: Recompilation, Upgrade, Split-screen and PeerParty in that order,
+ * an empty square for a feature the game does not have, no grid at all for a game with none, and the Upgrade menu anchored to the grid.
  */
 
 vi.mock('../../api/client', () => ({
@@ -49,7 +49,7 @@ function cells(grid: HTMLElement): string[] {
   return [...grid.children].map((el) =>
     el.classList.contains('gdetail__features-empty')
       ? 'empty'
-      : (['gdetail__recomp', 'gdetail__upgrade', 'gdetail__coop-square', 'gdetail__peerparty'].find(
+      : (['gdetail__recomp', 'gdetail__upgrade', 'gdetail__splitscreen', 'gdetail__peerparty'].find(
           (c) => el.classList.contains(c)
         ) ?? el.className)
   )
@@ -57,8 +57,8 @@ function cells(grid: HTMLElement): string[] {
 
 const recomp = { state: 'available' as const, onPress: vi.fn(), label: 'Recompilations' }
 const upgrade = { onPress: vi.fn(), open: false }
-const coop = { onPress: vi.fn(), busy: false }
 const peerParty = { onPress: vi.fn(), busy: false, running: false }
+const splitScreen = { onPress: vi.fn(), busy: false, running: false, players: 4 }
 
 describe('FeatureGrid', () => {
   it('shows nothing when the game has none of the four features', () => {
@@ -67,7 +67,7 @@ describe('FeatureGrid', () => {
     expect(presentFeatures({})).toBe('')
   })
 
-  it('keeps Co-Op and PeerParty waiting while the game runs or a stream starts or runs', async () => {
+  it('keeps PeerParty waiting while the game runs or a stream starts or runs', async () => {
     const { featuresWaitForPlay } = await import('./features')
     const idle = {
       running: false,
@@ -82,17 +82,60 @@ describe('FeatureGrid', () => {
     expect(featuresWaitForPlay({ ...idle, streamLive: true })).toBe(true)
   })
 
-  it('puts the squares in order: Recompilation, Upgrade, Co-Op, PeerParty', () => {
-    const grid = render({ recomp, upgrade, coop, peerParty })!
+  it("keeps the Play menu's Split-screen out under the square's own gate", async () => {
+    const { playMenuSplitScreen } = await import('./features')
+    const idle = {
+      offered: true,
+      starting: false,
+      running: false,
+      justInstalled: false,
+      streamConnecting: false,
+      streamLive: false
+    }
+    expect(playMenuSplitScreen(idle)).toBe(true)
+    expect(playMenuSplitScreen({ ...idle, offered: false })).toBe(false)
+    expect(playMenuSplitScreen({ ...idle, starting: true })).toBe(false)
+    expect(playMenuSplitScreen({ ...idle, running: true })).toBe(false)
+    expect(playMenuSplitScreen({ ...idle, justInstalled: true })).toBe(false)
+    expect(playMenuSplitScreen({ ...idle, streamConnecting: true })).toBe(false)
+    expect(playMenuSplitScreen({ ...idle, streamLive: true })).toBe(false)
+  })
+
+  it('puts the squares in order: Recompilation, Upgrade, Split-screen, PeerParty', () => {
+    const grid = render({ recomp, upgrade, splitScreen, peerParty })!
     expect(cells(grid)).toEqual([
       'gdetail__recomp',
       'gdetail__upgrade',
-      'gdetail__coop-square',
+      'gdetail__splitscreen',
       'gdetail__peerparty'
     ])
-    expect(presentFeatures({ recomp, upgrade, coop, peerParty })).toBe(
-      'recomp|upgrade|coop|peerParty'
+    expect(presentFeatures({ recomp, upgrade, splitScreen, peerParty })).toBe(
+      'recomp|upgrade|splitScreen|peerParty'
     )
+    expect(presentFeatures({ recomp, upgrade, peerParty })).toBe('recomp|upgrade|peerParty')
+  })
+
+  it('starts split-screen from its square, says up to how many players, and waits while Play is disabled', () => {
+    const start = vi.fn()
+    let grid = render({ splitScreen: { ...splitScreen, onPress: start } })!
+    let square = grid.querySelector<HTMLButtonElement>('.gdetail__splitscreen')!
+    expect(square.getAttribute('title')).toMatch(/4/)
+    act(() => square.click())
+    expect(start).toHaveBeenCalledTimes(1)
+    grid = render({
+      splitScreen: { ...splitScreen, onPress: start, busy: true, label: 'Starting…' }
+    })!
+    square = grid.querySelector<HTMLButtonElement>('.gdetail__splitscreen')!
+    act(() => square.click())
+    expect(start).toHaveBeenCalledTimes(1)
+    expect(square.getAttribute('title')).toBe('Starting…')
+    grid = render({
+      splitScreen: { ...splitScreen, onPress: start, running: true },
+      playDisabled: true
+    })!
+    square = grid.querySelector<HTMLButtonElement>('.gdetail__splitscreen')!
+    expect(square.disabled).toBe(true)
+    expect(square.classList.contains('gdetail__feature--accent')).toBe(true)
   })
 
   it('leaves an empty, unfocusable square for a missing feature', () => {
@@ -107,12 +150,12 @@ describe('FeatureGrid', () => {
   })
 
   it('enters the grid on the first square there', async () => {
-    render({ coop, peerParty })
+    render({ upgrade, peerParty })
     await act(async () => {
       setFocus(FEATURE_FOCUS.features)
       await Promise.resolve()
     })
-    expect(getCurrentFocusKey()).toBe(FEATURE_FOCUS.coop)
+    expect(getCurrentFocusKey()).toBe(FEATURE_FOCUS.upgrade)
   })
 
   it('marks an installed recompilation with the accent fill and a busy one as pulsing', () => {
@@ -134,26 +177,20 @@ describe('FeatureGrid', () => {
     expect(onPress).toHaveBeenCalledWith(grid)
   })
 
-  it('starts Co-Op and PeerParty from their squares, and not while Play is disabled', () => {
-    const startCoop = vi.fn()
+  it('starts PeerParty from its square, and not while Play is disabled', () => {
     const startPeerParty = vi.fn()
     let grid = render({
-      coop: { onPress: startCoop, busy: false },
       peerParty: { onPress: startPeerParty, busy: false, running: false }
     })!
-    act(() => grid.querySelector<HTMLButtonElement>('.gdetail__coop-square')!.click())
     act(() => grid.querySelector<HTMLButtonElement>('.gdetail__peerparty')!.click())
-    expect(startCoop).toHaveBeenCalledTimes(1)
     expect(startPeerParty).toHaveBeenCalledTimes(1)
     grid = render({
-      coop: { onPress: startCoop, busy: false },
       peerParty: { onPress: startPeerParty, busy: false, running: true },
       playDisabled: true
     })!
     const pp = grid.querySelector<HTMLButtonElement>('.gdetail__peerparty')!
     expect(pp.disabled).toBe(true)
     expect(pp.classList.contains('gdetail__feature--accent')).toBe(true)
-    expect(grid.querySelector<HTMLButtonElement>('.gdetail__coop-square')!.disabled).toBe(true)
   })
 
   it('ignores a press while PeerParty is busy and says how far it got', () => {

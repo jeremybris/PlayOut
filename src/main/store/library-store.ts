@@ -113,16 +113,23 @@ export class LibraryStore {
         const r = raw as Partial<LibraryFile> | null
         if (!r || typeof r !== 'object') return null
         const games = r.games && typeof r.games === 'object' ? r.games : {}
-        // MobyGames scores, IGDB ratings and Backloggd ratings were replaced by `reviewScore` (Steam, then IGDB):
-        // theirs go with the next save.
+        // MobyGames scores, IGDB ratings and Backloggd ratings were replaced by `reviewScore` (Steam, then IGDB), and
+        // Nucleus Co-op was removed (its handler match `metadata.coop` and Co-Op setup `user.coop`): theirs go with the
+        // next save, so they never reach a streaming client either.
         for (const game of Object.values(games)) {
-          const metadata = (game as unknown as { metadata?: Record<string, unknown> } | null)
-            ?.metadata
+          const record = game as unknown as {
+            metadata?: Record<string, unknown>
+            user?: Record<string, unknown>
+          } | null
+          const metadata = record?.metadata
           if (metadata && typeof metadata === 'object') {
             delete metadata.moby
             delete metadata.igdbRating
             delete metadata.backloggdRating
+            delete metadata.coop
           }
+          const user = record?.user
+          if (user && typeof user === 'object') delete user.coop
         }
         const platforms = r.platforms && typeof r.platforms === 'object' ? r.platforms : {}
         migrateXboxStorePlatform(games, platforms)

@@ -6,7 +6,7 @@ import { JsonStore } from './json-store'
 import { LibraryStore } from './library-store'
 import { SettingsStore } from './settings-store'
 
-// MobyGames support was removed: what it left in the user's files goes away.
+// MobyGames support (and Nucleus Co-op) was removed: what it left in the user's files goes away.
 describe('MobyGames leftovers', () => {
   let dir: string
   beforeEach(async () => {
@@ -40,6 +40,36 @@ describe('MobyGames leftovers', () => {
     const store = new LibraryStore(file)
     await store.load()
     expect(store.getGame('a')?.metadata).toEqual({ genres: ['RPG'] })
+  })
+
+  it("drops a game's Nucleus Co-Op handler match and Co-Op setup on load, keeping LaunchBox's co-op count", async () => {
+    const file = join(dir, 'library.json')
+    await writeFile(
+      file,
+      JSON.stringify({
+        version: 1,
+        games: {
+          a: {
+            id: 'a',
+            metadata: {
+              genres: ['Action'],
+              localPlayers: { max: 4, coop: true },
+              coop: { archive: 'handler-1-v2.nc', maxPlayers: 4, matchedBy: 'title' }
+            },
+            user: { titleOverride: 'Mine', coop: { players: 2, risksAccepted: true } }
+          }
+        },
+        platforms: {},
+        sources: {}
+      })
+    )
+    const store = new LibraryStore(file)
+    await store.load()
+    expect(store.getGame('a')?.metadata).toEqual({
+      genres: ['Action'],
+      localPlayers: { max: 4, coop: true }
+    })
+    expect(store.getGame('a')?.user).toEqual({ titleOverride: 'Mine' })
   })
 
   it('writes settings.json once without the MobyGames key, keeping every other setting', async () => {

@@ -2,7 +2,9 @@ import { dirname, resolve } from 'path'
 import type { Game } from '../../shared/types'
 
 /**
- * The command that starts a game through PeerParty: `peerparty.exe --log-dir <logs> <game.exe> [game args]`. PeerParty
+ * The command that starts a game through PeerParty: `peerparty.exe --log-dir <logs> <game.exe> [game args]`, or for
+ * split-screen `peerparty.exe --log-dir <logs> --copy-saves --split-screen --instances N --inputs auto [--no-kbm]
+ * --stagger smart <game.exe> [game args]` (PeerParty's options always come before the game). PeerParty
  * stays running until the last of the game's programs ends and then returns the game's exit code, so PlayOut tracks it
  * as the spawned process (its children are the game) and also watches the game's folder (an Xbox app game is started
  * by Windows, not by PeerParty).
@@ -31,6 +33,13 @@ export function buildPeerPartyCommand(input: {
   game: Pick<Game, 'source' | 'externalId' | 'installDir' | 'launch'>
   env: NodeJS.ProcessEnv
   handoffDir: (dir: string | undefined) => string | undefined
+  /**
+   * Split-screen: `players` copies on this PC. PeerParty picks the layout for the count (no --layout), each pane takes
+   * the first controller pressed in it (--inputs auto), players 2 and up start from player 1's saves (--copy-saves),
+   * each copy waits for the one before to show a window (--stagger smart), and the keyboard and mouse are left out
+   * (--no-kbm) when every player has a controller (`keyboardMouse` false).
+   */
+  split?: { players: number; keyboardMouse: boolean }
 }): PeerPartyCommand {
   const { game } = input
   const gameArgs =
@@ -45,10 +54,25 @@ export function buildPeerPartyCommand(input: {
   }
   return {
     file: input.peerPartyExe,
-    args: ['--log-dir', input.logsDir, input.gameExe, ...gameArgs],
+    args: ['--log-dir', input.logsDir, ...splitArgs(input.split), input.gameExe, ...gameArgs],
     cwd: dirname(input.gameExe),
     env
   }
+}
+
+function splitArgs(split: { players: number; keyboardMouse: boolean } | undefined): string[] {
+  if (!split) return []
+  return [
+    '--copy-saves',
+    '--split-screen',
+    '--instances',
+    String(split.players),
+    '--inputs',
+    'auto',
+    ...(split.keyboardMouse ? [] : ['--no-kbm']),
+    '--stagger',
+    'smart'
+  ]
 }
 
 /** PeerParty's own failure line (`peerparty: <error>`) in what it wrote to stderr, else null. */

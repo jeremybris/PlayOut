@@ -70,7 +70,7 @@
   color: var(--color-text);
 }
 
-/* The players badge and the Co-Op badge side by side (GameDetail.tsx), left of the logo. */
+/* The controls badge and the players badge side by side (GameDetail.tsx), left of the logo. */
 .gdetail__badges {
   flex: none;
   display: flex;
@@ -78,8 +78,8 @@
   gap: calc(10 * var(--u));
 }
 
-/* Nucleus Co-Op: the same glass tile, "Co-Op" above two people. */
-.gdetail__coop-label {
+/* A badge's word above its icon (the controls badge: "Controller" above a pad). */
+.gdetail__badge-label {
   font-family: var(--font-display);
   font-size: var(--fs-body);
   font-weight: var(--fw-bold);
@@ -575,21 +575,6 @@ body:has(.hints--web-viewer) .hints:not(.hints--web-viewer) {
   color: var(--color-text-secondary);
 }
 
-/* Co-Op setup (CoopSetupSheet.tsx): the plan line and the action row. */
-.coopsheet__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1.2rem;
-}
-
-.coopsheet__ok {
-  color: var(--color-text);
-}
-
-.coopsheet__warn {
-  color: #ffb3ba;
-}
-
 .gdetail__play-chevron {
   flex: none;
   width: var(--btn-play-split-w);
@@ -849,7 +834,7 @@ body:has(.hints--web-viewer) .hints:not(.hints--web-viewer) {
 
 /* Narrow canvases (16:10 handhelds, a window narrower than the screen) drop the stats after Achievements from the
    right (design 3.4 responsive rule): Players first; then the row turns compact (tighter gaps, 'Played / Main', whole
-   hours, '★ 98%' for the review score) before the review score is dropped. A Play button with a Co-Op half needs
+   hours, '★ 98%' for the review score) before the review score is dropped. A Play button with a second half needs
    this on 16:10 to keep the score. ActionBar measures what fits (hooks/useDropToFit.ts) rather than going by the aspect ratio, so a stat is
    never dropped while there is room for it, nor kept when it would push the focusable Achievements stat out. */
 
@@ -1354,8 +1339,8 @@ body:has(.hints--web-viewer) .hints:not(.hints--web-viewer) {
 
 /* ---- The four-square grid right of Play (FeatureGrid.tsx) ----------------------------------------------- */
 
-/* Recompilation, Upgrade, Co-Op and PeerParty as a 2x2 grid of squares, in that order (top left, top right, bottom
-   left, bottom right). A feature the game does not have leaves its square empty, so the others keep their places.
+/* Recompilation, Upgrade, an empty square (kept for the next feature) and PeerParty as a 2x2 grid of squares, in that
+   order (top left, top right, bottom left, bottom right). A feature the game does not have leaves its square empty, so the others keep their places.
    96u square: it fits the 134u bar without changing its height. */
 .gdetail__features {
   --feat-cell: calc(46 * var(--u));
@@ -1440,7 +1425,7 @@ html[data-input-method='keyboard'] .gdetail__feature--accent[data-focused='true'
   outline-color: var(--color-text);
 }
 
-/* A recompilation installing, Co-Op being prepared, PeerParty downloading or starting: the glyph pulses. */
+/* A recompilation installing, PeerParty downloading or starting: the glyph pulses. */
 .gdetail__feature--busy > svg {
   animation: gdetail-feature-pulse 1.2s ease-in-out infinite;
 }

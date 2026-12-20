@@ -146,7 +146,6 @@ describe('electron-builder.yml', () => {
     '!docs/*',
     '!scripts/*',
     '!out/web/**',
-    '!coop-helper/**',
     '!xbox-helper/**',
     '!ingame-helper/**',
     '!electron.vite.config.{js,ts,mjs,cjs}',
@@ -174,6 +173,19 @@ describe('resources/ingame (scripts/build-ingame-helper.mjs)', () => {
         `resources/ingame/${name} is missing`
       )
     }
+  })
+
+  // The helper build (MSVC, run by hand) embeds the root LICENSE; a LICENSE edit must reach the shipped copy too.
+  it('carries the current root LICENSE text', () => {
+    const licence = readFileSync(join(root, 'LICENSE'), 'utf8').replace(/\r\n/g, '\n').trim()
+    const shipped = readFileSync(join(root, 'resources', 'ingame', 'LICENSES.txt'), 'utf8').replace(
+      /\r\n/g,
+      '\n'
+    )
+    assert.ok(
+      shipped.includes(licence),
+      'resources/ingame/LICENSES.txt is out of date with LICENSE: rerun scripts/build-ingame-helper.mjs or edit it'
+    )
   })
 })
 

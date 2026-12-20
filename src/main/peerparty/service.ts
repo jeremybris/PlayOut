@@ -3,7 +3,10 @@ import { closeSync, mkdirSync, openSync, promises as fs, writeFileSync } from 'f
 import { join } from 'path'
 import {
   PEERPARTY_FOLDER,
+  splitScreenPlan,
   type PeerPartyCompatible,
+  type PeerPartyMode,
+  type PeerPartyPlayOptions,
   type PeerPartyProgress,
   type PeerPartyService as PeerPartyServiceId,
   type PeerPartySession,
@@ -21,18 +24,26 @@ import { peerPartyEligibility, type PeerPartyProbe, type PeerPartyVerdict } from
 import { nodeExeIo, resolvePeerPartyExe, type ExeIo } from './exe'
 import { buildPeerPartyCommand, peerPartyFailure } from './launch'
 import { DATA_DIR_NAME, ensurePortablePrefs } from './prefs'
-import { EXE_NAME, ensurePeerParty, readInstallRecord } from './release'
+import { ensurePeerParty, peerPartyAsset, readInstallRecord } from './release'
 import { scanNetworkServices } from './scan'
 import { tMain } from '../i18n'
 
 /**
- * PeerParty (LAN play for games without it): which installed games may be started through it, starting one (PeerParty
- * is downloaded or updated first) and the session while it runs.
+ * PeerParty (LAN play for games without it, and split-screen: several copies of the game on this PC, joined over the
+ * same LAN hook): which installed games may be started through it, starting one (PeerParty is downloaded or updated
+ * first) and the session while it runs. Both modes use the same list of games and one session at a time.
  */
 
 export interface PeerPartyService {
   status(gameId: string): Promise<PeerPartyStatus>
-  play(gameId: string): Promise<LaunchResult>
+  /** Start the game through PeerParty: LAN play (the default) or split-screen with one player per controller. */
+  play(gameId: string, options?: PeerPartyPlayOptions): Promise<LaunchResult>
+  /**
+   * The overlay's Close game for a split-screen session of `gameId`: PeerParty's window is asked to close (it gives
+   * every copy a few seconds to save), and the launcher ends whatever is left after that. Null when no split-screen
+   * session of the game runs (the launcher's own stop applies).
+   */
+  stop(gameId: string): Promise<boolean> | null
   /** Filters > L.A.N. Party: the games offered PeerParty now; starts a background check of unscanned folders. */
   compatible(): Promise<PeerPartyCompatible>
   session(): PeerPartySession | null
@@ -46,7 +57,7 @@ export interface PeerPartyServiceDeps {
     /** Every game of the library (Filters > L.A.N. Party). */
     games?(): Game[]
   }
-  launcher: Pick<LauncherService, 'running' | 'track'>
+  launcher: Pick<LauncherService, 'running' | 'track'> & Partial<Pick<LauncherService, 'stop'>>
   events: EventBus
   log: Logger
   userData: string
@@ -64,6 +75,16 @@ export interface PeerPartyServiceDeps {
   probe?: (game: Game) => Promise<PeerPartyProbe>
   /** Tests: replace the anti-cheat scan made again before every start. */
   probeAntiCheat?: (game: Game) => Promise<AntiCheatProbe>
+  /** The system PeerParty runs on (default: this one): which build is downloaded, and how processes are named. */
+  platform?: NodeJS.Platform
+  /**
+   * Windows: ask PeerParty (pid) to close its session window, as its own Close button does. Default: `taskkill /PID`
+   * without /F (a close message to its windows). Not used on Linux, where PeerParty takes SIGTERM as a crash and
+   * dies at once without closing its copies: there the copies themselves are signalled (see `signal`).
+   */
+  closeGently?: (pid: number) => Promise<void>
+  /** Linux: send a signal to one process (default process.kill, a process already gone is ignored). */
+  signal?: (pid: number, signal: NodeJS.Signals) => void
 }
 
 /** The anti-cheat part of a folder scan. */
@@ -79,6 +100,53 @@ const SCAN_SLOW_MS = 30_000
 const STEAM_WAIT_MS = 60_000
 /** A PeerParty that exits this soon with an error failed to start the game. */
 const EARLY_EXIT_MS = 20_000
+/** The most split-screen copies PeerParty 1.x runs (2.0 runs 16). */
+const LEGACY_MAX_PLAYERS = 4
+/** How long a split-screen session gets to close by itself (PeerParty gives its copies 6 s to save) before it is ended. */
+export const SPLIT_CLOSE_MS = 12_000
+
+/** Windows: asks a process to close without forcing it, its windows get a close message. */
+function defaultCloseGently(pid: number): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const child = nodeSpawn('taskkill', ['/PID', String(pid)], {
+      windowsHide: true,
+      stdio: 'ignore'
+    })
+    child.once('error', () => resolve())
+    child.once('exit', () => resolve())
+  })
+}
+
+function defaultSignal(pid: number, signal: NodeJS.Signals): void {
+  try {
+    process.kill(pid, signal)
+  } catch {
+    /* already gone */
+  }
+}
+
+/**
+ * Every process below `root` in the list (children, their children, …), each once, `root` itself left out. PeerParty
+ * on Linux starts each copy in a process group of its own, so the copies are found by parent, not by group.
+ */
+export function descendantsOf(list: ProcessInfo[], root: number): ProcessInfo[] {
+  const byParent = new Map<number, ProcessInfo[]>()
+  for (const p of list)
+    if (p.parentPid !== null && p.pid !== p.parentPid)
+      byParent.set(p.parentPid, [...(byParent.get(p.parentPid) ?? []), p])
+  const out: ProcessInfo[] = []
+  const seen = new Set<number>([root])
+  const queue = [root]
+  while (queue.length) {
+    for (const child of byParent.get(queue.shift()!) ?? []) {
+      if (seen.has(child.pid)) continue
+      seen.add(child.pid)
+      out.push(child)
+      queue.push(child.pid)
+    }
+  }
+  return out
+}
 
 interface CacheEntry {
   key: string
@@ -98,7 +166,17 @@ const errorText = (err: unknown): string => (err instanceof Error ? err.message 
 export function createPeerPartyService(deps: PeerPartyServiceDeps): PeerPartyService {
   const { log, events } = deps
   const root = join(deps.userData, PEERPARTY_FOLDER)
-  const exePath = join(root, EXE_NAME)
+  const platform = deps.platform ?? process.platform
+  const asset = peerPartyAsset(platform)
+  const exePath = join(root, asset.name)
+  /** Process names a PeerParty of ours may run under (the AppImage's own name, or its program inside). */
+  const processNames = new Set(
+    [asset.name, platform === 'linux' ? 'peerparty' : '']
+      .filter(Boolean)
+      .map((n) => n.toLowerCase())
+  )
+  const closeGently = deps.closeGently ?? defaultCloseGently
+  const signal = deps.signal ?? defaultSignal
   const dataDir = join(root, DATA_DIR_NAME)
   const logsDir = join(root, 'logs')
   const cacheFile = join(root, 'scan-cache.json')
@@ -388,7 +466,7 @@ export function createPeerPartyService(deps: PeerPartyServiceDeps): PeerPartySer
     return { ids, scanning: !!sweep }
   }
 
-  function setProgress(p: PeerPartyProgress): void {
+  function setProgressAll(p: PeerPartyProgress): void {
     progress.set(p.gameId ?? '', p)
     if (!disposed) events.emit('peerparty:progress', p)
   }
@@ -401,10 +479,14 @@ export function createPeerPartyService(deps: PeerPartyServiceDeps): PeerPartySer
     try {
       const list = await deps.processes()
       const ours = exePath.toLowerCase()
-      const found = list.some((p) =>
-        p.path
-          ? p.path.toLowerCase() === ours && p.pid !== current?.child.pid
-          : p.name.toLowerCase() === EXE_NAME && p.pid !== current?.child.pid
+      // An AppImage runs from a mount of its own (/tmp/.mount_…), so on Linux its name counts even with a path.
+      const found = list.some(
+        (p) =>
+          p.pid !== current?.child.pid &&
+          (p.path
+            ? p.path.toLowerCase() === ours ||
+              (platform === 'linux' && processNames.has(p.name.toLowerCase()))
+            : processNames.has(p.name.toLowerCase()))
       )
       return found
     } catch {
@@ -420,9 +502,10 @@ export function createPeerPartyService(deps: PeerPartyServiceDeps): PeerPartySer
 
   async function ensureSteam(game: Game): Promise<void> {
     if (game.source !== 'steam') return
+    const steamName = platform === 'win32' ? 'steam.exe' : 'steam'
     const steamRuns = async (): Promise<boolean> =>
       (await deps.processes().catch(() => [] as ProcessInfo[])).some(
-        (p) => p.name.toLowerCase() === 'steam.exe'
+        (p) => p.name.toLowerCase() === steamName
       )
     if (await steamRuns()) return
     log.info(`PeerParty: starting Steam before ${game.title}`)
@@ -445,7 +528,7 @@ export function createPeerPartyService(deps: PeerPartyServiceDeps): PeerPartySer
     error: { kind: 'failed', message }
   })
 
-  async function play(gameId: string): Promise<LaunchResult> {
+  async function play(gameId: string, options?: PeerPartyPlayOptions): Promise<LaunchResult> {
     const game = view(gameId)
     if (!game) return failed(tMain('mainPeerParty.notInLibrary'))
     if (current)
@@ -456,14 +539,18 @@ export function createPeerPartyService(deps: PeerPartyServiceDeps): PeerPartySer
       return failed(tMain('mainPeerParty.alreadyStartingThis', { title: game.title }))
     starting = game
     try {
-      return await start(game)
+      return await start(game, options?.mode ?? 'lan', options?.pads ?? 0)
     } finally {
       starting = null
     }
   }
 
-  async function start(game: Game): Promise<LaunchResult> {
+  async function start(game: Game, mode: PeerPartyMode, pads: number): Promise<LaunchResult> {
     const gameId = game.id
+    // Split-screen: one player per controller (2 at least, the game's maximum at most), decided now.
+    let split = mode === 'split' ? splitScreenPlan(pads, game) : null
+    const setProgress = (p: PeerPartyProgress): void =>
+      setProgressAll(p.gameId === gameId ? { ...p, mode } : p)
     setProgress({ gameId, phase: 'checking', message: tMain('mainPeerParty.checking') })
     try {
       if (await strayPeerParty()) throw new Error(tMain('mainPeerParty.busy'))
@@ -483,6 +570,7 @@ export function createPeerPartyService(deps: PeerPartyServiceDeps): PeerPartySer
       const { tag } = await ensurePeerParty(
         {
           dir: root,
+          platform,
           log,
           busy,
           onProgress: setProgress,
@@ -491,12 +579,19 @@ export function createPeerPartyService(deps: PeerPartyServiceDeps): PeerPartySer
         { gameId }
       )
       installedVersion = tag
+      // A PeerParty before 2.0 (kept when GitHub could not be reached) runs 4 copies at most.
+      if (split && /^v?[01]\./i.test(tag) && split.players > LEGACY_MAX_PLAYERS)
+        split = { players: LEGACY_MAX_PLAYERS, keyboardMouse: pads < LEGACY_MAX_PLAYERS }
       if (!(await busy())) await ensurePortablePrefs(dataDir, log)
       else await fs.mkdir(dataDir, { recursive: true })
       const blocked = deps.launchBlocked?.(game) ?? null
       if (blocked) throw new Error(blocked)
       await ensureSteam(game)
-      setProgress({ gameId, phase: 'starting', message: tMain('mainPeerParty.starting') })
+      setProgress({
+        gameId,
+        phase: 'starting',
+        message: tMain(split ? 'mainPeerParty.startingSplit' : 'mainPeerParty.starting')
+      })
       await fs.mkdir(logsDir, { recursive: true })
       const cmd = buildPeerPartyCommand({
         peerPartyExe: exePath,
@@ -504,7 +599,8 @@ export function createPeerPartyService(deps: PeerPartyServiceDeps): PeerPartySer
         gameExe,
         game: run,
         env: process.env,
-        handoffDir: safeHandoffDir
+        handoffDir: safeHandoffDir,
+        ...(split ? { split } : {})
       })
       const launchLog = join(logsDir, `launch-${Date.now()}.txt`)
       // A file, not a pipe, takes PeerParty's error line: a pipe broken when PlayOut quits could end it.
@@ -527,10 +623,17 @@ export function createPeerPartyService(deps: PeerPartyServiceDeps): PeerPartySer
       }
       child.on('error', (err) => log.warn(`PeerParty: ${errorText(err)}`))
       child.unref()
-      log.info(`PeerParty ${tag}: started ${game.title} (${gameExe}), pid ${child.pid}`)
+      log.info(
+        `PeerParty ${tag}: started ${game.title} (${gameExe})${
+          split
+            ? ` in split-screen, ${split.players} players${split.keyboardMouse ? ' (player 1 on keyboard and mouse)' : ''}`
+            : ''
+        }, pid ${child.pid}`
+      )
+      // PeerParty lives until its last copy exits, so tracking it alone covers every copy of a split-screen session.
       deps.launcher.track(game, child, {
         ...(game.installDir ? { handoffDir: game.installDir } : {}),
-        reason: 'PeerParty',
+        reason: split ? 'PeerParty split-screen' : 'PeerParty',
         launched: { optionId, ...(optionId !== DEFAULT_OPTION_ID ? { exe: gameExe } : {}) }
       })
       const startedAt = new Date().toISOString()
@@ -539,7 +642,9 @@ export function createPeerPartyService(deps: PeerPartyServiceDeps): PeerPartySer
         title: game.title,
         startedAt,
         exe: gameExe,
-        ...(child.pid !== undefined ? { pid: child.pid } : {})
+        ...(child.pid !== undefined ? { pid: child.pid } : {}),
+        mode,
+        ...(split ? { players: split.players } : {})
       }
       current = { session, game, child }
       events.emit('peerparty:session', { session })
@@ -558,7 +663,12 @@ export function createPeerPartyService(deps: PeerPartyServiceDeps): PeerPartySer
       const code = (err as NodeJS.ErrnoException | null)?.code
       const shown =
         code === 'EPERM' || code === 'EACCES' || code === 'ENOENT'
-          ? tMain('mainPeerParty.blockedByWindows', { code })
+          ? tMain(
+              platform === 'win32'
+                ? 'mainPeerParty.blockedByWindows'
+                : 'mainPeerParty.blockedBySystem',
+              { code }
+            )
           : message
       log.warn(`PeerParty: ${game.title}: ${message}`)
       setProgress({ gameId, phase: 'failed', message: shown })
@@ -588,9 +698,79 @@ export function createPeerPartyService(deps: PeerPartyServiceDeps): PeerPartySer
       events.emit('launch:error', { gameId: game.id, error: { kind: 'failed', message } })
   }
 
+  /**
+   * The processes of `before` still running now: the same pid and, where known, the same start time (a pid can be
+   * given to a new process once the old one is gone).
+   */
+  async function stillRunning(before: ProcessInfo[]): Promise<ProcessInfo[]> {
+    if (!before.length) return []
+    const now = await deps.processes().catch(() => [] as ProcessInfo[])
+    return before.filter((p) =>
+      now.some(
+        (q) =>
+          q.pid === p.pid &&
+          (p.createdAt === undefined || p.createdAt === null || q.createdAt === p.createdAt)
+      )
+    )
+  }
+
+  /**
+   * Split-screen's Close game. Windows: PeerParty's window closes first (each copy saves), then the launcher ends what
+   * is left. Linux: PeerParty treats SIGTERM as a crash and dies at once, leaving its copies (each in a process group
+   * of its own) running, so it is not signalled; its copies get SIGTERM instead (a Linux game can save on it, a
+   * Wine/Proton copy closes) and PeerParty ends by itself once the last one is gone. Whatever of the session is still
+   * there after SPLIT_CLOSE_MS (the copies, then PeerParty) gets SIGKILL before the launcher's stop.
+   */
+  function stop(gameId: string): Promise<boolean> | null {
+    const running = current
+    if (!running || running.session.gameId !== gameId || running.session.mode !== 'split')
+      return null
+    const { child } = running
+    const linux = platform !== 'win32'
+    return (async () => {
+      const exited = new Promise<void>((resolve) => {
+        if (typeof child.exitCode === 'number' || child.signalCode) resolve()
+        else child.once('exit', () => resolve())
+      })
+      let copies: ProcessInfo[] = []
+      if (child.pid !== undefined) {
+        log.info(`PeerParty: closing the split-screen session of ${running.game.title}`)
+        if (linux) {
+          // Read before anything ends: a copy whose PeerParty is gone has a new parent and is no longer found.
+          copies = descendantsOf(await deps.processes().catch(() => [] as ProcessInfo[]), child.pid)
+          log.info(`PeerParty: asking ${copies.length} process(es) of the session to close`)
+          for (const p of copies) signal(p.pid, 'SIGTERM')
+        } else {
+          await closeGently(child.pid).catch((err) =>
+            log.warn(`PeerParty: close request: ${errorText(err)}`)
+          )
+        }
+      }
+      const closed = await Promise.race([
+        exited.then(() => true),
+        sleep(SPLIT_CLOSE_MS).then(() => false)
+      ])
+      let left = linux ? await stillRunning(copies) : []
+      // PeerParty gone before its copies: they still get the same time to close before they are ended.
+      if (closed && left.length) {
+        await sleep(SPLIT_CLOSE_MS)
+        left = await stillRunning(left)
+      }
+      if (left.length) {
+        log.warn(`PeerParty: ending ${left.length} process(es) of the session that did not close`)
+        for (const p of left) signal(p.pid, 'SIGKILL')
+      }
+      if (closed) return true
+      log.warn('PeerParty: the split-screen session did not close in time; ending it')
+      if (linux && child.pid !== undefined) signal(child.pid, 'SIGKILL')
+      return deps.launcher.stop ? deps.launcher.stop(gameId) : false
+    })()
+  }
+
   return {
     status: (gameId) => status(gameId),
     play,
+    stop,
     compatible,
     session: () => current?.session ?? null,
     dispose() {

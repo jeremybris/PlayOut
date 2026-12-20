@@ -14,11 +14,7 @@
     "unfavourite": "Quitar favorito",
     "options": "Opciones"
   },
-  "badges": {
-    "coopLabel": "Co-Op",
-    "coop": "Nucleus Co-Op: pantalla dividida",
-    "coopMax": "Nucleus Co-Op: pantalla dividida para hasta {max} jugadores"
-  },
+  "badges": {},
   "players": {
     "upTo_one": "1 jugador",
     "upTo_other": "Hasta {count} jugadores"
@@ -125,11 +121,11 @@
   "features": {
     "label": "Funciones del juego",
     "upgrade": "Mejorar",
-    "coopStarting": "Iniciando Co-Op",
-    "coopPlay": "Jugar en Co-Op (pantalla dividida)",
-    "coopTitle": "Nucleus Co-Op: pantalla dividida con un mando para cada jugador",
     "peerPartyTitle": "PeerParty: juego en LAN",
-    "peerPartyPlay": "Jugar en tu red con PeerParty"
+    "peerPartyPlay": "Jugar en tu red con PeerParty",
+    "splitTitle_one": "Pantalla dividida con PeerParty: hasta {count} jugador",
+    "splitTitle_other": "Pantalla dividida con PeerParty: hasta {count} jugadores",
+    "splitPlay": "Jugar a pantalla dividida en este PC con PeerParty"
   },
   "playMenu": {
     "label": "Opciones de juego",
@@ -159,7 +155,6 @@
     "ps3Update": "Actualizar juego de PS3",
     "manageDlc": "Administrar DLC",
     "deleteRecomp": "Eliminar recompilación",
-    "coopSetup": "Configurar Co-Op…",
     "convertEntry": "Convertir…",
     "openFolder": "Abrir carpeta de instalación",
     "openStorePage": "Abrir página de la tienda",
@@ -215,7 +210,8 @@
       "confirm": "Quitar"
     },
     "playOption": "Jugar: {option}",
-    "defaultOption": "Predeterminado"
+    "defaultOption": "Predeterminado",
+    "splitScreen": "Pantalla dividida (PeerParty)"
   },
   "upgrades": {
     "label": "Mejoras",
@@ -298,42 +294,6 @@
     "recompPlayOnce": "Aún no hay logros que mostrar. Juega al juego una vez; sus logros aparecerán aquí cuando desbloquees uno.",
     "recompCountOnly_one": "{count} logro desbloqueado. No se pudo leer la lista de logros de tu copia del juego.",
     "recompCountOnly_other": "{count} logros desbloqueados. No se pudo leer la lista de logros de tu copia del juego."
-  },
-  "coop": {
-    "subtitle": "Configurar Co-Op",
-    "label": "Configuración de Co-Op para {title}",
-    "controller": "Control {number}",
-    "keyboardMouse": "Teclado + ratón",
-    "readFailed": "No se pudo leer la configuración de Co-Op",
-    "saveFailed": "No se pudo guardar la configuración de Co-Op",
-    "chooseExeTitle": "Elige el exe de {title}",
-    "programs": "Programas",
-    "handlerRemoved": "Se quitó el handler de Co-Op. Se extrae de nuevo la próxima vez que juegues en Co-Op.",
-    "removeFailed": "No se pudo quitar el handler de Co-Op",
-    "handler": "Handler: {name}. Co-Op lo configura todo automáticamente; si cambias algo aquí, se guarda para este juego.",
-    "handlerMax": "Handler: {name} · hasta {max} jugadores. Co-Op lo configura todo automáticamente; si cambias algo aquí, se guarda para este juego.",
-    "noHandler": "Ningún handler de Co-Op coincide con este juego.",
-    "risks": "Este handler usa {risks}.",
-    "readingControllers": "Leyendo mandos",
-    "ready": "Listo: {players} jugadores, {layout}.",
-    "play": "Jugar Co-Op",
-    "checkControllers": "Revisar mandos",
-    "allAutomatic": "Todo automático",
-    "automatic": "Automático",
-    "gameTitle": "Juego",
-    "gameExe": "Exe del juego",
-    "notFound": "No encontrado",
-    "chooseExe": "Elegir exe…",
-    "playersTitle": "Jugadores",
-    "players": "Jugadores",
-    "playersNow_one": "{players} ahora · {count} dispositivo conectado",
-    "playersNow_other": "{players} ahora · {count} dispositivos conectados",
-    "layout": "Disposición de pantalla",
-    "layoutNow": "Ahora: {layout}",
-    "player": "Jugador {number}",
-    "handlerTitle": "Handler",
-    "removeHandler": "Quitar handler de Co-Op",
-    "handlerNote": "El handler sigue descargado y se extrae de nuevo la próxima vez que juegues en Co-Op."
   },
   "edit": {
     "subtitle": "Editar juego",

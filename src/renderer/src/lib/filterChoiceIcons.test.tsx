@@ -45,7 +45,6 @@ describe('tabPartIcon', () => {
     expect(markup(part('players', 'party'))).toContain('console-icon__generic')
     expect(markup(part('players', 'lan-party'))).toContain('console-icon__generic')
     expect(markup(part('online', 'pvp'))).toContain('console-icon__generic')
-    expect(markup(part('coop', 'coop'))).toContain('console-icon__generic')
     expect(markup(part('hidden', 'hidden'))).toContain('library__tab-flag')
     expect(markup(part('favorites', 'favorites'))).toContain('filters-menu__icon--favorite')
     expect(markup(part('recomp', 'recomp'))).toContain('filters-menu__icon--recomp')

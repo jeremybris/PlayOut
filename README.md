@@ -42,8 +42,8 @@ The game detail and filter pictures are from PlayOut running on a real library; 
   store games keep their own cloud saves, because they launch through their client.
 - **Emulators set up for you.** One-click, pre-configured setup of popular emulators: full screen, controllers
   mapped, Big Picture modes and a Start + Select menu.
-- **Nucleus Co-op built in.** Split-screen local co-op for PC games that never had it, set up and started from the
-  game's page.
+- **LAN play and split-screen through PeerParty.** Games that only play online can play over your own network
+  instead, or split-screen on one PC with one player per controller, set up by itself, started from the game's page.
 - **Built-in PC tools.** DLSS swapping (DLSS 5 through AiO Swapper), OptiScaler, and game compression to save disk
   space, from each game's Upgrade menu.
 - **Recompilations.** Browse and download the latest native PC recompilations of console games, with their updates.
@@ -97,8 +97,8 @@ downloads it with a progress bar and restarts to install; the portable exe opens
 ### Linux and Android
 
 PlayOut also runs on Linux and on Android. Both are the same interface over the parts of PlayOut that exist on
-those systems; the Windows-only tools (Nucleus Co-op, DLSS swapping, recompilations, streaming between PCs, the
-in-game overlay) are left out there.
+those systems; the Windows-only tools (DLSS swapping, recompilations, streaming between PCs, the in-game overlay)
+are left out there, and PeerParty (LAN play and split-screen) runs on Windows and Linux but not Android.
 
 | File                                      | What it is                                                                     |
 | ----------------------------------------- | ------------------------------------------------------------------------------ |

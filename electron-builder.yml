@@ -21,9 +21,7 @@ files:
   - '!out/web/**'
   # The Android build's page (npm run build:android:web): it goes into the APK, never into the desktop packages.
   - '!out/android-web/**'
-  - '!coop-handlers/**'
-  - '!coop-helper/**'
-  # The Xbox helper's C# project; its build (resources/xbox) ships unpacked like resources/coop.
+  # The Xbox helper's C# project; its build (resources/xbox) ships unpacked.
   - '!xbox-helper/**'
   # The in-game overlay's C++ sources (and their build folder); its build (resources/ingame) ships unpacked.
   - '!ingame-helper/**'
@@ -64,7 +62,7 @@ nsis:
 portable:
   artifactName: ${productName}-${version}-portable.${ext}
 # The Linux build (docs/LINUX.md): an AppImage that runs anywhere, a .deb for Debian/Ubuntu and a plain archive.
-# The Windows-only helpers (Nucleus Co-op, the Xbox and PS5 package helpers, the in-game overlay) are left out.
+# The Windows-only helpers (the Xbox and PS5 package helpers, the in-game overlay) are left out.
 linux:
   executableName: playout
   category: Game

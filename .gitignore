@@ -6,8 +6,6 @@ out
 *.tsbuildinfo
 *.log*
 docs/screenshots/real-home.png
-resources/coop/
-coop-handlers/
 xbox-helper/bin/
 xbox-helper/obj/
 xbox-helper/dist/

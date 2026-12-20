@@ -13,7 +13,6 @@ import { t } from '../i18n'
 import { formatPlaytime } from '../lib/format'
 import { displayTitle } from '../lib/library'
 import { importEndToast } from './accounts'
-import { coopSessionToast } from './coop'
 import { trimSkippedToast, trimStartedToast } from './convert'
 import { ingameNoticeToast } from './ingameNotice'
 import { useLibraryStore } from './library'
@@ -82,7 +81,6 @@ export const NOTICE_TOASTS: { [C in ParkedNoticeChannel]: Formatter<C> } = {
   'streaming:igdb-login': streamingIgdbLoginToast,
   'steam-dlc:applied': steamDlcAppliedToast,
   'metadata-cloud:notice': metadataCloudNoticeToast,
-  'coop:session': coopSessionToast,
   'trim:started': trimStartedToast,
   'trim:skipped': trimSkippedToast,
   'accounts:changed': (account) => importEndToast(account),

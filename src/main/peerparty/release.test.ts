@@ -1,5 +1,13 @@
 import { createHash } from 'crypto'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -9,7 +17,11 @@ import {
   hashFile,
   parseChecksum,
   readInstallRecord,
-  RELEASES_LATEST,
+  APPIMAGE_NAME,
+  peerPartyAsset,
+  pickRelease,
+  compareVersions,
+  RELEASES_URL,
   UPDATE_CHECK_MS
 } from './release'
 
@@ -79,7 +91,7 @@ describe('ensurePeerParty', () => {
 
   it('gives each download its own file, so two at once both install checked bytes', async () => {
     const dir = scratch()
-    const deps = { dir, log, busy: () => false, fetch: github({}) }
+    const deps = { dir, platform: 'win32' as const, log, busy: () => false, fetch: github({}) }
     const [a, b] = await Promise.all([ensurePeerParty(deps), ensurePeerParty(deps)])
     expect(a.tag).toBe('v0.5.1')
     expect(b.tag).toBe('v0.5.1')
@@ -115,8 +127,14 @@ describe('ensurePeerParty', () => {
     ]
     const http = (async (url: string) => {
       calls.push(url)
-      if (url === RELEASES_LATEST)
-        return new Response(JSON.stringify({ tag_name: options.tag ?? 'v0.5.1', assets }))
+      if (url === RELEASES_URL)
+        return new Response(
+          JSON.stringify([
+            // The rolling nightly is listed first and never taken.
+            { tag_name: 'nightly', prerelease: true, published_at: '2026-12-19T00:00:00Z', assets },
+            { tag_name: options.tag ?? 'v0.5.1', published_at: '2026-12-01T00:00:00Z', assets }
+          ])
+        )
       if (url.endsWith('.sha256'))
         return new Response(options.checksum ?? `${sha(exe)}  peerparty.exe\n`)
       if (url.endsWith('peerparty.exe')) return new Response(new Uint8Array(exe))
@@ -133,6 +151,7 @@ describe('ensurePeerParty', () => {
     const http = github({})
     const deps = {
       dir,
+      platform: 'win32' as const,
       log,
       busy: () => false,
       fetch: http,
@@ -153,13 +172,13 @@ describe('ensurePeerParty', () => {
     expect(http.calls).toEqual([])
     now += 2
     await ensurePeerParty(deps)
-    expect(http.calls).toEqual([RELEASES_LATEST])
+    expect(http.calls).toEqual([RELEASES_URL])
   })
 
   it('refuses a download whose hash or size does not match, or that is not a program', async () => {
     const dir = scratch()
     const bad = (o: Parameters<typeof github>[0]): ReturnType<typeof ensurePeerParty> =>
-      ensurePeerParty({ dir, log, busy: () => false, fetch: github(o) })
+      ensurePeerParty({ dir, platform: 'win32' as const, log, busy: () => false, fetch: github(o) })
     await expect(bad({ checksum: `${sha('other')}  peerparty.exe` })).rejects.toThrow(
       /failed its check/
     )
@@ -176,23 +195,43 @@ describe('ensurePeerParty', () => {
     await expect(
       ensurePeerParty({
         dir,
+        platform: 'win32',
         log,
         busy: () => false,
         fetch: github({ checksum: null, digest: null })
       })
     ).rejects.toThrow('Could not check the PeerParty download')
     expect(
-      (await ensurePeerParty({ dir, log, busy: () => false, fetch: github({ checksum: null }) }))
-        .tag
+      (
+        await ensurePeerParty({
+          dir,
+          platform: 'win32' as const,
+          log,
+          busy: () => false,
+          fetch: github({ checksum: null })
+        })
+      ).tag
     ).toBe('v0.5.1')
   })
 
   it('updates only while no PeerParty runs, and keeps the old copy offline or on a bad update', async () => {
     const dir = scratch()
-    await ensurePeerParty({ dir, log, busy: () => false, fetch: github({}) })
+    await ensurePeerParty({
+      dir,
+      platform: 'win32' as const,
+      log,
+      busy: () => false,
+      fetch: github({})
+    })
     const newer = Buffer.concat([Buffer.from('MZ'), Buffer.alloc(100, 9)])
     const busyRun = await ensurePeerParty(
-      { dir, log, busy: () => true, fetch: github({ tag: 'v0.6.0', exe: newer }) },
+      {
+        dir,
+        platform: 'win32' as const,
+        log,
+        busy: () => true,
+        fetch: github({ tag: 'v0.6.0', exe: newer })
+      },
       { force: true }
     )
     expect(busyRun.tag).toBe('v0.5.1')
@@ -201,11 +240,17 @@ describe('ensurePeerParty', () => {
       throw new Error('offline')
     }) as unknown as typeof fetch
     expect(
-      (await ensurePeerParty({ dir, log, busy: () => false, fetch: offline }, { force: true })).tag
+      (
+        await ensurePeerParty(
+          { dir, platform: 'win32' as const, log, busy: () => false, fetch: offline },
+          { force: true }
+        )
+      ).tag
     ).toBe('v0.5.1')
     const badUpdate = await ensurePeerParty(
       {
         dir,
+        platform: 'win32',
         log,
         busy: () => false,
         fetch: github({ tag: 'v0.6.0', exe: newer, checksum: `${sha('x')}  peerparty.exe` })
@@ -215,12 +260,35 @@ describe('ensurePeerParty', () => {
     expect(badUpdate.tag).toBe('v0.5.1')
     expect(readFileSync(join(dir, 'peerparty.exe'))).toEqual(exeBytes)
     const good = await ensurePeerParty(
-      { dir, log, busy: () => false, fetch: github({ tag: 'v0.6.0', exe: newer }) },
+      {
+        dir,
+        platform: 'win32' as const,
+        log,
+        busy: () => false,
+        fetch: github({ tag: 'v0.6.0', exe: newer })
+      },
       { force: true }
     )
     expect(good.tag).toBe('v0.6.0')
     expect(readFileSync(join(dir, 'peerparty.exe'))).toEqual(newer)
     expect(existsSync(join(dir, 'peerparty.exe.old'))).toBe(false)
+  })
+
+  it('never replaces an installed 2.0 beta with an older 1.x release', async () => {
+    const dir = scratch()
+    const deps = { dir, platform: 'win32' as const, log, busy: () => false }
+    await ensurePeerParty({ ...deps, fetch: github({ tag: 'v2.0.0-beta.1' }) })
+    const later = github({
+      tag: 'v1.5.5',
+      exe: Buffer.concat([Buffer.from('MZ'), Buffer.alloc(99, 1)])
+    })
+    expect(await ensurePeerParty({ ...deps, fetch: later }, { force: true })).toEqual({
+      exe: join(dir, 'peerparty.exe'),
+      tag: 'v2.0.0-beta.1'
+    })
+    expect(later.calls).toEqual([RELEASES_URL])
+    expect(readFileSync(join(dir, 'peerparty.exe'))).toEqual(exeBytes)
+    expect((await readInstallRecord(dir))?.tag).toBe('v2.0.0-beta.1')
   })
 
   it('fails without a copy when GitHub cannot be reached', async () => {
@@ -229,8 +297,190 @@ describe('ensurePeerParty', () => {
       new Response('{"message":"API rate limit exceeded"}', {
         status: 403
       })) as unknown as typeof fetch
-    await expect(ensurePeerParty({ dir, log, busy: () => false, fetch: offline })).rejects.toThrow(
-      /limiting requests/
+    await expect(
+      ensurePeerParty({ dir, platform: 'win32' as const, log, busy: () => false, fetch: offline })
+    ).rejects.toThrow(/limiting requests/)
+  })
+})
+
+describe('pickRelease', () => {
+  const rel = (
+    tag: string,
+    published: string,
+    extra: Record<string, unknown> = {}
+  ): Record<string, unknown> => ({
+    tag_name: tag,
+    published_at: published,
+    assets: [],
+    ...extra
+  })
+
+  it('takes the newest release that is neither a draft nor the nightly, betas included', () => {
+    const list = [
+      rel('nightly', '2026-12-19T00:00:00Z', { prerelease: true }),
+      rel('v2.1.0-beta.1', '2026-12-18T00:00:00Z', { draft: true }),
+      rel('v2.0.0-beta.1', '2026-12-15T00:00:00Z'),
+      rel('v1.5.4', '2026-12-03T00:00:00Z')
+    ]
+    expect(pickRelease(list)?.tag_name).toBe('v2.0.0-beta.1')
+    expect(
+      pickRelease([rel('v2.0.0-beta.2', '2026-12-20T00:00:00Z', { prerelease: true }), ...list])
+        ?.tag_name
+    ).toBe('v2.0.0-beta.2')
+  })
+
+  it('goes by publication, skips a release named nightly, and gives null for nothing usable', () => {
+    expect(
+      pickRelease([
+        rel('v1.5.4', '2026-12-03T00:00:00Z'),
+        rel('v2.0.0-beta.1', '2026-12-15T00:00:00Z'),
+        rel('build-77', '2026-12-19T00:00:00Z', { name: 'Nightly build' })
+      ])?.tag_name
+    ).toBe('v2.0.0-beta.1')
+    expect(pickRelease([rel('nightly', '2026-12-19T00:00:00Z')])).toBeNull()
+    expect(pickRelease({ tag_name: 'v1.0.0', assets: [] })).toBeNull()
+    expect(pickRelease(null)).toBeNull()
+  })
+
+  it('goes by version, so a 1.x patch published after the 2.0 beta does not replace it', () => {
+    const list = [
+      rel('v1.5.5', '2026-12-20T00:00:00Z', { assets: [{ name: 'peerparty.exe' }] }),
+      rel('v2.0.0-beta.1', '2026-12-15T00:00:00Z', {
+        prerelease: true,
+        assets: [{ name: 'peerparty.exe' }, { name: 'PeerParty-Linux-SteamOS.AppImage' }]
+      }),
+      rel('v1.5.4', '2026-12-03T00:00:00Z', { assets: [{ name: 'peerparty.exe' }] })
+    ]
+    expect(pickRelease(list)?.tag_name).toBe('v2.0.0-beta.1')
+    expect(pickRelease(list, 'peerparty.exe')?.tag_name).toBe('v2.0.0-beta.1')
+    expect(pickRelease(list, 'PeerParty-Linux-SteamOS.AppImage')?.tag_name).toBe('v2.0.0-beta.1')
+    // The 2.0 release itself outranks its betas.
+    expect(pickRelease([rel('v2.0.0', '2026-12-01T00:00:00Z'), ...list])?.tag_name).toBe('v2.0.0')
+  })
+
+  it("skips releases without this system's file", () => {
+    const list = [
+      rel('v2.1.0', '2026-12-20T00:00:00Z', { assets: [{ name: 'peerparty.exe' }] }),
+      rel('v2.0.0-beta.1', '2026-12-15T00:00:00Z', {
+        assets: [{ name: 'PeerParty-Linux-SteamOS.AppImage' }]
+      })
+    ]
+    expect(pickRelease(list, 'PeerParty-Linux-SteamOS.AppImage')?.tag_name).toBe('v2.0.0-beta.1')
+    expect(pickRelease(list, 'peerparty.exe')?.tag_name).toBe('v2.1.0')
+    expect(pickRelease(list, 'other.bin')).toBeNull()
+  })
+})
+
+describe('compareVersions', () => {
+  it('orders tags by semver, betas before their release', () => {
+    expect(compareVersions('v1.5.5', 'v2.0.0-beta.1')).toBeLessThan(0)
+    expect(compareVersions('v2.0.0-beta.1', 'v2.0.0-beta.2')).toBeLessThan(0)
+    expect(compareVersions('v2.0.0-beta.10', 'v2.0.0-beta.2')).toBeGreaterThan(0)
+    expect(compareVersions('v2.0.0-beta.1', 'v2.0.0')).toBeLessThan(0)
+    expect(compareVersions('v2.0.0-alpha', 'v2.0.0-beta')).toBeLessThan(0)
+    expect(compareVersions('2.0.0', 'v2.0.0')).toBe(0)
+    expect(compareVersions('nightly', 'v2.0.0')).toBeNull()
+  })
+})
+
+describe('ensurePeerParty on Linux', () => {
+  const dirs: string[] = []
+  afterEach(() => {
+    for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
+  })
+  const elf = Buffer.concat([Buffer.from([0x7f, 0x45, 0x4c, 0x46]), Buffer.alloc(3000, 3)])
+  const appImageRelease = (
+    body: Buffer,
+    checksum = `${sha(body)}  ${APPIMAGE_NAME}\n`,
+    newer: Record<string, unknown>[] = []
+  ): typeof fetch =>
+    (async (url: string) => {
+      if (url === RELEASES_URL)
+        return new Response(
+          JSON.stringify([
+            ...newer,
+            {
+              tag_name: 'v2.0.0-beta.1',
+              assets: [
+                {
+                  name: 'peerparty.exe',
+                  browser_download_url: 'https://dl/peerparty.exe',
+                  size: 9
+                },
+                {
+                  name: APPIMAGE_NAME,
+                  browser_download_url: `https://dl/${APPIMAGE_NAME}`,
+                  size: body.length,
+                  digest: `sha256:${sha(body)}`
+                },
+                {
+                  name: `${APPIMAGE_NAME}.sha256`,
+                  browser_download_url: `https://dl/${APPIMAGE_NAME}.sha256`,
+                  size: 120
+                }
+              ]
+            }
+          ])
+        )
+      if (url.endsWith('.sha256')) return new Response(checksum)
+      if (url.endsWith(APPIMAGE_NAME)) return new Response(new Uint8Array(body))
+      return new Response('', { status: 404 })
+    }) as unknown as typeof fetch
+
+  it('installs the checked AppImage and makes it executable', async () => {
+    const d = mkdtempSync(join(tmpdir(), 'playout-pp-linux-'))
+    dirs.push(d)
+    const dir = join(d, 'PeerParty')
+    const got = await ensurePeerParty({
+      dir,
+      platform: 'linux',
+      log,
+      busy: () => false,
+      fetch: appImageRelease(elf)
+    })
+    expect(got).toEqual({ exe: join(dir, APPIMAGE_NAME), tag: 'v2.0.0-beta.1' })
+    expect(readFileSync(join(dir, APPIMAGE_NAME))).toEqual(elf)
+    expect(existsSync(join(dir, 'peerparty.exe'))).toBe(false)
+    if (process.platform !== 'win32')
+      expect(statSync(join(dir, APPIMAGE_NAME)).mode & 0o111).not.toBe(0)
+  })
+
+  it('installs the 2.0 beta AppImage when a Windows-only 1.x patch was published after it', async () => {
+    const d = mkdtempSync(join(tmpdir(), 'playout-pp-linux-'))
+    dirs.push(d)
+    const dir = join(d, 'PeerParty')
+    const patch = {
+      tag_name: 'v1.5.5',
+      published_at: '2026-12-20T00:00:00Z',
+      assets: [{ name: 'peerparty.exe', browser_download_url: 'https://dl/peerparty.exe', size: 9 }]
+    }
+    const got = await ensurePeerParty({
+      dir,
+      platform: 'linux',
+      log,
+      busy: () => false,
+      fetch: appImageRelease(elf, undefined, [patch])
+    })
+    expect(got.tag).toBe('v2.0.0-beta.1')
+    expect(readFileSync(join(dir, APPIMAGE_NAME))).toEqual(elf)
+  })
+
+  it('refuses an AppImage that is not a Linux program or fails its checksum', async () => {
+    const d = mkdtempSync(join(tmpdir(), 'playout-pp-linux-'))
+    dirs.push(d)
+    const dir = join(d, 'PeerParty')
+    const exe = Buffer.concat([Buffer.from('MZ'), Buffer.alloc(3000, 3)])
+    const deps = { dir, platform: 'linux' as const, log, busy: () => false }
+    await expect(ensurePeerParty({ ...deps, fetch: appImageRelease(exe) })).rejects.toThrow(
+      /Linux program/
     )
+    await expect(
+      ensurePeerParty({
+        ...deps,
+        fetch: appImageRelease(elf, `${sha('other')}  ${APPIMAGE_NAME}`)
+      })
+    ).rejects.toThrow(/failed its check/)
+    expect(peerPartyAsset('linux').name).toBe(APPIMAGE_NAME)
+    expect(peerPartyAsset('win32').name).toBe('peerparty.exe')
   })
 })

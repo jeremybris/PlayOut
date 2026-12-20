@@ -1262,7 +1262,7 @@ describe('progress while an upgrade runs', () => {
     await end
   })
 
-  it('tells which upgrade runs for a game (Play, Co-Op and deleting wait for it)', async () => {
+  it('tells which upgrade runs for a game (Play, PeerParty and deleting wait for it)', async () => {
     const t = setup({
       modules: {
         compressFolder: (_dir, _alg, _progress, signal) => untilStopped(signal, 'stopped')

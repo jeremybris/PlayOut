@@ -18,9 +18,6 @@ describe('parkedNoticesOf', () => {
       parkedNoticesOf('streaming:session', { state: 'error' } as PlayOutEvents['streaming:session'])
     ).toHaveLength(1)
     expect(
-      parkedNoticesOf('coop:session', { state: 'error' } as PlayOutEvents['coop:session'])
-    ).toEqual([])
-    expect(
       parkedNoticesOf('ps3-update:progress', {
         phase: 'done',
         version: '1.02',

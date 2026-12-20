@@ -252,7 +252,7 @@ See `src/shared/types.ts`. Key points:
   delete folders PlayOut does not own import `util/real-fs.ts` (Electron's unpatched `original-fs`) instead of `fs`:
   `recomp/*`, `emulator-setup/{archive,overlay,service}`, `util/zip`, `util/fs` `renameRetry`,
   `services/{install-size,local-delete,held-files}`, `vr-mods/install`, `emulation/{emulation-move,rom-scanner}`,
-  `streaming/{emulation-sync,rom-transfer,texture-packs}`, `upgrades/*`, `coop/exe`, `peerparty/{scan,exe}`,
+  `streaming/{emulation-sync,rom-transfer,texture-packs}`, `upgrades/*`, `peerparty/{scan,exe}`,
   `pc-saves`, `save-copy/shared`. Only PlayOut's own app.asar (its bundled files) is read with the patched `fs`: `rom-scanner`
   reads `mame-assets.json` (under `app.getAppPath()`, inside app.asar when packaged) with the patched `readFileSync`.
   A folder removal that may meet a held file uses real-fs `removeTree`: capped (the caller names the folder in its
@@ -395,10 +395,10 @@ export interface GameProvider {
   such as GOG Galaxy or Battle.net, and the gate then judges the game's own exe). The renderer's one entry point is `state/launch.ts` `pressPlay`: it opens the chooser modal
   (`components/LaunchChooser.tsx`, Y = remember via `setLaunchDefault`) when `needsChooser`, else starts at once.
   A launch with no option id (streams, relaunches) starts the remembered choice, else the default entry (never
-  whatever the user ordered first: a tool, a hidden entry or an unoffered suggestion). Co-Op and PeerParty start
-  outside the launcher: they apply `rememberedRun(game)` (the remembered option's exe first: PeerParty uses it when
-  `resolvePeerPartyExe` accepts it inside the game folder, Co-Op when it is the handler's exe) and pass
-  `launched` to `launcher.track`. The Edit sheet's `tidyLaunchDraft` names a blank added program after its exe and
+  whatever the user ordered first: a tool, a hidden entry or an unoffered suggestion). PeerParty starts
+  outside the launcher: it applies `rememberedRun(game)` (the remembered option's exe first, used when
+  `resolvePeerPartyExe` accepts it inside the game folder) and passes `launched` to `launcher.track`. The Edit
+  sheet's `tidyLaunchDraft` names a blank added program after its exe and
   cuts arguments to the IPC limits, so one field never refuses the whole save.
 - `session-tracker`: a session begins at launch; running state comes from `process-monitor` according to
   `game.tracking`: `spawned` watches the child exit; `installDir`/`process` poll the process list every 3 s
@@ -1337,60 +1337,71 @@ serves one game's list (`getAchievements`, cached 10 min, errors not cached).
   The Library sorts and filters by `installSizeBytes` (renderer `lib/installSize.ts`: the user's size, the measured
   size, else the store size); every sort can be reversed (`LibraryFilters.sortReversed`), unknown sizes stay last.
 
-### 4.12 Co-Op: Nucleus Co-op split-screen (`coop/*`)
+### 4.12 Split-screen through PeerParty (`peerparty/*`)
 
-Several instances of a PC game on one PC, each in its own window with its own controller, through Nucleus Co-op's
-community handlers. Nucleus Co-op is GPL-3; PlayOut stays closed and MIT, so **no Nucleus code is in this
-repository's PlayOut code**: the engine runs in a separate GPL-3 program, **PlayOut Co-Op** (`PlayOutCoop.exe`),
-built from Nucleus's engine (Nucleus.Gaming, the injectors, StartGame) with a headless command line. Its source is
-kept in `coop-helper/` (its own licence and solution; nothing in `src/` uses it) and published on its own as the
-public repository https://github.com/jeremybris/PlayOut-CoOp (`git subtree push --prefix=coop-helper`), which must
-match what PlayOut ships. Build it with `coop-helperuild.ps1` (.NET 8 SDK) into `coop-helperdist`. PlayOut talks to it only through its `CONTRACT.md`: `devices`, `play --job` with JSON
-lines on stdout and `stop` on stdin (`coop/helper.ts`). `scripts/sync-coop-helper.mjs` (part of `npm run build`)
-copies the helper's `dist` into `resources/coop` (unpacked from the asar) with a `playout-coop-version.txt` stamp.
+Split-screen is PeerParty's (MaximumFreak/PeerParty, MIT) `--split-screen` mode, run by the same service as its LAN
+play (`peerparty/service.ts`): N copies of the game in one PeerParty window on this PC, joined over PeerParty's LAN
+hook. So the games are LAN play's: `compatible()` / `'peerparty:compatible'` and each game's `PeerPartyStatus`
+(`eligibility.ts`: multiplayer, a covered network service, no anti-cheat, unknown counts as anti-cheat) decide both
+squares, and `verdictForPlay` checks the folder again before every start. There is no separate split verdict.
 
-- **Engine root** `%APPDATA%\PlayOut\coop\engine`: the helper (copied from `resources\coop` when its stamp changes,
-  `tools.ts syncHelper`), Nucleus's tools, `handlers\` (extracted handlers), `content\` (instance folders),
-  Settings.ini and logs. **Tools** (`tools.ts`): Nucleus's hook DLLs, ProtoInput, EasyHook, Goldberg, XInputPlus,
-  x360ce and the other `utils` are not shipped (several may not be redistributed); the first Co-Op start downloads the
-  official `NucleusApp.zip` of the release the helper is built for (`PINNED_RELEASE_TAG`, the latest release only when
-  GitHub does not have that one) from GitHub (password-protected: ZipCrypto, `util/zip.ts`) and extracts everything
-  but the Nucleus app itself (`isToolEntry`: no NucleusCoop.exe, launcher, updater, gui, webview, and none of the
-  managed engine files the helper ships), then copies the helper over again. The Nucleus app is never run.
-- **Handler pack** (`handler-pack.ts`): Settings → Library → Download all handlers lists the user's Google Drive folder
-  (`embeddedfolderview` page, no key), downloads every `handler-<hubId>-v<version>.nc` not already in
-  `coop\archive\` (8 at a time, checked to be zips) plus `handlers.json` (the hub's records), and the handlers the
-  folder lacks from the Nucleus hub's CDN; older versions are deleted. Nothing is extracted then: `handlers-index.json`
-  holds what each package's handler.js says (`handler-script.ts` reads top-level `Game.X = literal` lines, comments
-  stripped, never running the script): name, exe names, ExecutableContext, Steam id, GUID, BinariesFolder, players,
-  keyboard support, hub id and version, and the DRM / anti-cheat tools it uses (`UseSteamless` / `SteamlessPatch`,
-  `NeedsSteamEmulation`, `UseSteamStubDRMPatcher`, `UseEACBypass`). `extract` installs one handler Nucleus's way
-  (`handlers\<GameName>.js`, each top-level folder's contents merged into `handlers\<GameName>\`, a
-  `.playout.json` stamp naming the package) the first time the game is played; Co-Op setup removes it.
-- **Matching** (`match.ts`, run on every library change): exe file name (with ExecutableContext; a generic exe name
-  needs the Steam id or the name to agree), else Steam app id, else the normalised name (never a handler made for
-  another Steam app). The result is `Game.metadata.coop` (`CoopGameInfo`), cleared when nothing fits any more.
-- **Automatic setup** (`plan.ts`, pure): devices from the helper (XInput slots first, then DirectInput, the keyboard and
-  mouse only with `library.coopKeyboardMouse` and a handler that supports them), one player each up to MaxPlayers;
-  two players `DualVertical` with `library.coopTwoPlayerLayout` 'sideBySide', else `DualHorizontal` (stacked) while each window keeps ≥ 540 px height, else `DualVertical`; 3-4 `FourPlayers`,
-  then 2×3, 2×4, 4×4. With 2+ monitors and no layout picked in Co-Op setup, players are spread evenly over all
-  monitors, the primary first (`ceil(left / monitorsLeft)` each), each monitor laid out by `autoLayout` for its
-  share (1 = FullScreen); a picked layout (kept only while capacity × monitors holds every player) fills the primary first and overflows;
-  a lone player on a monitor is always FullScreen. `CoopPlan.monitors`
-  lists each monitor's layout and player count for the setup sheet. The exe (`exe.ts`): the game's
-  `exePath` when its name is the handler's, else a bounded breadth-first search of the install folder for the
-  handler's exe names (redistributable folders skipped), ranked by BinariesFolder then depth. `GameUserData.coop`
-  (Co-Op setup) overrides any part.
-- **Session** (`coop-service.ts play`): one at a time. A handler with risk tools needs `user.coop.risksAccepted`
-  (the renderer asks first). Prepare helper and tools ('coop:progress' stage `tools`), extract, plan, write the job
-  (`contentRoot` on the game's drive when it is not the engine root's, so hard links work), spawn `play` with
-  `--prompts native --parent <pid>`, and hand the helper process to the launcher's session tracker (`launcher.track`:
-  tracked as 'spawned', so play time, Running and minimise-while-playing work as for any game). Helper events become
-  'coop:session' (`preparing`, `starting`, `running`, `ended`, `error`).
-- **Renderer**: `state/coop.ts` (progress, status, sessions, `startCoop` with the one-time risk dialog), the detail
-  page's Co-Op badge (right of the players badge) and Play | Co-Op split button (`ActionBar` `coop`), Co-Op setup
-  (`CoopSetupSheet.tsx`, from the play menu), Settings → Library → Co-Op (`CoopSection.tsx`), the bottom bar
-  (`lib/coop.ts coopScanBar`). The mock fakes all of it (`?screen=detail-coop`).
+- **Release** (`release.ts`): `RELEASES_URL` lists the releases and `pickRelease(list, asset)` takes the highest semver
+  (`compareVersions`: a beta before its release, after every lower version; the date only breaks ties) that is
+  neither a draft nor the rolling `nightly` and has this platform's asset (prereleases count, so the 2.0 betas with
+  up to 16 players and Linux are taken, and a Windows-only 1.x patch published later loses to them).
+  `ensurePeerParty` keeps an installed copy whose tag is higher than the pick (never a downgrade). `peerPartyAsset(platform)` picks `peerparty.exe` (MZ header) on Windows and
+  `PeerParty-Linux-SteamOS.AppImage` (ELF header, `chmod 755` before it is moved into place) on Linux, each checked
+  against its `.sha256` file and GitHub's digest.
+- **Start** (`play(gameId, { mode: 'split', pads })`, IPC `playWithPeerParty` with a strict zod schema and the
+  Upgrade menu's `busyFor` gate): the renderer counts the connected pads. Chromium hides every pad from
+  `navigator.getGamepads()` until a pad button was pressed in the page, so with none shown `startPeerParty` toasts
+  `state.peerparty.pressController` and `waitForPads` polls for up to `PAD_WAIT_MS` (then `PAD_SETTLE_MS` for the
+  other pads the same press reveals) before it counts (`lib/padCount.ts` `countControllers`: a pad
+  read directly and a Steam Input stand-in, XInput or Valve 28de:11ff, count once). `splitScreenPlan`
+  (`shared/peerparty.ts`) makes it one player per pad, at least 2 and at most `localPlayers.max` (when 2 or more, else
+  16; 4 when only a 1.x PeerParty is installed), and keeps the keyboard and mouse for player 1 unless every player
+  has a pad. `launch.ts` puts `--copy-saves --split-screen --instances N --inputs auto [--no-kbm] --stagger smart`
+  between `--log-dir` and the game (no `--layout`: PeerParty picks it from the count; never `--player`, `--names` or
+  a room). The rest is LAN play's start: stray-PeerParty check, remembered launch option, download, portable prefs
+  (Guide hotkey off), Upgrade-menu block, Steam started first, detached spawn, `launcher.track(..., { reason:
+  'PeerParty split-screen' })`. PeerParty lives until its last copy exits, so tracking it covers every copy.
+- **Session**: `PeerPartySession` / `PeerPartyProgress` carry `mode` (and `players`); one PeerParty session at a
+  time for both modes. The game page's squares follow their own mode's progress (`usePeerPartyProgress(id, mode)`).
+- **Stop**: PeerParty has no stop command. The overlay's Close game (`overlay/suite.ts` `stopGame`) calls
+  `peerParty.stop`. Windows: it asks PeerParty's window to close (`taskkill /PID` without `/F`; its copies get 6 s
+  to save), waits `SPLIT_CLOSE_MS` and then falls back to `launcher.stop` (the process tree). Linux: PeerParty 2.0
+  treats SIGTERM as a fatal signal (crash line, re-raise) and its copies run in process groups of their own with no
+  parent-death signal, so signalling PeerParty would orphan them. `stop` therefore reads PeerParty's descendants from
+  `/proc` first (`descendantsOf`), sends each SIGTERM and never PeerParty itself; PeerParty exits once its last copy
+  has. After `SPLIT_CLOSE_MS` whatever of that snapshot still runs (same pid and start time) gets SIGKILL, also when
+  PeerParty exited first, then PeerParty and `launcher.stop`. LAN sessions keep the launcher's stop.
+- **Overlay tab** (`peerparty/overlay.ts`): a split session reads no peer board and sends no invite; it answers
+  `mode: 'split'` with `splitPlayers`, and `PeerPartyTab` shows the player count and PeerParty's keys.
+- **Linux** (`host.peerParty` is true there; Android false): the AppImage is run directly with the game's Windows
+  exe and starts Proton / Wine itself; a PeerParty running from its AppImage mount counts by its process name.
+- **Game page**: `FEATURE_SLOTS` is recomp | upgrade | splitScreen | peerParty; the bottom-left square
+  (`SplitScreenSquare`) and the Play menu's **Split-screen (PeerParty)** call `startPeerParty(game, 'split')`.
+- **Filter**: Local Multiplayer's `split-screen` choice (`lib/localMultiplayer.ts` `SPLIT_SCREEN`) matches by the
+  same ids as `lan-party` (`isPeerPartyChoice`).
+
+**Nucleus Co-op removed.** Nucleus Co-op split-screen (`coop/*`, the GPL-3 helper `PlayOutCoop.exe` built from the
+`coop-helper/` subtree, the handler pack and the Nucleus tools download) was removed before PeerParty's split-screen
+took its square. The public helper repository (jeremybris/PlayOut-CoOp) is no longer built or shipped from here. What
+the removal cleans up:
+
+- **On disk, once** (`store/coop-leftovers.ts`, started from `index.ts` about 25 s after start, never under `--mock`):
+  `<userData>\coop` (the handler archives, `handlers-index.json`, `handlers.json`, the engine folder) and any
+  `<drive>:\PlayOut Co-Op` instance root (`windowsDriveRoots`) go to the Recycle Bin through `shell.trashItem`. A
+  drive's folder only when it still has the layout the helper made (`<handler GUID>\Instance<N>` folders and nothing
+  else, `isPlayOutCoopInstanceRoot`; the helper wrote no marker file); anything else is kept and logged. The done
+  flag `<userData>\coop-removed.json` is written once nothing failed, so a folder in use is tried again next start.
+- **Library** (`store/library-store.ts` normalize): `metadata.coop` (the handler match) and `user.coop` (Co-Op setup)
+  are dropped on load and leave with the next save, so they never reach a streaming client.
+- **Settings** (`store/settings-schema.ts`): `library.coopKeyboardMouse` / `coopTwoPlayerLayout` are dropped by the
+  per-field loader; a saved tab's `filters.coop` is removed by `migrateNucleusCoopFilter` before the `.strict()`
+  filter schema runs (`coop: true` becomes the `split-screen` Local Multiplayer choice in `players`), so the tab keeps
+  its other filters instead of failing.
+- The `host.coop` capability became `host.peerParty` (it gates both PeerParty squares).
 
 ### 4.13 Streaming between two PlayOut PCs (`streaming/*`)
 
@@ -1402,7 +1413,7 @@ service, no tray, no admin) and **Moonlight** on the client (`moonlight.ts`, its
 `pair`, `list`, `stream --quit-after`). `tools.ts` downloads both from pinned GitHub releases, checked against a
 pinned SHA-256, into `%APPDATA%\PlayOut\streaming\{sunshine,moonlight}\app\<tag>\`.
 
-- **Service** (`streaming-service.ts`): created in `index.ts` after the launcher, library, scan and Co-Op services,
+- **Service** (`streaming-service.ts`): created in `index.ts` after the launcher, library, scan and PeerParty services,
   started with the deferred start-up work (never under `--mock`), paused on suspend (hosting stops, the refresh
   pauses) and disposed in `before-quit` (port forwarding deleted, 5 s cap). Status, the remote library, stream
   sessions and ROM downloads reach the renderer as `streaming:status`, `streaming:library`, `streaming:session` and
@@ -1805,7 +1816,7 @@ AccountStatus`, `importOwned(sources?: StoreSourceId[]): ImportOwnedResult`, `in
   `STORE_FILTERS` with games in the list (`libraryStoreFilters` over every copy; the PC row is left out when none),
   matched on `game.source`, a card kept when any copy matches; All Sizes + the seven size bands of `lib/installSize.ts`; All Times +
   the six HLTB bands of `lib/hltb.ts`; All Difficulties + the five levels of `shared/difficulty.ts`, Story to
-  Impossible, each with its picture from `lib/difficultyIcons.ts`) to its left on a focus layer of its own, a Favorites row, a Nucleus Co-Op row (`coop`: a card any copy of which has `metadata.coop`; saved with the tab, tabs saved before it read as off), and a Hidden row
+  Impossible, each with its picture from `lib/difficultyIcons.ts`) to its left on a focus layer of its own, a Favorites row, and a Hidden row
   that swaps the list the other filters apply to for the hidden games. Difficulty is never scraped: every game is
   Medium until it is set in the game's Edit sheet (`pickedDifficulty`: the user's or the cloud's
   `MetadataEdit.difficulty`, laid over `metadata.difficulty` by `effectiveGame`; a card goes by its own copy's pick,

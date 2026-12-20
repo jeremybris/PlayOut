@@ -8,7 +8,8 @@ import {
   recompToPlay
 } from '@shared/recomp-play'
 import { upgradeRunningMessage } from '@shared/upgrades'
-import { Gamepad, Gamepad2, Glasses, Keyboard, Layers, Pointer, Users, X } from 'lucide-react'
+import { splitScreenMaxPlayers } from '@shared/peerparty'
+import { Gamepad, Gamepad2, Glasses, Keyboard, Layers, Pointer, X } from 'lucide-react'
 import {
   useCallback,
   useEffect,
@@ -45,7 +46,13 @@ import { heroUrl, logoUrl } from '../../lib/media'
 import { storeNameOf } from '../../lib/platforms'
 import { pressPlay, startLaunch } from '../../state/launch'
 import { localPlayersShown } from '../../lib/localPlayers'
-import { busyRecompSource, hostChipLabel, localCopyOfHostGame } from '../../lib/streaming'
+import {
+  busyRecompSource,
+  hostChipLabel,
+  localCopyOfHostGame,
+  streamActive,
+  streamBusy
+} from '../../lib/streaming'
 import {
   canFavorite,
   toggleFavorite as toggleGameFavorite,
@@ -74,10 +81,11 @@ import { canManageSteamDlc, picksSteamDlc, startStoreInstall } from '../../state
 import { useUiStore } from '../../state/ui'
 import { showChoiceInLibrary, toggleTabChoice } from '../../state/libraryTabs'
 import { libraryShowsGame } from '../../state/libraryShown'
-import { ipcErrorMessage, startCoop, useCoopBusy } from '../../state/coop'
+import { ipcErrorMessage } from '../../lib/ipcError'
 import {
   peerPartyProgressText,
   peerPartyTitle,
+  sessionMode,
   startPeerParty,
   usePeerPartyProgress,
   usePeerPartySession,
@@ -87,7 +95,6 @@ import { usePs3UpdateStore } from '../../state/ps3Updates'
 import { clearRecompProgress, recompBusy, useRecompStore } from '../../state/recomp'
 import { progressText, recompButton, recompProgressId, recompToLaunch } from '../Recomp/recompView'
 import { RecompExeChooser } from '../Recomp/RecompExeChooser'
-import { CoopSetupSheet } from './CoopSetupSheet'
 import { CreatorButton } from './CreatorButton'
 import { useTabChoiceActive } from './useTabChoiceActive'
 import { AchievementsList } from './AchievementsList'
@@ -98,6 +105,7 @@ import { ACHIEVEMENTS_FOCUS_KEY, ActionBar, PLAY_FOCUS_KEY } from './ActionBar'
 import { SteamScreenshots } from './SteamScreenshots'
 import { GameEditSheet } from './GameEditSheet'
 import { PlayMenu } from './PlayMenu'
+import { playMenuSplitScreen } from './features'
 
 const log = createLog('detail')
 
@@ -349,13 +357,14 @@ export function GameDetailModal({ gameId, onClose }: GameDetailModalProps): Reac
   }, [game, toast, t])
 
   const isRunning = !!game && running?.gameId === game.id
-  const coopBusy = useCoopBusy(game?.id ?? '')
   // PeerParty (LAN play): offered when main found the game eligible (installed, multiplayer, no anti-cheat, a
   // multiplayer service PeerParty covers). The square says how far a download or start got.
   const peerPartyStatus = usePeerPartyStatus(game)
-  const peerPartyProgress = usePeerPartyProgress(game?.id ?? '')
+  const peerPartyProgress = usePeerPartyProgress(game?.id ?? '', 'lan')
+  // Split-screen (PeerParty with several copies on this PC): offered for the same games, one player per controller.
+  const splitProgress = usePeerPartyProgress(game?.id ?? '', 'split')
   const peerPartySession = usePeerPartySession()
-  const [coopSetupOpen, setCoopSetupOpen] = useState(false)
+  const peerPartyOffered = host.peerParty && !!peerPartyStatus?.supported
 
   // Recompilations (main/recomp): the UP square (top left of the grid right of Play). Any recompilation installed = it starts one (the chosen
   // one when installed, else the first installed: recompToLaunch, passed to main by id so main starts the same one);
@@ -668,7 +677,6 @@ export function GameDetailModal({ gameId, onClose }: GameDetailModalProps): Reac
         <div className="gdetail__badges">
           <ControlsBadge game={game} />
           {localPlayers ? <PlayersBadge players={localPlayers} /> : null}
-          {meta.coop ? <CoopBadge maxPlayers={meta.coop.maxPlayers} /> : null}
         </div>
         {logo ? (
           <img className="gdetail__logo" src={logo} alt={title} draggable={false} />
@@ -837,11 +845,6 @@ export function GameDetailModal({ gameId, onClose }: GameDetailModalProps): Reac
         achievementsOpen={achievementsOpen}
         onPlay={() => play()}
         playsRecomp={!!recompToPlay(game)}
-        coop={
-          host.coop && meta.coop && game.installed
-            ? { onPress: () => startCoop(game), busy: coopBusy }
-            : undefined
-        }
         recomp={
           // A recompilation of it is installed and Play already starts it: the UP square opens the Recompilation page
           // instead (accent-filled, as an installed recompilation), except while one installs or updates (UP shows its
@@ -858,14 +861,27 @@ export function GameDetailModal({ gameId, onClose }: GameDetailModalProps): Reac
                   : up)(recompButton(title, recompInfo, recompProgress, launchRecomp, openRecomp))
         }
         peerParty={
-          host.coop && peerPartyStatus?.supported
+          peerPartyOffered && peerPartyStatus
             ? {
-                onPress: () => startPeerParty(game),
+                onPress: () => startPeerParty(game, 'lan'),
                 busy: !!peerPartyProgress,
                 label: peerPartyProgress
                   ? peerPartyProgressText(peerPartyProgress)
                   : peerPartyTitle(peerPartyStatus),
-                running: peerPartySession?.gameId === game.id
+                running:
+                  peerPartySession?.gameId === game.id && sessionMode(peerPartySession) === 'lan'
+              }
+            : undefined
+        }
+        splitScreen={
+          peerPartyOffered
+            ? {
+                onPress: () => startPeerParty(game, 'split'),
+                busy: !!splitProgress,
+                ...(splitProgress ? { label: peerPartyProgressText(splitProgress) } : {}),
+                running:
+                  peerPartySession?.gameId === game.id && sessionMode(peerPartySession) === 'split',
+                players: splitScreenMaxPlayers(game)
               }
             : undefined
         }
@@ -999,6 +1015,21 @@ export function GameDetailModal({ gameId, onClose }: GameDetailModalProps): Reac
                 }
               : undefined
           }
+          onSplitScreen={
+            playMenuSplitScreen({
+              offered: peerPartyOffered,
+              starting: !!splitProgress,
+              running: isRunning,
+              justInstalled: !game.installed && install?.state === 'done',
+              streamConnecting: streamBusy(session),
+              streamLive: streamActive(session)
+            })
+              ? () => {
+                  closeMenu()
+                  startPeerParty(game, 'split')
+                }
+              : undefined
+          }
           onManageDlc={
             host.steamDlc && canManageSteamDlc(game)
               ? () => {
@@ -1007,18 +1038,7 @@ export function GameDetailModal({ gameId, onClose }: GameDetailModalProps): Reac
                 }
               : undefined
           }
-          onCoopSetup={
-            meta.coop && game.installed
-              ? () => {
-                  closeMenu()
-                  setCoopSetupOpen(true)
-                }
-              : undefined
-          }
         />
-      ) : null}
-      {coopSetupOpen ? (
-        <CoopSetupSheet game={game} onClose={() => setCoopSetupOpen(false)} />
       ) : null}
       {exeChoice ? (
         <RecompExeChooser
@@ -1216,22 +1236,6 @@ function PanelActions({
 }
 
 /**
- * The game has a Nucleus Co-op handler: split-screen Co-Op on one PC (the Co-Op button). Right of the players badge.
- */
-function CoopBadge({ maxPlayers }: { maxPlayers?: number }): ReactElement {
-  const t = useT()
-  const text = maxPlayers
-    ? t('gameDetail.badges.coopMax', { max: maxPlayers })
-    : t('gameDetail.badges.coop')
-  return (
-    <div className="gdetail__players gdetail__coop" role="img" aria-label={text} title={text}>
-      <span className="gdetail__coop-label">{t('gameDetail.badges.coopLabel')}</span>
-      <Users className="gdetail__players-icon" aria-hidden="true" />
-    </div>
-  )
-}
-
-/**
  * How the game is played (lib/controls.ts): a controller (full or partial support, Steam's categories; every console
  * game; also full controller with full mouse and keyboard), VR, touch (a pointing hand), a light gun, all of them (layers), else
  * keyboard and mouse. The word above its icon, left of the players badge.
@@ -1259,7 +1263,7 @@ function ControlsBadge({ game }: { game: Game }): ReactElement {
       aria-label={controls.text}
       title={controls.text}
     >
-      <span className="gdetail__coop-label">{controls.label}</span>
+      <span className="gdetail__badge-label">{controls.label}</span>
       {icon}
     </div>
   )

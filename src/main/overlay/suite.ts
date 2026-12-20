@@ -89,6 +89,12 @@ export interface OverlaySuiteDeps {
     /** Every running process (the memory cleanup decides from it what it may trim). */
     processes?(): Promise<import('../launcher/process-monitor').ProcessInfo[]>
   }
+  /**
+   * Close the running game for the overlay's Close game, when something other than the launcher started it and closes
+   * it more gently (a PeerParty split-screen session: its copies get time to save). Absent or answering null: the
+   * launcher's stop.
+   */
+  stopGame?(gameId: string): Promise<boolean> | null
   events: EventBus
   log: (name: string) => Logger
   userData: string
@@ -596,7 +602,7 @@ export function createOverlaySuite(deps: OverlaySuiteDeps): OverlaySuite {
       const running = deps.launcher.running()
       if (!running) return false
       await overlay.close({ refocus: false })
-      return deps.launcher.stop(running.gameId)
+      return deps.stopGame?.(running.gameId) ?? deps.launcher.stop(running.gameId)
     },
     performance,
     memory,

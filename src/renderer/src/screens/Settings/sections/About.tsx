@@ -52,12 +52,6 @@ function credits(t: Translate): Credit[] {
       text: t('settingsAbout.credits.xboxWake')
     },
     {
-      id: 'nucleus',
-      name: 'Nucleus Co-op',
-      url: 'https://github.com/jeremybris/PlayOut-CoOp',
-      text: t('settingsAbout.credits.nucleus')
-    },
-    {
       id: 'peerparty',
       name: 'PeerParty',
       url: PEERPARTY_REPO_URL,

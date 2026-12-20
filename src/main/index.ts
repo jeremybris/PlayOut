@@ -49,7 +49,6 @@ import { createHandlers } from './ipc/handlers'
 import { createWebViewer } from './web-viewer/viewer'
 import { registerIpc } from './ipc/register'
 import { createLauncher } from './launcher'
-import { createCoopService } from './coop/coop-service'
 import { createPeerPartyService } from './peerparty/service'
 import { createPeerPartyOverlay } from './peerparty/overlay'
 import { DATA_DIR_NAME } from './peerparty/prefs'
@@ -67,6 +66,7 @@ import { createDiagLog } from './diag-log'
 import { rendererLabels, startMemoryLog } from './memory-log'
 import { isAppUrl } from './util/app-origin'
 import { sweepOrphanTmpFiles } from './store/tmp-sweep'
+import { removeCoopLeftovers, windowsDriveRoots } from './store/coop-leftovers'
 import { createLogger, initLogger, logFilePath, mirrorLogTo } from './logger'
 import { compressedPowerShellArgs, runElevated, runProcess } from './emulator-setup/run'
 import { createHostFirewall } from './streaming/firewall'
@@ -353,6 +353,22 @@ async function main(cli: CliOptions): Promise<void> {
         )
     })
   }, 20_000).unref()
+  // Nucleus Co-op was removed: its handler pack and engine folder (<userData>\coop) and the instance folders it made
+  // on other drives go to the Recycle Bin once (store/coop-leftovers.ts), a little after the start.
+  if (!cli.mock)
+    setTimeout(() => {
+      const coopLog = createLogger('coop-removed')
+      void windowsDriveRoots()
+        .then((driveRoots) =>
+          removeCoopLeftovers({
+            userData,
+            driveRoots,
+            trashItem: (path) => shell.trashItem(path),
+            log: coopLog
+          })
+        )
+        .catch((err) => coopLog.warn('Nucleus Co-op leftovers were not cleaned up', err))
+    }, 25_000).unref()
   // logs/memory.log: PlayOut's own processes' memory every 5 minutes and when a game starts or ends (memory-log.ts).
   const memoryLog = startMemoryLog({
     log: createDiagLog(join(userData, 'logs', 'memory.log')),
@@ -792,6 +808,8 @@ async function main(cli: CliOptions): Promise<void> {
   )
   const overlay = createOverlaySuite({
     settings,
+    // Close game on a PeerParty split-screen session closes PeerParty's window first, so every copy can save.
+    stopGame: (gameId) => peerParty.stop(gameId),
     // Settings › Controls › On-screen keyboard: Windows' touch keyboard (else osk.exe), over any game.
     showKeyboard: () => void showTouchKeyboard().catch(() => undefined),
     library,
@@ -887,22 +905,6 @@ async function main(cli: CliOptions): Promise<void> {
     log: createLogger('music')
   })
 
-  // Co-Op (Nucleus Co-op split-screen): the helper ships unpacked beside the app (resources\coop).
-  const coop = createCoopService({
-    library,
-    settings,
-    events,
-    launcher,
-    userData,
-    helperDir: join(
-      app.getAppPath().replace(/app\.asar$/, 'app.asar.unpacked'),
-      'resources',
-      'coop'
-    ),
-    log: createLogger('coop')
-  })
-  coop.kick()
-
   // PeerParty (LAN play, main/peerparty): downloaded into userDataPeerParty the first time a game is started with it.
   const peerParty = createPeerPartyService({
     library,
@@ -924,8 +926,6 @@ async function main(cli: CliOptions): Promise<void> {
     helper: createIngameHelper({ log: createLogger('peerparty'), dir: ingameDir }),
     whileGameRuns: (work) => overlay.whileGameRuns(work)
   })
-  // The handler pack is needed for the Nucleus Co-Op filter and badges: fetched by itself when missing, then weekly.
-  if (!cli.mock) coop.startAutoDownload()
 
   // Recompilations (ARCHITECTURE.md §4.14): the catalogs load ~20 s after start and then daily; the start-up update
   // check of installed recompilations runs right after, then the ones set to update automatically are updated.
@@ -1473,7 +1473,6 @@ async function main(cli: CliOptions): Promise<void> {
       localPlayers.kick()
       steamTags.kick()
       steamScreenshots.kick()
-      coop.kick()
       recomp.kick()
       ps3Updates.kick()
     }
@@ -1797,7 +1796,6 @@ async function main(cli: CliOptions): Promise<void> {
       imageCache,
       steamScreenshots,
       system,
-      coop,
       peerParty,
       peerPartyOverlay,
       recomp,
@@ -2059,7 +2057,6 @@ async function main(cli: CliOptions): Promise<void> {
     metadata.dispose()
     ratings.dispose()
     localPlayers.dispose()
-    coop.dispose()
     peerParty.dispose()
     recomp.dispose()
     vrMods.dispose()

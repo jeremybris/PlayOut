@@ -1,11 +1,11 @@
 import type { Game } from '@shared/types'
 import { t } from '../i18n'
 import { hltbBucketOf, hltbHours } from './hltb'
-import { localPlayersShown, MAX_LOCAL_PLAYERS } from './localPlayers'
+import { localPlayersShown } from './localPlayers'
 
 /**
- * Filters > Local Multiplayer: "All Local Multiplayer" (Steam's local multiplayer tags, and every Nucleus Co-Op game),
- * then the player counts (shown as a controller with the number above it), then Nucleus Co-Op (the tab's `coop`).
+ * Filters > Local Multiplayer: "All Local Multiplayer" (Steam's local multiplayer tags), then the player counts (shown
+ * as a controller with the number above it).
  */
 export const LOCAL_ALL = 'local-all'
 
@@ -90,6 +90,23 @@ export const LAN_PARTY = {
   }
 } as const
 
+/**
+ * Split-screen: the games the game page offers PeerParty split-screen for. PeerParty's split-screen copies join each
+ * other over the same LAN hook, so these are L.A.N. Party's games, matched by the same ids main sends. Old tabs that
+ * had Nucleus Co-op's choice on have this one instead (main/store/settings-schema.ts).
+ */
+export const SPLIT_SCREEN = {
+  id: 'split-screen',
+  get label(): string {
+    return t('lib.players.splitScreen')
+  }
+} as const
+
+/** The choices matched by main's PeerParty list (TabCardFilters.lanParty), not by a game's metadata. */
+export function isPeerPartyChoice(id: string): boolean {
+  return id === LAN_PARTY.id || id === SPLIT_SCREEN.id
+}
+
 /** The choices this version knows (a tab saved with one since dropped, such as '1', loses it). */
 export function knownLocalMultiplayerIds(ids: readonly string[]): string[] {
   const renamed = ids.map((id) => RENAMED_PLAYER_BANDS[id] ?? id)
@@ -98,13 +115,14 @@ export function knownLocalMultiplayerIds(ids: readonly string[]): string[] {
       id === LOCAL_ALL ||
       PLAYER_BANDS.some((b) => b.id === id) ||
       LOCAL_LENGTH_CHOICES.some((c) => c.id === id) ||
-      id === LAN_PARTY.id
+      isPeerPartyChoice(id)
   )
 }
 
 export function localMultiplayerLabel(id: string): string {
   if (id === LOCAL_ALL) return t('lib.players.all')
   if (id === LAN_PARTY.id) return LAN_PARTY.label
+  if (id === SPLIT_SCREEN.id) return SPLIT_SCREEN.label
   return (
     PLAYER_BANDS.find((b) => b.id === id)?.label ??
     LOCAL_LENGTH_CHOICES.find((c) => c.id === id)?.label ??
@@ -112,17 +130,9 @@ export function localMultiplayerLabel(id: string): string {
   )
 }
 
-/**
- * Most players on one PC: LaunchBox's count (the game page's players badge), or the Nucleus Co-Op handler's when it
- * is larger or LaunchBox has none (a Co-Op game plays split-screen on one PC).
- */
+/** Most players on one PC: LaunchBox's count (the game page's players badge). */
 export function localPlayerCount(game: Pick<Game, 'metadata'>): number | undefined {
-  const launchbox = localPlayersShown(game.metadata)
-  const coop = game.metadata.coop?.maxPlayers
-  const handler =
-    typeof coop === 'number' && coop >= 1 && coop <= MAX_LOCAL_PLAYERS ? coop : undefined
-  if (launchbox === undefined) return handler
-  return handler === undefined ? launchbox : Math.max(launchbox, handler)
+  return localPlayersShown(game.metadata)
 }
 
 /** Steam says the game is played together on one PC (one of LOCAL_MULTIPLAYER_TAGS). */
@@ -135,9 +145,9 @@ export function hasLocalMultiplayerTag(game: Pick<Game, 'metadata'>): boolean {
  * id: All Local Multiplayer and that How Long To Beat length).
  */
 export function matchesLocalMultiplayer(game: Pick<Game, 'metadata'>, id: string): boolean {
-  if (id === LOCAL_ALL) return hasLocalMultiplayerTag(game) || !!game.metadata.coop
+  if (id === LOCAL_ALL) return hasLocalMultiplayerTag(game)
   // By main's list of ids (lib/libraryFilter.ts), not by metadata.
-  if (id === LAN_PARTY.id) return false
+  if (isPeerPartyChoice(id)) return false
   const length = LOCAL_LENGTH_CHOICES.find((c) => c.id === id)
   if (length) {
     const bucket = hltbBucketOf(hltbHours(game))

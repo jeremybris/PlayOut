@@ -66,40 +66,6 @@
     "both": "Compatibilidad total con mando y con ratón y teclado",
     "all": "Compatible con VR, compatibilidad total con mando y con ratón y teclado"
   },
-  "coop": {
-    "layouts": {
-      "fullScreen": "Una por pantalla",
-      "stacked": "Apiladas",
-      "sideBySide": "Lado a lado"
-    },
-    "descriptions": {
-      "fullScreen": "un jugador por pantalla",
-      "stacked": "apiladas arriba y abajo",
-      "sideBySide": "lado a lado",
-      "grid": "una cuadrícula de {grid}"
-    },
-    "monitors": {
-      "fullScreen": "pantalla completa",
-      "main": "monitor principal: {layout}",
-      "second": "segundo monitor: {layout}",
-      "third": "tercer monitor: {layout}",
-      "fourth": "cuarto monitor: {layout}",
-      "numbered": "monitor {number}: {layout}"
-    },
-    "risks": {
-      "steamless": "Steamless (quita el DRM de Steam)",
-      "smartsteamemu": "SmartSteamEmu (un emulador de Steam)",
-      "eac": "una forma de saltarse Easy Anti-Cheat",
-      "list": "{first} y {last}"
-    },
-    "bar": {
-      "name": "Descargas de Co-Op",
-      "listing": "Listando los handlers de Co-Op…",
-      "downloading": "Descargando handlers de Co-Op · {done} de {total}",
-      "reading": "Leyendo handlers de Co-Op · {done} de {total}",
-      "tools": "Descargando las herramientas de Co-Op · {done} de {total} MB"
-    }
-  },
   "credentials": {
     "igdbNeedsSecret": "IGDB está desactivado hasta que también escribas el secreto de cliente: en la consola de desarrolladores de Twitch, abre la aplicación, pulsa New Secret y cópialo aquí.",
     "igdbNeedsId": "IGDB está desactivado hasta que también escribas el ID de cliente: aparece en la consola de desarrolladores de Twitch bajo el nombre de la aplicación.",
@@ -281,7 +247,6 @@
     },
     "allGames": "Todos",
     "settings": "Ajustes",
-    "coop": "Co-Op",
     "recomp": "Recompilaciones",
     "favorites": "Favoritos",
     "hidden": "Ocultos",
@@ -314,7 +279,8 @@
     "party": "Juegos de fiesta",
     "so": "Juegos en pareja",
     "lanParty": "L.A.N. Party",
-    "all": "Multijugador local"
+    "all": "Multijugador local",
+    "splitScreen": "Pantalla dividida"
   },
   "eras": {
     "present": "{year}-actualidad",

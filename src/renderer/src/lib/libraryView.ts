@@ -82,7 +82,6 @@ export function limitedChoiceCount(filters: FilterChoiceInput): number {
     (filters.online?.length ?? 0) +
     Number(filters.hidden) +
     Number(filters.favorites) +
-    Number(!!filters.coop) +
     Number(!!filters.recomp) +
     (filters.custom?.length ?? 0)
   )
@@ -104,7 +103,6 @@ interface FilterChoiceInput {
   online?: readonly string[]
   hidden: boolean
   favorites: boolean
-  coop?: boolean
   recomp?: boolean
   developers?: readonly string[]
   publishers?: readonly string[]

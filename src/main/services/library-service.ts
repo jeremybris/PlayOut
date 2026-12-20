@@ -1199,7 +1199,7 @@ export class LibraryService {
     return game
   }
 
-  /** Remove one metadata field (a Co-Op handler that no longer fits the game); quiet: no `library:changed`. */
+  /** Remove one metadata field (a recompilation that no longer fits the game, a stale flag); quiet: no `library:changed`. */
   clearMetadataField(
     id: string,
     key: keyof GameMetadata,

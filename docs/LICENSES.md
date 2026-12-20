@@ -154,35 +154,19 @@ Store and platform logos drawn in the UI come from the `simple-icons` package (C
 depict remain trademarks of their respective owners and are used only to identify the platform a game
 belongs to. "Segoe UI Variable" is the system typeface of Windows 11 and is not bundled.
 
-## Co-Op (Nucleus Co-op)
-
-Co-Op runs Nucleus Co-op handlers through **PlayOut Co-Op** (`resources\coop\PlayOutCoop.exe` and the files beside
-it), a separate program licensed under the **GNU General Public License v3**, built from the Nucleus Co-op engine
-(https://github.com/SplitScreen-Me/splitscreenme-nucleus, GPL-3; original author Lucas Assis, Nucleus Co-op by
-ZeroFox and the SplitScreen.Me team and contributors). Its complete source code, licence text and list of changes are
-at https://github.com/jeremybris/PlayOut-CoOp; the licence text and README are also in `resources\coop`. PlayOut
-itself contains none of that code: it starts the separate program and exchanges files and text with it.
-
-Not shipped with PlayOut, and downloaded only on the user's request:
-
-- **Handlers** (community-written scripts, each the work of its author): from the Google Drive folder the user
-  chose and the Nucleus Co-op hub (https://hub.splitscreen.me/), kept unmodified on the user's PC.
-- **Nucleus Co-op's tools** (the official release from GitHub, the first time Co-Op is used): Nucleus's hook DLLs
-  (GPL-3), ProtoInput (MIT, © 2021 Ilyaki), EasyHook (MIT), the Goldberg Steam emulator (LGPL-3), x360ce (LGPL-3),
-  SDL2 (zlib) and third-party utilities under their own terms (XInput Plus, Steamless, SmartSteamEmu, ForceBindIP and
-  others listed in the release's `utils\Credits.txt`). Some handlers use tools that remove DRM or bypass anti-cheat;
-  PlayOut asks before using them for a game.
-
 ## PeerParty
 
-LAN play (the game page's PeerParty square) starts games through **PeerParty**
-(https://github.com/MaximumFreak/PeerParty), licensed under the **MIT License**, © 2026 PeerParty contributors. It is
-not shipped with PlayOut and PlayOut contains none of its code: `peerparty.exe` is downloaded at run time from the
-project's latest GitHub release, the first time the user starts a game with it, and used only after it matches the
-release's published SHA-256 checksum (and GitHub's own digest of the file). The licences of the software built into
+LAN play and split-screen (the game page's PeerParty and Split-screen squares) start games through **PeerParty**
+(https://github.com/MaximumFreak/PeerParty), licensed under the **MIT License**, © 2026 PeerParty contributors (its
+`vendor/retour` is BSD-2-Clause and its Photon hook code BSD-3-Clause, as its README says). It is not shipped with
+PlayOut and PlayOut contains none of its code: `peerparty.exe` on Windows, or `PeerParty-Linux-SteamOS.AppImage` on
+Linux, is downloaded at run time from the project's newest GitHub release that is not a draft or the nightly build
+(2.0 betas included), the first time the user starts a game with it, and used only after it matches the release's
+published SHA-256 checksum (and GitHub's own digest of the file). The licences of the software built into
 it are listed in the release's `THIRD-PARTY-NOTICES.md`
 (https://github.com/MaximumFreak/PeerParty/releases/latest). PlayOut runs it unmodified, in its portable mode, with
-its settings and data in PlayOut's data folder (`%APPDATA%\PlayOut\PeerParty`).
+its settings and data in PlayOut's data folder (`%APPDATA%\PlayOut\PeerParty`, or PlayOut's folder under
+`~/.config` on Linux).
 
 ## Emulators
 

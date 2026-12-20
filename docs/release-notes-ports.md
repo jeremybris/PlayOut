@@ -23,7 +23,7 @@ The same application as on Windows, with the Windows parts replaced:
   brightness), power mode, sleep / restart / shut down, start with the system.
 
 Not in the Linux build: EA App, Battle.net, Ubisoft Connect and Xbox (no Linux clients), one-click emulator setup,
-Nucleus Co-op, the Upgrade menu (DLSS, OptiScaler, compression), recompilations, VR mods, streaming between PCs,
+the Upgrade menu (DLSS, OptiScaler, compression), recompilations, VR mods, streaming between PCs,
 ROM conversion, the in-game overlay and the Windows power tools. Details: `docs/LINUX.md`.
 
 ## Android
@@ -41,7 +41,7 @@ of Windows:
 - System bar and quick panel: battery, network, volume, brightness, shortcuts into Android's settings.
 - Controller, touch and remote; can be chosen as the home screen.
 
-Windows-only features (the PC stores, Co-Op, upgrades, recompilations, VR mods, streaming, the overlay,
+Windows-only features (the PC stores, PeerParty, upgrades, recompilations, VR mods, streaming, the overlay,
 RetroAchievements sign-in) are left out. Details: `android/README.md`.
 
 ## Notes

@@ -12,8 +12,6 @@ import {
 
 const game = (meta: Record<string, unknown>): Game => ({ metadata: meta }) as unknown as Game
 const players = (max: number): Game => game({ localPlayers: { max } })
-const coop = (maxPlayers?: number): Game =>
-  game({ coop: { archive: 'a.nc', gameName: 'G', maxPlayers, matchedBy: 'steam', updatedAt: '' } })
 
 describe('Local Multiplayer filter', () => {
   it('lists the player counts in order', () => {
@@ -23,10 +21,8 @@ describe('Local Multiplayer filter', () => {
     expect(localMultiplayerLabel('5+')).toBe('5+ Players')
   })
 
-  it('counts players from LaunchBox, else the Co-Op handler, the larger of the two', () => {
+  it('counts players from LaunchBox', () => {
     expect(localPlayerCount(players(2))).toBe(2)
-    expect(localPlayerCount(coop(4))).toBe(4)
-    expect(localPlayerCount(game({ localPlayers: { max: 2 }, coop: { maxPlayers: 4 } }))).toBe(4)
     // Online player counts (more than eight) are not local.
     expect(localPlayerCount(players(32))).toBeUndefined()
     expect(localPlayerCount(game({}))).toBeUndefined()
@@ -42,12 +38,10 @@ describe('Local Multiplayer filter', () => {
     expect(matchesLocalMultiplayer(players(5), '5+')).toBe(true)
     expect(matchesLocalMultiplayer(players(8), '5+')).toBe(true)
     expect(matchesLocalMultiplayer(players(4), '5+')).toBe(false)
-    // A Nucleus Co-Op game counts by its handler's players.
-    expect(matchesLocalMultiplayer(coop(4), '3-4')).toBe(true)
     expect(matchesLocalMultiplayer(game({}), '2')).toBe(false)
   })
 
-  it("'All Local Multiplayer' takes Steam's local tags and every Nucleus Co-Op game", () => {
+  it("'All Local Multiplayer' takes Steam's local tags", () => {
     for (const tag of [
       '4 Player Local',
       'Co-op Campaign',
@@ -62,7 +56,6 @@ describe('Local Multiplayer filter', () => {
     expect(
       matchesLocalMultiplayer(game({ steamTags: { tags: ['Online Co-Op'] } }), LOCAL_ALL)
     ).toBe(false)
-    expect(matchesLocalMultiplayer(coop(), LOCAL_ALL)).toBe(true)
     expect(matchesLocalMultiplayer(players(4), LOCAL_ALL)).toBe(false)
   })
 })
@@ -93,10 +86,7 @@ describe('Party Games and S.O. Games', () => {
     // No HLTB time: neither.
     expect(matchesLocalMultiplayer(local(), 'party')).toBe(false)
     expect(matchesLocalMultiplayer(local(), 'so')).toBe(false)
-    // A Nucleus Co-Op game counts as local multiplayer; a short single-player game does not.
-    expect(matchesLocalMultiplayer(game({ ...coop().metadata, hltb: { main: 2 } }), 'party')).toBe(
-      true
-    )
+    // A short single-player game is not a party game.
     expect(matchesLocalMultiplayer(game({ hltb: { main: 2 } }), 'party')).toBe(false)
   })
 })
@@ -107,5 +97,10 @@ describe('saved choices', () => {
     expect(knownLocalMultiplayerIds(['party', 'so'])).toEqual(['party', 'so'])
     expect(knownLocalMultiplayerIds(['lan-party'])).toEqual(['lan-party'])
     expect(localMultiplayerLabel('lan-party')).toBe('L.A.N. Party')
+    expect(knownLocalMultiplayerIds(['split-screen', 'lan-party'])).toEqual([
+      'split-screen',
+      'lan-party'
+    ])
+    expect(localMultiplayerLabel('split-screen')).toBe('Split-screen')
   })
 })

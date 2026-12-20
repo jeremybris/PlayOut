@@ -78,6 +78,22 @@ describe('PeerParty tab', () => {
     expect(none).not.toContain('Invite everyone')
   })
 
+  it("shows a split-screen session's players and PeerParty's keys, with no LAN state or invite", () => {
+    const html = tab({
+      active: true,
+      gameTitle: 'Spelunky 2',
+      lan: 'off',
+      mode: 'split',
+      splitPlayers: 3
+    })
+    expect(html).toContain('Split-screen: 3 players on this PC')
+    expect(html).toContain('Ctrl+Alt+L')
+    expect(html).toContain('Shift+Tab')
+    expect(html).not.toContain('LAN play is off')
+    expect(html).not.toContain('Invite everyone')
+    expect(tab({ active: true, lan: 'off', mode: 'split' })).toContain('Split-screen on this PC')
+  })
+
   it('has the words for each answer', () => {
     expect(playersText(on)).toBe('Players of this game on your network: 2')
     expect(playersText({ ...on, players: 0 })).toBeNull()

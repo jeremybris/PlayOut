@@ -16,8 +16,8 @@ export interface HostCaps {
   manualGames: boolean
   /** One-click download and set-up of emulators (they are Windows builds). */
   emulatorSetup: boolean
-  /** Nucleus Co-op split screen. */
-  coop: boolean
+  /** PeerParty: LAN play and split-screen (it downloads peerparty.exe on Windows, its AppImage on Linux). */
+  peerParty: boolean
   /** DLSS swapping, OptiScaler, game compression (the Upgrade menu). */
   upgrades: boolean
   /** Native PC recompilations of console games. */
@@ -65,7 +65,7 @@ const WINDOWS: HostCaps = {
   storeAccounts: true,
   manualGames: true,
   emulatorSetup: true,
-  coop: true,
+  peerParty: true,
   upgrades: true,
   recomp: true,
   vrMods: true,
@@ -88,8 +88,9 @@ const WINDOWS: HostCaps = {
 
 /**
  * Linux desktop: Steam is read natively; Epic and GOG are read from Heroic Games Launcher (the Linux client for both).
- * EA App, Battle.net, Ubisoft Connect and the Xbox app have no Linux client. The Windows-only tools (Nucleus Co-op,
- * DLSS swapping, recompilation builds, the overlay's injected helpers) are left out.
+ * EA App, Battle.net, Ubisoft Connect and the Xbox app have no Linux client. PeerParty (LAN play and split-screen)
+ * runs through its Linux AppImage, which starts Windows games through Proton / Wine itself. The Windows-only tools
+ * (DLSS swapping, recompilation builds, the overlay's injected helpers) are left out.
  */
 const LINUX: HostCaps = {
   platform: 'linux',
@@ -97,7 +98,7 @@ const LINUX: HostCaps = {
   storeAccounts: true,
   manualGames: true,
   emulatorSetup: false,
-  coop: false,
+  peerParty: true,
   upgrades: false,
   recomp: false,
   vrMods: false,
@@ -125,7 +126,7 @@ const ANDROID: HostCaps = {
   storeAccounts: false,
   manualGames: false,
   emulatorSetup: false,
-  coop: false,
+  peerParty: false,
   upgrades: false,
   recomp: false,
   vrMods: false,

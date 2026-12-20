@@ -53,6 +53,59 @@ describe('buildPeerPartyCommand', () => {
   })
 })
 
+describe('buildPeerPartyCommand split-screen', () => {
+  const game = {
+    source: 'manual' as const,
+    externalId: 'x',
+    installDir: 'D:\\Game',
+    launch: { kind: 'exec' as const, file: 'D:\\Game\\Game.exe', args: ['-windowed'] }
+  }
+  const split = (players: number, keyboardMouse: boolean): string[] =>
+    buildPeerPartyCommand({
+      ...base,
+      gameExe: 'D:\\Game\\Game.exe',
+      game,
+      env: {},
+      split: { players, keyboardMouse }
+    }).args
+
+  it('puts every split-screen option before the game and its arguments', () => {
+    expect(split(3, false)).toEqual([
+      '--log-dir',
+      base.logsDir,
+      '--copy-saves',
+      '--split-screen',
+      '--instances',
+      '3',
+      '--inputs',
+      'auto',
+      '--no-kbm',
+      '--stagger',
+      'smart',
+      'D:\\Game\\Game.exe',
+      '-windowed'
+    ])
+  })
+
+  it('keeps the keyboard and mouse for player 1 when a player has no controller', () => {
+    const args = split(2, true)
+    expect(args).not.toContain('--no-kbm')
+    expect(args.slice(args.indexOf('--instances'), args.indexOf('--instances') + 2)).toEqual([
+      '--instances',
+      '2'
+    ])
+  })
+
+  it('never names a player, a layout or a room (PeerParty picks the layout itself)', () => {
+    for (const args of [split(2, true), split(16, false)]) {
+      expect(args).not.toContain('--player')
+      expect(args).not.toContain('--layout')
+      expect(args).not.toContain('--room')
+      expect(args.indexOf('--split-screen')).toBeLessThan(args.indexOf('D:\\Game\\Game.exe'))
+    }
+  })
+})
+
 describe('peerPartyFailure', () => {
   it("reads PeerParty's last error line", () => {
     expect(peerPartyFailure('noise\r\npeerparty: Steam is not running\r\n')).toBe(

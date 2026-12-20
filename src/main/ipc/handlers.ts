@@ -46,7 +46,6 @@ import type { UpdateService } from '../updates'
 import { loginItemPath } from '../util/paths'
 import { isAutostartEnabled, setAutostart } from '../system/linux-autostart'
 import type { ApiHandlers } from './register'
-import type { CoopService } from '../coop/coop-service'
 import type { PeerPartyService } from '../peerparty/service'
 import type { PeerPartyOverlay } from '../peerparty/overlay'
 import type { RecompService } from '../recomp/service'
@@ -92,7 +91,6 @@ export interface AppServices {
   installSizes: InstallSizeService
   installs: InstallService
   updates: UpdateService
-  coop: CoopService
   /** PeerParty: LAN play for eligible installed games, and the overlay's PeerParty tile (main/peerparty). */
   peerParty: PeerPartyService
   /** The overlay's PeerParty tab: LAN status, players and the LAN invite (main/peerparty/overlay.ts). */
@@ -170,6 +168,13 @@ const POWER_MODES = ['efficiency', 'balanced', 'performance'] as const
 const SETTINGS_PAGES = ['bluetooth', 'wifi', 'sound', 'display', 'power', 'gamepad'] as const
 
 const idSchema = z.string().min(1).max(500)
+/** playWithPeerParty's options: LAN play, or split-screen with the controllers counted by the game page. */
+const peerPartyPlaySchema = z
+  .object({
+    mode: z.enum(['lan', 'split']),
+    pads: z.number().int().min(0).max(64).optional()
+  })
+  .strict()
 /** The main window's resume state (shared/types.ts ParkResumeState): only pages that open again from their ids. */
 const parkResumeSchema = z.object({
   modals: z
@@ -283,28 +288,7 @@ export const userPatchSchema = z.object({
         .strict()
         .nullable()
         .optional(),
-      playlist: z.array(z.string().min(1).max(1024)).max(2000).nullable().optional(),
-      coop: z
-        .object({
-          exePath: pathSchema.optional(),
-          players: z.number().int().min(1).max(64).optional(),
-          layout: z
-            .enum([
-              'FullScreen',
-              'DualHorizontal',
-              'DualVertical',
-              'FourPlayers',
-              'SixPlayers',
-              'EightPlayers',
-              'SixteenPlayers'
-            ])
-            .optional(),
-          devices: z.array(z.string().min(1).max(300)).max(64).optional(),
-          risksAccepted: z.boolean().optional()
-        })
-        .strict()
-        .nullable()
-        .optional()
+      playlist: z.array(z.string().min(1).max(1024)).max(2000).nullable().optional()
     })
     .optional()
 })
@@ -1108,39 +1092,16 @@ export function createHandlers(s: AppServices): ApiHandlers {
       const failure = await shell.openPath(await s.convert.placeFolder(which))
       if (failure) throw new Error(failure)
     },
-    getCoopStatus() {
-      return s.coop.status()
-    },
-    downloadCoopHandlers() {
-      return s.coop.downloadHandlers()
-    },
-    getCoopPlan(gameId) {
-      return s.coop.plan(idSchema.parse(gameId))
-    },
-    async playCoop(gameId) {
-      const id = idSchema.parse(gameId)
-      // An upgrade may be rewriting the game's files: Co-Op waits until it ends, like Play.
-      if (s.upgrades.busyFor(id)) throw new Error(upgradeRunningMessage(tMain))
-      return s.coop.play(id)
-    },
-    async stopCoop(gameId) {
-      s.coop.stop(idSchema.parse(gameId))
-    },
-    removeCoopHandler(gameId) {
-      return s.coop.removeHandler(idSchema.parse(gameId))
-    },
-    isCoopHandlerExtracted(gameId) {
-      return s.coop.handlerExtracted(idSchema.parse(gameId))
-    },
     // --- PeerParty (main/peerparty) -----------------------------------------
     peerPartyStatus(gameId) {
       return s.peerParty.status(idSchema.parse(gameId))
     },
-    async playWithPeerParty(gameId) {
+    async playWithPeerParty(gameId, options) {
       const id = idSchema.parse(gameId)
+      const play = peerPartyPlaySchema.parse(options ?? { mode: 'lan' })
       // An upgrade may be rewriting the game's files: PeerParty waits until it ends, like Play.
       if (s.upgrades.busyFor(id)) throw new Error(upgradeRunningMessage(tMain))
-      return s.peerParty.play(id)
+      return s.peerParty.play(id, play)
     },
     peerPartyCompatible() {
       return s.peerParty.compatible()

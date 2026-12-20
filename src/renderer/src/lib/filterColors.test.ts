@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'fs'
 import { join } from 'path'
 import { describe, expect, it } from 'vitest'
-import { LOCAL_LENGTH_CHOICES, LAN_PARTY, PLAYER_BANDS } from './localMultiplayer'
+import { LOCAL_LENGTH_CHOICES, LAN_PARTY, PLAYER_BANDS, SPLIT_SCREEN } from './localMultiplayer'
 import { CONTROLS_FILTERS } from './controls'
 import { CUSTOM_FILTER_ICONS } from '@shared/custom-filters'
 import {
@@ -69,9 +69,8 @@ describe('Filters icon colours', () => {
   })
 
   it('colours every Local Multiplayer, Online Multiplayer and Controls choice', () => {
-    for (const c of [...LOCAL_LENGTH_CHOICES, LAN_PARTY, ...PLAYER_BANDS])
+    for (const c of [...LOCAL_LENGTH_CHOICES, LAN_PARTY, SPLIT_SCREEN, ...PLAYER_BANDS])
       expect(LOCAL_COLORS[c.id], c.id).toBeDefined()
-    expect(LOCAL_COLORS['nucleus-coop']).toBeDefined()
     for (const c of CONTROLS_FILTERS) expect(CONTROLS_COLORS[c.id], c.id).toBeDefined()
     expect(Object.keys(ONLINE_COLORS).sort()).toEqual(
       ['coop', 'esports', 'mmo', 'pvp', 'team', 'versus'].sort()

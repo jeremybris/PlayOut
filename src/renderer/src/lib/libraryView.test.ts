@@ -301,8 +301,7 @@ describe('Filters menu choices', () => {
     expect(
       filterChoiceCount({ ...none, eras: ['y-1990-2000', 'y-2020-2025'], favorites: true })
     ).toBe(3)
-    expect(filterChoiceCount({ ...none, coop: true, favorites: true })).toBe(2)
-    expect(filterChoiceCount({ ...none, coop: true, recomp: true, favorites: true })).toBe(3)
+    expect(filterChoiceCount({ ...none, recomp: true, favorites: true })).toBe(2)
     // Platform and PC count once each, however many are picked.
     expect(
       filterChoiceCount({

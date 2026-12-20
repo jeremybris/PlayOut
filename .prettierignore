@@ -1,6 +1,5 @@
 out
 dist
-coop-helper
 ps5pkg-helper
 metadata-relay/.wrangler
 metadata-relay/package-lock.json

@@ -1,4 +1,4 @@
-import { ArrowBigUp, Network, Sparkles, Users } from 'lucide-react'
+import { ArrowBigUp, Columns2, Network, Sparkles } from 'lucide-react'
 import type { ReactElement, RefObject } from 'react'
 import { useFocusableControl } from '../../hooks/useFocusableControl'
 import { useT } from '../../i18n'
@@ -7,26 +7,26 @@ import { cx } from '../../lib/cx'
 import {
   FEATURE_FOCUS,
   FEATURE_SLOTS as SLOTS,
-  type CoopFeature,
   type Features,
   type PeerPartyFeature,
   type RecompFeature,
+  type SplitScreenFeature,
   type UpgradeFeature
 } from './features'
 
 export interface FeatureGridProps extends Features {
-  /** Play is disabled (the game is running, or its install has just finished): Co-Op and PeerParty wait as well. */
+  /** Play is disabled (the game is running, or its install has just finished): PeerParty waits as well. */
   playDisabled: boolean
 }
 
 /**
- * The four-square grid right of Play: Recompilation, Upgrade, Co-Op and PeerParty, top left to bottom right. A
+ * The four-square grid right of Play: Recompilation and Upgrade on top, Split-screen and PeerParty (LAN play) below. A
  * feature the game does not have leaves its square empty (not focusable, so navigation passes over it); a game with
  * none of them shows no grid at all. Right from Play enters it on the last square used, else the first one there.
  */
 export function FeatureGrid(props: FeatureGridProps): ReactElement | null {
   const t = useT()
-  const { recomp, upgrade, coop, peerParty, playDisabled } = props
+  const { recomp, upgrade, splitScreen, peerParty, playDisabled } = props
   const first = SLOTS.find((slot) => !!props[slot])
   const { ref, focusKey } = useFocusable<object, HTMLDivElement>({
     focusKey: FEATURE_FOCUS.features,
@@ -47,7 +47,11 @@ export function FeatureGrid(props: FeatureGridProps): ReactElement | null {
       >
         {recomp ? <RecompSquare recomp={recomp} /> : empty}
         {upgrade ? <UpgradeSquare upgrade={upgrade} gridRef={ref} /> : empty}
-        {coop ? <CoopSquare coop={coop} disabled={playDisabled} /> : empty}
+        {splitScreen ? (
+          <SplitScreenSquare splitScreen={splitScreen} disabled={playDisabled} />
+        ) : (
+          empty
+        )}
         {peerParty ? <PeerPartySquare peerParty={peerParty} disabled={playDisabled} /> : empty}
       </div>
     </FocusContext.Provider>
@@ -123,42 +127,6 @@ function UpgradeSquare({
 }
 
 /**
- * Co-Op (two people): starts the game in Nucleus Co-op split-screen. While a session is being prepared it pulses and
- * a press does nothing (it stays focusable, so focus does not drop off the bar).
- */
-function CoopSquare({ coop, disabled }: { coop: CoopFeature; disabled: boolean }): ReactElement {
-  const t = useT()
-  const { ref, props } = useFocusableControl<HTMLButtonElement>({
-    focusKey: FEATURE_FOCUS.coop,
-    onPress: () => {
-      if (!coop.busy) coop.onPress()
-    },
-    disabled,
-    scroll: false
-  })
-  return (
-    <button
-      ref={ref}
-      type="button"
-      className={cx(
-        'gdetail__feature',
-        'gdetail__coop-square',
-        coop.busy && 'gdetail__feature--busy'
-      )}
-      disabled={disabled}
-      aria-label={
-        coop.busy ? t('gameDetail.features.coopStarting') : t('gameDetail.features.coopPlay')
-      }
-      aria-busy={coop.busy || undefined}
-      title={t('gameDetail.features.coopTitle')}
-      {...props}
-    >
-      <Users aria-hidden="true" />
-    </button>
-  )
-}
-
-/**
  * PeerParty (network tree): starts the game through PeerParty for LAN play. Pulses while PeerParty downloads, is
  * checked or starts the game; accent-filled while this game runs through it.
  */
@@ -196,6 +164,50 @@ function PeerPartySquare({
       {...props}
     >
       <Network aria-hidden="true" />
+    </button>
+  )
+}
+
+/**
+ * Split-screen (two columns): starts several copies of the game on this PC through PeerParty, one player per
+ * controller. Pulses while PeerParty downloads, is checked or starts the copies; accent-filled while this game runs in
+ * split-screen.
+ */
+function SplitScreenSquare({
+  splitScreen,
+  disabled
+}: {
+  splitScreen: SplitScreenFeature
+  disabled: boolean
+}): ReactElement {
+  const t = useT()
+  const { ref, props } = useFocusableControl<HTMLButtonElement>({
+    focusKey: FEATURE_FOCUS.splitScreen,
+    onPress: () => {
+      if (!splitScreen.busy) splitScreen.onPress()
+    },
+    disabled,
+    scroll: false
+  })
+  const title =
+    splitScreen.label ?? t('gameDetail.features.splitTitle', { count: splitScreen.players })
+  return (
+    <button
+      ref={ref}
+      type="button"
+      className={cx(
+        'gdetail__feature',
+        'gdetail__splitscreen',
+        splitScreen.running && 'gdetail__feature--accent',
+        splitScreen.busy && 'gdetail__feature--busy'
+      )}
+      disabled={disabled}
+      aria-label={t('gameDetail.features.splitPlay')}
+      aria-busy={splitScreen.busy || undefined}
+      title={title}
+      {...props}
+    >
+      <Columns2 aria-hidden="true" />
     </button>
   )
 }

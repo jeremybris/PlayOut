@@ -180,16 +180,6 @@ function meta(m: MetaInput): GameMetadata {
     // LaunchBox's MaxPlayers: the top of the mock's range ("1-4" -> 4).
     const max = Number.parseInt(m.players.split('-').pop() ?? '', 10)
     if (max > 0) result.localPlayers = { max, launchboxId: 1, updatedAt: daysAgo(3) }
-    // A Nucleus Co-op handler for every multiplayer game of the mock (the Co-Op badge and button).
-    if (max >= 2)
-      result.coop = {
-        archive: 'handler-mock-v1.nc',
-        gameName: m.dev[0] ?? 'Mock game',
-        maxPlayers: max,
-        keyboard: true,
-        matchedBy: 'exe',
-        updatedAt: daysAgo(3)
-      }
   }
   if (m.hltb)
     result.hltb = {

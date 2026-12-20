@@ -163,8 +163,12 @@ export interface MockFlags {
   recompConflict: boolean
   /** `recomp=pinned`: Doom64EX+ starts pinned to its older release (Change version / Back to latest). */
   recompPinned: boolean
-  /** `peerparty=1` (with `overlay=1`): the game running under the overlay preview runs through PeerParty (its tile). */
+  /**
+   * `peerparty=1` (with `overlay=1`): the game running under the overlay preview runs through PeerParty (its tile);
+   * `peerparty=split`: the same in split-screen with 3 players.
+   */
   peerParty?: boolean
+  peerPartySplit?: boolean
   /** `friends=empty|private|nokey`: the overlay's Friends tab with no friends or one of its errors (mock/friends.ts). */
   friends?: MockFriendsMode
   /** `igdb=rejected`: Twitch refused the saved IGDB credentials (the toast, and the IGDB row of Settings › Metadata). */
@@ -215,7 +219,8 @@ export function readMockFlags(search?: string): MockFlags {
     overlay: params.get('overlay') === '1',
     recompConflict: params.get('recomp') === 'conflict',
     recompPinned: params.get('recomp') === 'pinned',
-    peerParty: params.get('peerparty') === '1',
+    peerParty: params.get('peerparty') === '1' || params.get('peerparty') === 'split',
+    peerPartySplit: params.get('peerparty') === 'split' || undefined,
     friends: friendsMode(params.get('friends')),
     igdbRejected: params.get('igdb') === 'rejected' || undefined,
     queuePaused: params.get('paused') === '1' || undefined,
@@ -861,11 +866,8 @@ export function createMockApi(options: MockOptions = {}): PlayOutApi {
     return { ok: false, error }
   }
 
-  let coopHandlers = 0
   let convertStatus: ConvertStatus = { tool: null, downloading: null, running: false, items: [] }
   const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
-  let coopTools = false
-  const coopExtracted = new Set<string>()
 
   function endSession(): void {
     if (!running) return
@@ -1355,7 +1357,8 @@ export function createMockApi(options: MockOptions = {}): PlayOutApi {
     now
   })
 
-  // PeerParty (mock/peerparty.ts): installed multiplayer PC games without competitive tags or anti-cheat get LAN play.
+  // PeerParty (mock/peerparty.ts): installed multiplayer PC games without competitive tags or anti-cheat get LAN play
+  // and split-screen.
   const peerParty = createPeerPartyMock({
     emitter,
     games,
@@ -1371,6 +1374,7 @@ export function createMockApi(options: MockOptions = {}): PlayOutApi {
     },
     runningGameId: () => running?.gameId ?? null,
     startWithSession: flags.overlay && flags.peerParty,
+    ...(flags.peerPartySplit ? { startSplit: true } : {}),
     log
   })
 
@@ -2511,7 +2515,7 @@ ${apiKey}`
     },
     ...metadataCloud.api,
 
-    // --- Co-Op ------------------------------------------------------------------
+    // --- Convert ----------------------------------------------------------------
     async getConvertStatus() {
       return convertStatus
     },
@@ -2577,100 +2581,6 @@ ${apiKey}`
     },
     async openConvertPlace(need) {
       log(`openConvertPlace: ${need}`)
-    },
-    async getCoopStatus() {
-      return {
-        handlers: coopHandlers,
-        games: [...games.values()].filter((g) => g.metadata.coop).length,
-        busy: false,
-        toolsReady: coopTools,
-        helperReady: true
-      }
-    },
-    async downloadCoopHandlers() {
-      const total = 896
-      for (let done = 0; done <= total; done += 64) {
-        emitter.emit('coop:progress', { stage: 'download', done: Math.min(done, total), total })
-        await delay(120)
-      }
-      emitter.emit('coop:progress', { stage: 'download', done: 0, total: 0 })
-      coopHandlers = total
-      log('downloadCoopHandlers: 896 handlers')
-      return api.getCoopStatus()
-    },
-    async getCoopPlan(gameId) {
-      const game = requireGame(gameId)
-      const coop = game.metadata.coop
-      const devices = [
-        { id: 'xinput:0', kind: 'xinput' as const, index: 0, name: 'Xbox Wireless Controller' },
-        { id: 'xinput:1', kind: 'xinput' as const, index: 1, name: 'Xbox Wireless Controller' },
-        ...(settings.library.coopKeyboardMouse
-          ? [{ id: 'kb', kind: 'keyboard' as const, name: 'Keyboard and mouse' }]
-          : [])
-      ]
-      const setup = game.user.coop
-      const players = Math.min(
-        setup?.players ?? devices.length,
-        coop?.maxPlayers ?? 4,
-        devices.length
-      )
-      const exe = `C:\\Games\\${game.title.replace(/[^\w ]/g, '')}\\game.exe`
-      const layout =
-        setup?.layout ??
-        (players <= 2
-          ? settings.library.coopTwoPlayerLayout === 'sideBySide'
-            ? ('DualVertical' as const)
-            : ('DualHorizontal' as const)
-          : ('FourPlayers' as const))
-      return {
-        gameId,
-        exePath: setup?.exePath ?? exe,
-        exeChoices: [exe],
-        players,
-        maxPlayers: coop?.maxPlayers ?? 4,
-        layout,
-        devices,
-        assigned: (setup?.devices ?? devices.map((d) => d.id)).slice(0, players),
-        screens: [{ index: 0, primary: true, bounds: { x: 0, y: 0, width: 1920, height: 1080 } }],
-        monitors: [{ index: 0, layout, players }],
-        problem: coop ? null : 'No Co-Op handler.',
-        risks: coop?.risks ?? []
-      }
-    },
-    async playCoop(gameId) {
-      const game = requireGame(gameId)
-      emitter.emit('coop:session', { gameId, state: 'preparing', message: 'Getting Co-Op ready…' })
-      if (!coopTools) {
-        for (let done = 0; done <= 97; done += 16) {
-          emitter.emit('coop:progress', { stage: 'tools', done: done * 1e6, total: 97e6 })
-          await delay(150)
-        }
-        emitter.emit('coop:progress', { stage: 'tools', done: 0, total: 0 })
-        coopTools = true
-      }
-      emitter.emit('coop:session', { gameId, state: 'starting', message: 'Starting 2 players…' })
-      await delay(600)
-      coopExtracted.add(gameId)
-      const result = await api.launchGame(gameId)
-      if (!result.ok) {
-        emitter.emit('coop:session', {
-          gameId,
-          state: 'error',
-          message: result.error?.message ?? 'Could not start'
-        })
-        throw new Error(result.error?.message ?? 'Could not start')
-      }
-      emitter.emit('coop:session', { gameId, state: 'running' })
-      log(`playCoop ${game.title}`)
-    },
-    async stopCoop(gameId) {
-      emitter.emit('coop:session', { gameId, state: 'ended', message: 'stopped' })
-    },
-    async removeCoopHandler(gameId) {
-      coopExtracted.delete(gameId)
-    },
-    async isCoopHandlerExtracted(gameId) {
-      return coopExtracted.has(gameId)
     },
     async checkForUpdates() {
       if (updateStatus.state !== 'idle' && updateStatus.state !== 'up-to-date')

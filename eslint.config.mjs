@@ -11,7 +11,6 @@ export default defineConfig(
       '**/node_modules',
       '**/dist',
       '**/out',
-      'coop-helper/**',
       'ps5pkg-helper/**',
       '.claude/**',
       'metadata-relay/.wrangler/**',

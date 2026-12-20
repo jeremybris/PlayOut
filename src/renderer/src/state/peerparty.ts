@@ -1,8 +1,10 @@
-// PeerParty (LAN play, main/peerparty) in the renderer: which games the game page offers it for, PeerParty's download /
-// check / start progress, the game running through it now and the games Filters > L.A.N. Party shows. Main sends
-// 'peerparty:status', 'peerparty:progress', 'peerparty:session' and 'peerparty:compatible'.
+// PeerParty (LAN play and split-screen, main/peerparty) in the renderer: which games the game page offers it for,
+// PeerParty's download / check / start progress, the game running through it now and the games Filters > L.A.N. Party
+// and Split-screen show (the same list). Main sends 'peerparty:status', 'peerparty:progress', 'peerparty:session' and
+// 'peerparty:compatible'.
 import type {
   PeerPartyCompatible,
+  PeerPartyMode,
   PeerPartyProgress,
   PeerPartySession,
   PeerPartyStatus
@@ -14,21 +16,15 @@ import { useEffect } from 'react'
 import { create } from 'zustand'
 import { api } from '../api/client'
 import { t } from '../i18n'
+import { ipcErrorMessage } from '../lib/ipcError'
 import { displayTitle } from '../lib/library'
+import { isPeerPartyChoice } from '../lib/localMultiplayer'
+import { connectedPadIds, countControllers, waitForPads } from '../lib/padCount'
 import { createLog } from '../lib/log'
 import { useUiStore } from './ui'
 import { useUpgradesStore } from './upgrades'
 
 const log = createLog('peerparty')
-
-/**
- * An IPC error's own message, without Electron's "Error invoking remote method '…': Error: " prefix (as state/coop.ts
- * does; not imported from there, because that module listens for Co-Op events as soon as it loads, also in the overlay).
- */
-function ipcErrorMessage(err: unknown): string {
-  const message = err instanceof Error ? err.message : String(err)
-  return message.replace(/^Error invoking remote method '[^']*': (Error: )?/, '')
-}
 
 /** The progress key of a download that is not tied to one game. */
 const ANY_GAME = '*'
@@ -203,12 +199,12 @@ export function useLanPartyIds(
 }
 
 /**
- * The L.A.N. Party ids for a check made outside the Library (state/libraryShown.ts): main's list once asked for, else
+ * The L.A.N. Party (and Split-screen) ids for a check made outside the Library (state/libraryShown.ts): main's list once asked for, else
  * the games whose status is known to offer PeerParty, while the list is asked of main for next time.
  */
 export function lanPartyIdsNow(players: readonly string[]): ReadonlySet<string> | undefined {
   const { lanParty, status } = usePeerPartyStore.getState()
-  if (lanParty || !players.includes('lan-party')) return lanParty?.ids
+  if (lanParty || !players.some(isPeerPartyChoice)) return lanParty?.ids
   startPeerPartyEvents()
   api
     .peerPartyCompatible()
@@ -223,14 +219,30 @@ export function lanPartyIdsNow(players: readonly string[]): ReadonlySet<string> 
   )
 }
 
-/** PeerParty's progress for the game (or a download of PeerParty not tied to any game) while it is at work. */
-export function usePeerPartyProgress(gameId: string): PeerPartyProgress | null {
+/**
+ * PeerParty's progress for the game (or a download of PeerParty not tied to any game) while it is at work. With `mode`,
+ * only a start in that mode counts (the LAN square does not pulse while split-screen starts); a progress that names
+ * no mode counts for both.
+ */
+export function usePeerPartyProgress(
+  gameId: string,
+  mode?: PeerPartyMode
+): PeerPartyProgress | null {
   return usePeerPartyStore((s) => {
+    const fits = (p: PeerPartyProgress | undefined): boolean =>
+      peerPartyBusy(p) && (!mode || !p!.mode || p!.mode === mode)
     const own = s.progress[gameId]
-    if (peerPartyBusy(own)) return own!
+    if (fits(own)) return own!
     const any = s.progress[ANY_GAME]
-    return peerPartyBusy(any) ? any! : null
+    return fits(any) ? any! : null
   })
+}
+
+/** The mode of a session (one from before split-screen has none: LAN). */
+export function sessionMode(
+  session: Pick<PeerPartySession, 'mode'> | null | undefined
+): PeerPartyMode {
+  return session?.mode ?? 'lan'
 }
 
 /** The game running through PeerParty now, or null. */
@@ -239,23 +251,55 @@ export function usePeerPartySession(): PeerPartySession | null {
   return usePeerPartyStore((s) => s.session)
 }
 
-/** Start the game through PeerParty (main downloads or updates PeerParty first, then starts the game with it). */
-export function startPeerParty(game: Game): void {
+/** Games whose split-screen start waits for a controller press now (a second press of the square does nothing). */
+const waitingForPads = new Set<string>()
+
+/**
+ * Start the game through PeerParty (main downloads or updates PeerParty first, then starts the game with it): LAN play,
+ * or split-screen with one player per controller connected now (main makes it 2 at least and the game's maximum at
+ * most, and keeps the keyboard and mouse for player 1 when a player has no controller). Chromium shows no pad until a
+ * controller button was pressed in this window, so with none shown split-screen first asks for a press (waitForPads).
+ */
+export function startPeerParty(game: Game, mode: PeerPartyMode = 'lan'): void {
   const toast = useUiStore.getState().toast
   if (useUpgradesStore.getState().progress[game.id]?.state === 'running') {
     toast(upgradeRunningMessage(t), 'error')
     return
   }
   const title = displayTitle(game)
-  toast(t('state.peerparty.startingGame', { title }))
-  api
-    .playWithPeerParty(game.id)
-    .then((result) => {
-      if (!result.ok)
-        toast(result.error?.message || t('state.peerparty.startFailed', { title }), 'error', 8000)
-    })
-    .catch((err) => {
-      log.error('playWithPeerParty failed', err)
-      toast(ipcErrorMessage(err) || t('state.peerparty.startFailed', { title }), 'error', 8000)
-    })
+  const start = (pads: number): void => {
+    toast(
+      mode === 'split'
+        ? t('state.peerparty.startingSplit', { title })
+        : t('state.peerparty.startingGame', { title })
+    )
+    if (mode === 'split') log.info(`split-screen for ${title}: ${pads} controller(s) connected`)
+    api
+      .playWithPeerParty(game.id, mode === 'split' ? { mode, pads } : { mode })
+      .then((result) => {
+        if (!result.ok)
+          toast(result.error?.message || t('state.peerparty.startFailed', { title }), 'error', 8000)
+      })
+      .catch((err) => {
+        log.error('playWithPeerParty failed', err)
+        toast(ipcErrorMessage(err) || t('state.peerparty.startFailed', { title }), 'error', 8000)
+      })
+  }
+  if (mode !== 'split') {
+    start(0)
+    return
+  }
+  const ids = connectedPadIds()
+  if (ids.length) {
+    start(countControllers(ids))
+    return
+  }
+  if (waitingForPads.has(game.id)) return
+  waitingForPads.add(game.id)
+  toast(t('state.peerparty.pressController'), 'info', 6000)
+  log.info(`split-screen for ${title}: no controller shown yet, waiting for a press`)
+  void waitForPads()
+    .then((found) => start(countControllers(found)))
+    .catch(() => start(0))
+    .finally(() => waitingForPads.delete(game.id))
 }

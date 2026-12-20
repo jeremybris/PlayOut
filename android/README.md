@@ -33,7 +33,8 @@ to emulators; Android games work without it.
 These exist only where Windows does, and their menus are left out on Android:
 
 - The PC stores (Steam, Epic, GOG, EA, Battle.net, Ubisoft, Xbox), their accounts, installs and achievements.
-- Nucleus Co-op, PeerParty, the Upgrade menu (DLSS, OptiScaler, compression), recompilations, VR mods, Convert.
+- PeerParty (LAN play and split-screen: it has no Android build), the Upgrade menu (DLSS, OptiScaler, compression),
+  recompilations, VR mods, Convert.
 - Streaming (hosting with Sunshine, playing with Moonlight) and the Emulation folder sync between PCs.
 - PlayOut installing and updating emulators: on Android they come from an app store.
 - The in-game overlay and home button, power profiles, sleep and shut down (Android's own).

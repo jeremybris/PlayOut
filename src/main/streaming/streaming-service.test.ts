@@ -4479,7 +4479,6 @@ describe('Library tabs sync with paired computers', () => {
         online: [],
         hidden: false,
         favorites: false,
-        coop: false,
         recomp: false
       },
       sort: 'title-asc',

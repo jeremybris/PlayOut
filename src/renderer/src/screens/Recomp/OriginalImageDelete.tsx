@@ -7,7 +7,7 @@ import { SelectField } from '../../components/SelectField'
 import { useT } from '../../i18n'
 import { cx } from '../../lib/cx'
 import { createLog } from '../../lib/log'
-import { ipcErrorMessage } from '../../state/coop'
+import { ipcErrorMessage } from '../../lib/ipcError'
 import {
   initialDeleteChoice,
   recompDeleteOptions,

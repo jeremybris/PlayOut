@@ -6,7 +6,7 @@ import type {
 import { create } from 'zustand'
 import { api } from '../api/client'
 import { createLog } from '../lib/log'
-import { ipcErrorMessage } from './coop'
+import { ipcErrorMessage } from '../lib/ipcError'
 import { showEventToast, type EventToast } from './ui'
 
 const log = createLog('metadata-cloud')

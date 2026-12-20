@@ -67,7 +67,7 @@ Portuguese).
 - **One word for one thing.** Pick a term for each idea (Settings, controller, the overlay, Home button, delete,
   select) and use it in every file, so a path such as "Settings › System" names the screen the player lands on.
   Mixing regional variants is the usual slip. The Spanish files use Spain's Spanish: Ajustes, mando, ratón, añadir,
-  pulsar, el PC, superposición, botón Home, handler (Nucleus Co-Op). A Latin American version can go in its own
+  pulsar, el PC, superposición, botón Home. A Latin American version can go in its own
   `es-419` folder; PlayOut then picks it for Windows' es-419 and Steam's `latam` (other regions such as es-MX
   still go to `es`).
 - **Brand and product names stay**: PlayOut, Steam, Xbox, RetroAchievements, Dynamic TDP, Bluetooth and the like.

@@ -25,6 +25,7 @@ import { CONTROLS_FILTERS, controlsFilterLabel } from '../../lib/controls'
 import {
   LOCAL_ALL,
   LAN_PARTY,
+  SPLIT_SCREEN,
   LOCAL_LENGTH_CHOICES,
   localMultiplayerLabel,
   PLAYER_BANDS
@@ -32,7 +33,6 @@ import {
 import { ONLINE_CHOICES, onlineMultiplayerLabel } from '../../lib/onlineMultiplayer'
 import { GENRE_COLORS } from '../../lib/filterColors'
 import {
-  COOP_CHOICE,
   controlsChoiceIcon,
   customChoiceIcon,
   difficultyChoiceIcon,
@@ -144,10 +144,7 @@ export interface FiltersPillProps {
    */
   controlsOptions: readonly string[]
   onControls: (controls: string[]) => void
-  /**
-   * Filters > Local Multiplayer: 'local-all' and player counts (lib/localMultiplayer.ts); with `coop` (its Nucleus
-   * Co-Op choice) a game matching any of them shows.
-   */
+  /** Filters > Local Multiplayer: 'local-all' and player counts (lib/localMultiplayer.ts); a game matching any shows. */
   players: readonly string[]
   onPlayers: (players: string[]) => void
   /** Filters > Online Multiplayer: 'online-all', 'coop', 'pvp' (lib/onlineMultiplayer.ts); empty = any. */
@@ -159,9 +156,6 @@ export interface FiltersPillProps {
   favorites: boolean
   onFavorites: (favorites: boolean) => void
   favoriteCount: number
-  /** Filters > Nucleus Co-Op: only games with a Co-Op handler (split-screen through Nucleus Co-op). */
-  coop: boolean
-  onCoop: (coop: boolean) => void
   /** Filters > Recompilations: only games with a recompilation available (the UP button beside Play). */
   recomp: boolean
   onRecomp: (recomp: boolean) => void
@@ -238,24 +232,24 @@ const playersOptions = (t: Translate): readonly Option[] => [
     label: choice.label,
     icon: localChoiceIcon(choice.id)
   })),
-  // The games PeerParty is offered for, with the game page's PeerParty square's icon.
+  // The games PeerParty is offered for, with the game page's PeerParty square's icon; then the same games for
+  // split-screen, with the split-screen square's icon.
   {
     value: LAN_PARTY.id,
     label: LAN_PARTY.label,
     icon: localChoiceIcon(LAN_PARTY.id)
+  },
+  {
+    value: SPLIT_SCREEN.id,
+    label: SPLIT_SCREEN.label,
+    icon: localChoiceIcon(SPLIT_SCREEN.id)
   },
   // The player counts: their picture (a controller with the number) as the icon, then the words ("2-4 Players").
   ...PLAYER_BANDS.map((band) => ({
     value: band.id,
     label: band.label,
     icon: localChoiceIcon(band.id)
-  })),
-  // With the game page's Co-Op square's icon.
-  {
-    value: COOP_CHOICE,
-    label: t('library.filters.nucleusCoop'),
-    icon: localChoiceIcon(COOP_CHOICE)
-  }
+  }))
 ]
 
 const sizeOptions = (t: Translate): readonly Option[] => [
@@ -473,8 +467,6 @@ function FiltersMenu(props: FiltersMenuProps): ReactElement {
     favorites,
     onFavorites,
     favoriteCount,
-    coop,
-    onCoop,
     recomp,
     onRecomp,
     recompCount,
@@ -778,13 +770,6 @@ function FiltersMenu(props: FiltersMenuProps): ReactElement {
           localMultiplayerLabel,
           onPlayers
         )
-        if (coop)
-          rows.push({
-            key: 'players:' + COOP_CHOICE,
-            label: t('library.filters.coop'),
-            hint: t('library.filters.localMultiplayer'),
-            remove: () => onCoop(false)
-          })
       },
       online: () =>
         add(
@@ -965,9 +950,7 @@ function FiltersMenu(props: FiltersMenuProps): ReactElement {
                   players: subRow(
                     'players',
                     t('library.filters.localMultiplayer'),
-                    pickedText(t, coop ? [...players, COOP_CHOICE] : players, (id) =>
-                      id === COOP_CHOICE ? t('library.filters.coop') : localMultiplayerLabel(id)
-                    )
+                    pickedText(t, players, localMultiplayerLabel)
                   ),
                   online: subRow(
                     'online',
@@ -1152,12 +1135,10 @@ function FiltersMenu(props: FiltersMenuProps): ReactElement {
           kind="players"
           label={t('library.filters.localMultiplayer')}
           style={sub.style}
-          picked={coop ? [...players, COOP_CHOICE] : players}
+          picked={players}
           full={full}
           options={options.players}
-          onPick={(value) =>
-            value === COOP_CHOICE ? onCoop(!coop) : onPlayers(toggleChoice(players, value))
-          }
+          onPick={(value) => onPlayers(toggleChoice(players, value))}
           onClose={closeSub}
           onCloseAll={onClose}
           restoreFocus={!sub.clearing}

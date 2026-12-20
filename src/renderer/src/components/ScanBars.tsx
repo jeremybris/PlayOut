@@ -11,15 +11,13 @@ import {
   sizeScanBar,
   type ScanBar
 } from '../lib/scanBars'
-import { coopScanBar } from '../lib/coop'
-import { useCoopStore } from '../state/coop'
 import { useLibraryStore } from '../state/library'
 import { usePs3UpdateStore } from '../state/ps3Updates'
 
 /**
  * The background passes' progress along the bottom edge of the window, one thin bar each, stacked: the game art
  * downloads, the install-size scan, the review scores, the HowLongToBeat times, the Steam screenshots, LaunchBox's player counts, the
- * Co-Op downloads and the emulator setup. While any shows, the Library's bottom band and the button hints move up by their height
+ * PS3 updates and the emulator setup. While any shows, the Library's bottom band and the button hints move up by their height
  * (--scan-bar-h on <html>), so they cover nothing.
  */
 export function ScanBars(): ReactElement | null {
@@ -31,7 +29,6 @@ export function ScanBars(): ReactElement | null {
   const artScan = useLibraryStore((s) => s.artScan)
   const hostSync = useLibraryStore((s) => s.hostSync)
   const emulatorSetup = useLibraryStore((s) => s.emulatorSetup)
-  const coopProgress = useCoopStore((s) => s.progress)
   const ps3Update = usePs3UpdateStore((s) => s.current)
   const bars = [
     emulatorSetupBar(emulatorSetup),
@@ -42,8 +39,7 @@ export function ScanBars(): ReactElement | null {
     ratingsScanBar(ratingsScan),
     hltbScanBar(hltbScan),
     screenshotsScanBar(screenshotsScan),
-    playersScanBar(playersScan),
-    coopScanBar(coopProgress)
+    playersScanBar(playersScan)
   ].filter((b): b is ScanBar => b !== null)
   const count = bars.length
   useEffect(() => {

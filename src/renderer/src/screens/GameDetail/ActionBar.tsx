@@ -35,9 +35,9 @@ import {
   FEATURE_FOCUS,
   featuresWaitForPlay,
   presentFeatures,
-  type CoopFeature,
   type PeerPartyFeature,
   type RecompFeature,
+  type SplitScreenFeature,
   type UpgradeFeature
 } from './features'
 import { PlayersStat } from './PlayersStat'
@@ -78,7 +78,7 @@ export const PLAY_FOCUS_KEY = 'detail:play'
 /** Focus key of the ACHIEVEMENTS stat (the achievements list returns focus to it). */
 export const ACHIEVEMENTS_FOCUS_KEY = 'detail:achievements'
 
-/** Focus keys of the bar's controls; the four-square grid's (features, recomp, upgrade, coop, peerParty) come from features.ts. */
+/** Focus keys of the bar's controls; the four-square grid's (features, recomp, upgrade, peerParty) come from features.ts. */
 const BAR_FOCUS = {
   play: PLAY_FOCUS_KEY,
   playMenu: 'detail:play-menu',
@@ -101,11 +101,6 @@ export interface ActionBarProps {
   achievementsOpen: boolean
   onPlay: () => void
   /**
-   * Co-Op (Nucleus Co-op split-screen): set for a game with a Co-Op handler; the bottom-left square of the grid right
-   * of Play (FeatureGrid). `busy` while a Co-Op session is being prepared.
-   */
-  coop?: CoopFeature
-  /**
    * Upgrades (PC games, main upgrades/): the sparkles square (top right of the grid), opening the Upgrade menu
    * anchored to the grid. `open` while that menu is shown.
    */
@@ -118,6 +113,8 @@ export interface ActionBarProps {
   recomp?: RecompFeature
   /** PeerParty (main/peerparty): LAN play for an eligible installed game; the bottom-right square of the grid. */
   peerParty?: PeerPartyFeature
+  /** Split-screen through PeerParty for the same games; the bottom-left square of the grid. */
+  splitScreen?: SplitScreenFeature
   /**
    * The game's recompilation stands in for it (its game file is gone: shared/recomp-play recompInPlaceOf): Play is
    * shown, and starts it, even though the game is not installed.
@@ -173,7 +170,7 @@ export interface ActionBarProps {
 
 /**
  * The dark strip along the bottom of the detail panel (design 3.4): Play split button, the four-square grid of the
- * game's extra features (Recompilation, Upgrade, Co-Op, PeerParty: FeatureGrid), play-time and
+ * game's extra features (Recompilation, Upgrade, Split-screen, PeerParty: FeatureGrid), play-time and
  * achievement stats, a divider, the three HowLongToBeat stats and the pen (Edit) / gauge / star icon buttons.
  * For a game that is not installed the Play part is an Install button of the same size (or a "Not
  * installed" chip when no store client can install it), and while an install is tracked it becomes a
@@ -193,10 +190,10 @@ export function ActionBar({
   menuOpen,
   achievementsOpen,
   onPlay,
-  coop,
   recomp,
   upgrade,
   peerParty,
+  splitScreen,
   playsRecomp,
   onInstall,
   queued: queuedProp,
@@ -395,7 +392,7 @@ export function ActionBar({
       sizeOnButton ?? '',
       failure ?? '',
       queueNote ?? '',
-      presentFeatures({ recomp, upgrade, coop, peerParty }),
+      presentFeatures({ recomp, upgrade, splitScreen, peerParty }),
       presentSteamLinks(game)
     ].join('|')
   )
@@ -540,7 +537,7 @@ export function ActionBar({
       <FeatureGrid
         recomp={recomp}
         upgrade={upgrade}
-        coop={coop}
+        splitScreen={splitScreen}
         peerParty={peerParty}
         playDisabled={featuresWaitForPlay({
           running,

@@ -233,6 +233,23 @@ describe('overlayStatus', () => {
   })
 })
 
+describe('overlayStatus in split-screen', () => {
+  it('says how many players share this PC, with no LAN state from the board', () => {
+    const split = session({ mode: 'split', players: 3 })
+    const live = { live: true, players: 5 }
+    expect(overlayStatus({ session: split, target: {}, board: live, now: 1_000_000 })).toEqual({
+      active: true,
+      gameTitle: 'Spelunky 2',
+      lan: 'off',
+      mode: 'split',
+      splitPlayers: 3
+    })
+    expect(
+      overlayStatus({ session: split, target: { gameId: 'g2' }, board: null, now: 1 }).active
+    ).toBe(false)
+  })
+})
+
 describe('the LAN invite', () => {
   it('maps the helper answer to what the tab says', () => {
     expect(inviteResult({ ok: true, taken: true }, true)).toEqual({ result: 'sent' })
@@ -293,6 +310,16 @@ describe('the LAN invite', () => {
     const none = overlay({ ok: true, taken: true }, { current: null })
     expect(await none.o.invite()).toEqual({ result: 'none', message: INVITE_MESSAGES.noSession })
     expect(none.helper.peerPartyInvite).not.toHaveBeenCalled()
+  })
+
+  it('invites no one from a split-screen session (every player is on this PC)', async () => {
+    const split = overlay(
+      { ok: true, taken: true },
+      { current: session({ mode: 'split', players: 2 }) }
+    )
+    expect((await split.o.invite()).result).toBe('none')
+    expect(split.helper.peerPartyInvite).not.toHaveBeenCalled()
+    expect(await split.o.status()).toMatchObject({ active: true, mode: 'split', splitPlayers: 2 })
   })
 
   it('shares one invite between two presses', async () => {

@@ -211,6 +211,15 @@ export function overlayStatus(input: {
 }): PeerPartyOverlayStatus {
   const { session } = input
   if (!session || !peerPartyForOverlay(session, input.target)) return { active: false, lan: 'off' }
+  // Split-screen: every copy is on this PC; the tab says how many and which keys PeerParty takes, no LAN board.
+  if (session.mode === 'split')
+    return {
+      active: true,
+      gameTitle: session.title,
+      lan: 'off',
+      mode: 'split',
+      ...(typeof session.players === 'number' ? { splitPlayers: session.players } : {})
+    }
   const startedAt = Date.parse(session.startedAt)
   const young = Number.isFinite(startedAt) && input.now - startedAt < LAN_STARTING_MS
   const live = input.board?.live === true
@@ -284,7 +293,10 @@ export function createPeerPartyOverlay(deps: PeerPartyOverlayDeps): PeerPartyOve
   }
 
   async function sendInvite(): Promise<PeerPartyInviteResult> {
-    if (!active()) return { result: 'none', message: INVITE_MESSAGES.noSession }
+    const session = active()
+    // A split-screen session's copies are all on this PC: there is no one on the network to invite.
+    if (!session || session.mode === 'split')
+      return { result: 'none', message: INVITE_MESSAGES.noSession }
     try {
       const present = await deps.helper.available()
       if (!present) return inviteResult(null, false)
@@ -308,7 +320,8 @@ export function createPeerPartyOverlay(deps: PeerPartyOverlayDeps): PeerPartyOve
   return {
     async status() {
       const session = active()
-      const board = session ? await readBoard(peersDir, io).catch(() => null) : null
+      const board =
+        session && session.mode !== 'split' ? await readBoard(peersDir, io).catch(() => null) : null
       return overlayStatus({
         session: deps.session(),
         target: deps.overlayState(),

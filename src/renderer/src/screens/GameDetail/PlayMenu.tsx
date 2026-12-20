@@ -17,6 +17,7 @@ import {
   ChevronLeft,
   Cast,
   CircleStop,
+  Columns2,
   Cpu,
   Download,
   ExternalLink,
@@ -30,7 +31,6 @@ import {
   Search,
   Store,
   Trash2,
-  Users,
   Wrench,
   X
 } from 'lucide-react'
@@ -63,7 +63,7 @@ import { useSettingsStore } from '../../state/settings'
 import { useSystemStore } from '../../state/system'
 import { useUiStore } from '../../state/ui'
 import { startWatchedConversion, useConvertStore } from '../../state/convert'
-import { ipcErrorMessage } from '../../state/coop'
+import { ipcErrorMessage } from '../../lib/ipcError'
 import { conversionsForGame, type GameConversion } from '@shared/convert'
 
 const log = createLog('playmenu')
@@ -123,8 +123,6 @@ export interface PlayMenuProps {
   }
   /** Close the whole detail panel (after hiding or removing the game). */
   onCloseDetail: () => void
-  /** Co-Op setup (games with a Co-Op handler). */
-  onCoopSetup?: () => void
   /** Open the Recompilation page (games with a recompilation; the UP button launches it once installed). */
   onRecomp?: () => void
   /** Delete the installed recompilation and the files it built (asks first); only while one is installed. */
@@ -133,6 +131,8 @@ export interface PlayMenuProps {
   onPs3Update?: () => void
   /** An installed Steam game of this PC: turn its DLC on or off (screens/SteamDlc). */
   onManageDlc?: () => void
+  /** A game PeerParty is offered for: start it in split-screen (the grid's bottom-left square does the same). */
+  onSplitScreen?: () => void
   /**
    * Streaming (ARCHITECTURE.md §4.13). `hosts`: the paired hosts the game streams from (a host-only game's own host,
    * or the hosts that also have this PC's game); `session` / `download`: this game's stream and ROM download.
@@ -178,11 +178,11 @@ export function PlayMenu({
   onInstall,
   queue,
   onCloseDetail,
-  onCoopSetup,
   onRecomp,
   onDeleteRecomp,
   onPs3Update,
   onManageDlc,
+  onSplitScreen,
   streaming
 }: PlayMenuProps): ReactElement {
   const t = useT()
@@ -792,6 +792,14 @@ export function PlayMenu({
                       />
                     ))
                   : null}
+                {onSplitScreen ? (
+                  <MenuItem
+                    focusKey={`${MENU_FOCUS_KEY}:split`}
+                    icon={<Columns2 />}
+                    label={t('gameDetail.playMenu.splitScreen')}
+                    onPress={onSplitScreen}
+                  />
+                ) : null}
                 {onRecomp ? (
                   <MenuItem
                     focusKey={`${MENU_FOCUS_KEY}:recomp`}
@@ -822,14 +830,6 @@ export function PlayMenu({
                     icon={<Trash2 />}
                     label={t('gameDetail.playMenu.deleteRecomp')}
                     onPress={onDeleteRecomp}
-                  />
-                ) : null}
-                {onCoopSetup ? (
-                  <MenuItem
-                    focusKey={`${MENU_FOCUS_KEY}:coop`}
-                    icon={<Users />}
-                    label={t('gameDetail.playMenu.coopSetup')}
-                    onPress={onCoopSetup}
                   />
                 ) : null}
                 {conversions.length ? (

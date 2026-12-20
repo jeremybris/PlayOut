@@ -53,13 +53,11 @@ import type {
   SystemStatus,
   UpdateStatus,
   WindowsSettingsPage,
-  CoopPlan,
   DiscoveredHost,
   PairedHost,
   ScreenLibrarySnapshot,
   ScreenRemoteLibrary,
-  StreamingStatus,
-  CoopStatus
+  StreamingStatus
 } from './types'
 import type { ConvertMissing, ConvertNeed, ConvertRequest, ConvertStatus } from './convert'
 import type {
@@ -411,27 +409,17 @@ export interface PlayOutApi {
   /** Close PlayOut, run the downloaded installer and reopen. Rejects while a game is running. */
   installUpdate(): Promise<UpdateStatus>
 
-  // --- Co-Op (Nucleus Co-op split-screen, ARCHITECTURE.md §4.12) ----------------
-  /** How many handlers are downloaded and games matched, and whether the tools and helper are there. */
-  getCoopStatus(): Promise<CoopStatus>
-  /** Download every Co-Op handler (zipped; progress on 'coop:progress'), then match them to the library. */
-  downloadCoopHandlers(): Promise<CoopStatus>
-  /** What Co-Op would do for a game now: exe, players, devices, layout, or why it cannot start. */
-  getCoopPlan(gameId: string): Promise<CoopPlan>
-  /** Start a Co-Op session (progress on 'coop:session'); rejects when it cannot start. */
-  playCoop(gameId: string): Promise<void>
-  /** End the game's Co-Op session (every instance closes, files are restored). */
-  stopCoop(gameId: string): Promise<void>
-  /** Delete the game's extracted handler (the zipped package stays: it is extracted again when played). */
-  removeCoopHandler(gameId: string): Promise<void>
-  /** Whether the game's handler is extracted (Remove Co-Op handler is offered then). */
-  isCoopHandlerExtracted(gameId: string): Promise<boolean>
-
   // --- PeerParty (LAN play, main/peerparty) ---------------------------------------
   /** Whether the game page offers PeerParty; may answer `checking` first, then 'peerparty:status'. */
   peerPartyStatus(gameId: string): Promise<import('./peerparty').PeerPartyStatus>
-  /** Start the game through PeerParty (downloads or updates PeerParty first; progress on 'peerparty:progress'). */
-  playWithPeerParty(gameId: string): Promise<LaunchResult>
+  /**
+   * Start the game through PeerParty (downloads or updates PeerParty first; progress on 'peerparty:progress'): LAN
+   * play by default, or `{ mode: 'split', pads }` for split-screen on this PC with one player per controller.
+   */
+  playWithPeerParty(
+    gameId: string,
+    options?: import('./peerparty').PeerPartyPlayOptions
+  ): Promise<LaunchResult>
   /**
    * Filters > L.A.N. Party: the games PeerParty is offered for. Folders never scanned are then checked in the
    * background, one at a time ('peerparty:status' for each, 'peerparty:compatible' when all are done).
@@ -907,13 +895,6 @@ export const API_METHODS = [
   'openFolders',
   'showTouchKeyboard',
   'getUpdateStatus',
-  'getCoopStatus',
-  'downloadCoopHandlers',
-  'getCoopPlan',
-  'playCoop',
-  'stopCoop',
-  'removeCoopHandler',
-  'isCoopHandlerExtracted',
   'peerPartyStatus',
   'playWithPeerParty',
   'peerPartyCompatible',

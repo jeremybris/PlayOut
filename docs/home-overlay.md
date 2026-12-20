@@ -529,8 +529,13 @@ The PeerParty tab (`src/renderer/src/overlay/PeerPartyTab.tsx`, `peerPartyStore.
 - **When it reads:** `peerPartyOverlay()` only while the tab is open: on open, then every 5 s (`PEERPARTY_POLL_MS`).
 - **Not possible yet:** player names and invites to one player need a newer PeerParty that shares its list of players;
   the tab says so.
+- **Split-screen** (`PeerPartySession.mode === 'split'`): the tab reads no peer board and offers no invite (every
+  player is on this PC); `overlayStatus` answers `mode: 'split'` with `splitPlayers`, and the tab shows "Split-screen:
+  N players on this PC" with PeerParty's own keys (Ctrl+Alt+1-9, Ctrl+Alt+L, Shift+Tab). Close game on such a session
+  asks PeerParty's window to close first so the copies save (`PeerPartyService.stop`, ARCHITECTURE.md §4.12).
 - **Mock:** `src/renderer/src/api/mock/peerparty.ts`; `?mock=1&overlay=1&peerparty=1` runs the overlay's game through
-  PeerParty with LAN play on and 2 players; without it the Friends tab shows.
+  PeerParty with LAN play on and 2 players, `peerparty=split` in split-screen with 3 players; without it the Friends
+  tab shows.
 
 ## Media
 

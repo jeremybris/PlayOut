@@ -112,7 +112,6 @@ type StartScreen =
   | 'library-large'
   | 'library-settings'
   | 'detail'
-  | 'detail-coop'
   | 'detail-install'
   | 'detail-installing'
   | 'addgames'
@@ -131,7 +130,6 @@ function startScreen(): StartScreen | null {
       value === 'library-large' ||
       value === 'library-settings' ||
       value === 'detail' ||
-      value === 'detail-coop' ||
       value === 'detail-install' ||
       value === 'detail-installing' ||
       value === 'addgames' ||
@@ -429,14 +427,6 @@ function useStartScreen(): void {
       case 'library-settings':
         activateTab(LIBRARY_SETTINGS_TAB)
         break
-      case 'detail-coop': {
-        // The first installed game with a Co-Op handler (the Co-Op badge and the Play | Co-Op button).
-        const { games } = useLibraryStore.getState()
-        const first = games.find((g) => g.installed && g.metadata.coop)
-        if (first) openModal({ type: 'detail', gameId: first.id })
-        else log.warn('?screen=detail-coop: no installed game with a Co-Op handler')
-        break
-      }
       case 'detail': {
         // The most recently played game this PC can play (else the most recently added one).
         const { games } = useLibraryStore.getState()

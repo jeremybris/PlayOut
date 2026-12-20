@@ -66,40 +66,6 @@
     "both": "Full controller support and full mouse and keyboard support",
     "all": "VR supported, full controller support and full mouse and keyboard support"
   },
-  "coop": {
-    "layouts": {
-      "fullScreen": "One per screen",
-      "stacked": "Stacked",
-      "sideBySide": "Side by side"
-    },
-    "descriptions": {
-      "fullScreen": "one player per screen",
-      "stacked": "stacked top and bottom",
-      "sideBySide": "side by side",
-      "grid": "a {grid} grid"
-    },
-    "monitors": {
-      "fullScreen": "full screen",
-      "main": "main monitor {layout}",
-      "second": "second monitor {layout}",
-      "third": "third monitor {layout}",
-      "fourth": "fourth monitor {layout}",
-      "numbered": "monitor {number} {layout}"
-    },
-    "risks": {
-      "steamless": "Steamless (removes Steam DRM)",
-      "smartsteamemu": "SmartSteamEmu (a Steam emulator)",
-      "eac": "an Easy Anti-Cheat bypass",
-      "list": "{first} and {last}"
-    },
-    "bar": {
-      "name": "Co-Op downloads",
-      "listing": "Listing the Co-Op handlers…",
-      "downloading": "Downloading Co-Op handlers · {done} of {total}",
-      "reading": "Reading Co-Op handlers · {done} of {total}",
-      "tools": "Downloading the Co-Op tools · {done} of {total} MB"
-    }
-  },
   "credentials": {
     "igdbNeedsSecret": "IGDB is off until the client secret is entered too: on the Twitch developer console, open the application, press New Secret and copy it here.",
     "igdbNeedsId": "IGDB is off until the client ID is entered too: it is shown on the Twitch developer console under the application's name.",
@@ -281,7 +247,6 @@
     },
     "allGames": "All",
     "settings": "Settings",
-    "coop": "Co-Op",
     "recomp": "Recompilations",
     "favorites": "Favorites",
     "hidden": "Hidden",
@@ -314,7 +279,8 @@
     "party": "Party Games",
     "so": "S.O. Games",
     "lanParty": "L.A.N. Party",
-    "all": "Local Multiplayer"
+    "all": "Local Multiplayer",
+    "splitScreen": "Split-screen"
   },
   "eras": {
     "present": "{year}-Present",

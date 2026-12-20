@@ -236,8 +236,8 @@ export interface UpgradesService {
   runUpgrade(gameId: string, action: UpgradeAction): Promise<UpgradeStatus>
   cancelUpgrade(gameId: string): Promise<void>
   /**
-   * The upgrade running for the game now, else null. While one runs it may be rewriting the game's files: Play, Co-Op
-   * and deleting the game are refused meanwhile (UPGRADE_RUNNING_MESSAGE).
+   * The upgrade running for the game now, else null. While one runs it may be rewriting the game's files: Play,
+   * PeerParty and deleting the game are refused meanwhile (UPGRADE_RUNNING_MESSAGE).
    */
   busyFor(gameId: string): UpgradeId | null
   /** Whether an upgrade runs for any game now (Compress games automatically waits meanwhile). */

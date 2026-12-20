@@ -48,7 +48,7 @@ import { useCustomFilters } from '../../state/customFilters'
 import { toggleFocusedFavorite } from '../../state/favorite'
 import { useLibraryStore } from '../../state/library'
 import { useLanPartyIds } from '../../state/peerparty'
-import { LAN_PARTY } from '../../lib/localMultiplayer'
+import { isPeerPartyChoice } from '../../lib/localMultiplayer'
 import {
   activateTab,
   addTab,
@@ -257,11 +257,12 @@ export function LibraryScreen(): ReactElement {
   // Xbox 360 > Xbox > the other PC stores; ROMs of other systems always have a card each), except while searching or
   // with Filters > Platform / PC on: then every copy has its own card, so the PS2 and the Xbox copy can both be found.
   const everyCopy = everyCopyOf(filters)
-  // Local Multiplayer > L.A.N. Party: main's list of the games PeerParty is offered for, asked only while it is on.
+  // Local Multiplayer > L.A.N. Party and Split-screen: main's list of the games PeerParty is offered for, asked only
+  // while either is on.
   const installedCount = useLibraryStore((s) =>
     s.games.reduce((n, g) => (g.installed ? n + 1 : n), 0)
   )
-  const lanParty = useLanPartyIds(filters.players.includes(LAN_PARTY.id), installedCount)
+  const lanParty = useLanPartyIds(filters.players.some(isPeerPartyChoice), installedCount)
   const tabGroups = useMemo(
     () => tabGroupsOf(tabPool, everyCopy, showDuplicates),
     [tabPool, everyCopy, showDuplicates]
@@ -307,7 +308,6 @@ export function LibraryScreen(): ReactElement {
       online: filters.online,
       hidden: filters.hidden,
       favorites: filters.favorites,
-      coop: filters.coop,
       recomp: filters.recomp,
       developers: filters.developers,
       publishers: filters.publishers,
@@ -365,7 +365,6 @@ export function LibraryScreen(): ReactElement {
     filters.genres,
     filters.tags,
     filters.favorites,
-    filters.coop,
     filters.recomp,
     filters.developers,
     filters.publishers,
@@ -415,7 +414,6 @@ export function LibraryScreen(): ReactElement {
   )
   // What Filters > Favorites would show on this tab.
   const favoriteCount = useMemo(() => tabGroups.filter((g) => g.game.favorite).length, [tabGroups])
-  // What Filters > Nucleus Co-Op would show on this tab.
   // What Filters > Recompilations would show on this tab.
   const recompCount = useMemo(() => tabGroups.filter(hasRecomp).length, [tabGroups])
   // What each of Filters > Custom's filters would show on this tab (a card any copy of which is in it).
@@ -677,7 +675,6 @@ export function LibraryScreen(): ReactElement {
   const onPlatforms = useCallback((platforms: string[]) => updateActiveTab({ platforms }), [])
   const onHidden = useCallback((hidden: boolean) => updateActiveTab({ hidden }), [])
   const onFavorites = useCallback((favorites: boolean) => updateActiveTab({ favorites }), [])
-  const onCoop = useCallback((coop: boolean) => updateActiveTab({ coop }), [])
   const onRecomp = useCallback((recomp: boolean) => updateActiveTab({ recomp }), [])
   const onDevelopers = useCallback((developers: string[]) => updateActiveTab({ developers }), [])
   const onPublishers = useCallback((publishers: string[]) => updateActiveTab({ publishers }), [])
@@ -701,7 +698,6 @@ export function LibraryScreen(): ReactElement {
         online: [],
         hidden: false,
         favorites: false,
-        coop: false,
         recomp: false,
         developers: [],
         publishers: [],
@@ -777,8 +773,6 @@ export function LibraryScreen(): ReactElement {
                 favorites={filters.favorites}
                 onFavorites={onFavorites}
                 favoriteCount={favoriteCount}
-                coop={filters.coop}
-                onCoop={onCoop}
                 recomp={filters.recomp}
                 onRecomp={onRecomp}
                 recompCount={recompCount}
@@ -869,8 +863,6 @@ interface LibraryHeaderProps {
   favorites: boolean
   onFavorites: (favorites: boolean) => void
   favoriteCount: number
-  coop: boolean
-  onCoop: (coop: boolean) => void
   recomp: boolean
   onRecomp: (recomp: boolean) => void
   recompCount: number
@@ -934,8 +926,6 @@ const LibraryHeader = memo(function LibraryHeader({
   favorites,
   onFavorites,
   favoriteCount,
-  coop,
-  onCoop,
   recomp,
   onRecomp,
   recompCount,
@@ -1054,8 +1044,6 @@ const LibraryHeader = memo(function LibraryHeader({
           favorites={favorites}
           onFavorites={onFavorites}
           favoriteCount={favoriteCount}
-          coop={coop}
-          onCoop={onCoop}
           recomp={recomp}
           onRecomp={onRecomp}
           recompCount={recompCount}

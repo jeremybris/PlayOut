@@ -1,5 +1,5 @@
-// The services of main/ipc/handlers.ts AppServices that exist only on Windows (store clients and accounts, Nucleus
-// Co-op, DLSS / OptiScaler upgrades, recompilations, VR mods, Sunshine / Moonlight streaming, the in-game overlay,
+// The services of main/ipc/handlers.ts AppServices that exist only on Windows (store clients and accounts, PeerParty,
+// DLSS / OptiScaler upgrades, recompilations, VR mods, Sunshine / Moonlight streaming, the in-game overlay,
 // the installer-based updater...). The shared handlers still call them, so each one answers what "nothing here"
 // looks like on Windows: an empty list, a status that says unavailable, or an error for an action the Android UI
 // does not offer (renderer lib/platform.ts isAndroid hides those entries).
@@ -32,7 +32,6 @@ import type {
 import {
   STORE_SOURCES,
   type AccountStatus,
-  type CoopStatus,
   type EmulatorSetupStatus,
   type ImportOwnedResult,
   type RemoteLibrary,
@@ -109,13 +108,6 @@ export function unsupportedServices(deps: {
       streaming: null
     },
     client: { moonlight: { state: 'missing' }, hosts: [] }
-  }
-  const coop: CoopStatus = {
-    handlers: 0,
-    games: 0,
-    busy: false,
-    toolsReady: false,
-    helperReady: false
   }
   const peerParty = (gameId: string): PeerPartyStatus => ({
     gameId,
@@ -203,10 +195,6 @@ export function unsupportedServices(deps: {
       check: async () => updateStatus,
       download: async () => updateStatus,
       install: async () => updateStatus
-    }),
-    coop: service('Co-Op', {
-      status: async () => coop,
-      handlerExtracted: async () => false
     }),
     peerParty: service('PeerParty', {
       status: async (gameId: string) => peerParty(gameId),

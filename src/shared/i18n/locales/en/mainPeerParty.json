@@ -46,6 +46,9 @@
     "sizeMismatch": "it is {size} bytes, not {expected}",
     "sizeMismatchChecksum": "it is {size} bytes, not {expected}",
     "notWindows": "it is not a Windows program",
-    "checkFailed": "the PeerParty download failed its check: {problems}"
-  }
+    "checkFailed": "the PeerParty download failed its check: {problems}",
+    "notLinux": "it is not a Linux program"
+  },
+  "startingSplit": "Starting split-screen with PeerParty…",
+  "blockedBySystem": "PeerParty could not be started ({code})."
 }

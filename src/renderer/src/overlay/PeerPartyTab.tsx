@@ -3,14 +3,22 @@ import { useEffect, type ReactElement } from 'react'
 import { Button } from '../components/Button'
 import { useT } from '../i18n'
 import { cx } from '../lib/cx'
-import { inviteText, lanWord, peerPartyLimitsNote, playersText } from './peerparty'
+import {
+  inviteText,
+  lanWord,
+  peerPartyLimitsNote,
+  playersText,
+  splitKeys,
+  splitPlayersText
+} from './peerparty'
 import { usePeerPartyOverlayStore } from './peerPartyStore'
 
 /**
  * PeerParty tab (docs/home-overlay.md, "PeerParty"), in Friends' place while the game under the overlay runs through
  * PeerParty: whether LAN play is on, how many players of the game PeerParty sees on the network, and one invite to all
- * of them. PeerParty shares no list of players, so there are no names and no invite to one player. Read when the tab
- * opens and every 5 s while it stays open, never otherwise.
+ * of them. PeerParty shares no list of players, so there are no names and no invite to one player. A split-screen
+ * session shows how many players share this PC and PeerParty's own keys instead (no LAN state, no invite). Read when
+ * the tab opens and every 5 s while it stays open, never otherwise.
  */
 export function PeerPartyTab(): ReactElement {
   const status = usePeerPartyOverlayStore((s) => s.status)
@@ -23,6 +31,22 @@ export function PeerPartyTab(): ReactElement {
 
   if (!status) return <p className="ov-hint">{t('overlay.peerParty.checking')}</p>
   if (!status.active) return <p className="ov-hint">{t('overlay.peerParty.noGame')}</p>
+
+  if (status.mode === 'split')
+    return (
+      <div className="ov-peerparty ov-peerparty--split">
+        <p className="ov-peerparty__status ov-peerparty__status--on">
+          <span className="ov-peerparty__dot" aria-hidden="true" />
+          {splitPlayersText(status)}
+        </p>
+        <ul className="ov-peerparty__keys">
+          {splitKeys().map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+        <p className="ov-hint">{t('overlay.peerParty.splitClose')}</p>
+      </div>
+    )
 
   const players = playersText(status)
   return (

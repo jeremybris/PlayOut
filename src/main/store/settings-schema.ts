@@ -115,8 +115,6 @@ const library = {
   sources: z.record(z.enum(SOURCE_IDS), z.object({ enabled: z.boolean() }).strict()),
   esdeHome: path.nullable(),
   emulationDir: path.nullable(),
-  coopKeyboardMouse: z.boolean(),
-  coopTwoPlayerLayout: z.enum(['stacked', 'sideBySide']),
   trimGames: z.boolean(),
   autoCompressGames: z.boolean(),
   copyPcSaves: z.boolean(),
@@ -228,8 +226,24 @@ function migrateCreatorFilters(raw: unknown): unknown {
     ...(publishers !== undefined ? { publishers } : {})
   }
 }
+/**
+ * The Nucleus Co-Op filter (`coop`, 0.1.42 to 0.9.135) was removed with Nucleus Co-op; PeerParty split-screen took its
+ * place. The filters are `.strict()`, so a saved tab that still carries it would fail and be lost: the key is dropped
+ * first, and a tab that had it on gets Local Multiplayer's Split-screen choice (`players` 'split-screen') instead.
+ */
+const SPLIT_SCREEN_CHOICE = 'split-screen'
+function migrateNucleusCoopFilter(raw: unknown): unknown {
+  if (!isObject(raw) || !('coop' in raw)) return raw
+  const { coop, ...rest } = raw
+  if (coop !== true) return rest
+  const players = Array.isArray(rest.players) ? rest.players : []
+  return {
+    ...rest,
+    players: players.includes(SPLIT_SCREEN_CHOICE) ? players : [...players, SPLIT_SCREEN_CHOICE]
+  }
+}
 const libraryTabFilters = z.preprocess(
-  migrateCreatorFilters,
+  (raw: unknown) => migrateCreatorFilters(migrateNucleusCoopFilter(raw)),
   z
     .object({
       platforms: platformChoices,
@@ -252,8 +266,6 @@ const libraryTabFilters = z.preprocess(
       online: choices.default([]),
       hidden: z.boolean(),
       favorites: z.boolean(),
-      // Added in 0.1.42: tabs saved before it read as off.
-      coop: z.boolean().default(false),
       // Added in 0.1.122: tabs saved before it read as off.
       recomp: z.boolean().default(false),
       // Added in 0.9.42: a game page's developer / publisher buttons add to these lists (before: one name each,

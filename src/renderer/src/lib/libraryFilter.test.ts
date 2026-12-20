@@ -57,7 +57,6 @@ const NONE: TabCardFilters = {
   online: [],
   hidden: false,
   favorites: false,
-  coop: false,
   recomp: false,
   customFilters: []
 }
@@ -151,6 +150,17 @@ describe('tabShowsGame', () => {
     // Any choice picked keeps the card (L.A.N. Party or All Local Multiplayer).
     const both = { ...NONE, players: ['lan-party', 'local-all'], lanParty: new Set<string>() }
     expect(tabShowsGame('portal', sources([portal]), both)).toBe(false)
+  })
+
+  it("Split-screen shows the same games as L.A.N. Party (PeerParty's list), never by metadata", () => {
+    const tab = { ...NONE, players: ['split-screen'] }
+    expect(tabShowsGame('portal', sources([portal]), tab)).toBe(false)
+    expect(
+      tabShowsGame('portal', sources([portal]), { ...tab, lanParty: new Set(['portal']) })
+    ).toBe(true)
+    expect(
+      tabShowsGame('portal', sources([portal]), { ...tab, lanParty: new Set(['other']) })
+    ).toBe(false)
   })
 })
 

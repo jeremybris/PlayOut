@@ -21,7 +21,6 @@ export const PARKED_NOTICE_CHANNELS = [
   'streaming:igdb-login',
   'steam-dlc:applied',
   'metadata-cloud:notice',
-  'coop:session',
   'trim:started',
   'trim:skipped',
   'accounts:changed',
@@ -69,10 +68,6 @@ export function parkedNoticesOf<C extends ParkedNoticeChannel>(
     case 'streaming:download': {
       const p = payload as PlayOutEvents['streaming:download']
       return p.state === 'done' || p.state === 'failed' ? one() : []
-    }
-    case 'coop:session': {
-      const p = payload as PlayOutEvents['coop:session']
-      return p.state === 'error' && p.message ? one() : []
     }
     case 'upgrades:progress': {
       const p = payload as PlayOutEvents['upgrades:progress']

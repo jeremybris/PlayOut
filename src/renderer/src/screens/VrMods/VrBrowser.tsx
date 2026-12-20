@@ -53,7 +53,7 @@ import {
 import { cx } from '../../lib/cx'
 import { formatBytes, formatDate } from '../../lib/format'
 import { createLog } from '../../lib/log'
-import { ipcErrorMessage } from '../../state/coop'
+import { ipcErrorMessage } from '../../lib/ipcError'
 import { useUiStore } from '../../state/ui'
 import { clearVrModProgress, useVrModsStore, vrModBusy } from '../../state/vrMods'
 import { Markdown } from '../Recomp/Markdown'

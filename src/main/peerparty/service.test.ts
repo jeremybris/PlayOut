@@ -8,8 +8,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PlayOutEvents, Game } from '../../shared/types'
 import type { EventBus } from '../events'
 import type { PeerPartyProbe } from './eligibility'
+import type { ProcessInfo } from '../launcher/process-monitor'
 import type { ExeIo } from './exe'
-import { RELEASES_LATEST } from './release'
+import { RELEASES_URL } from './release'
 import { createPeerPartyService, type PeerPartyServiceDeps } from './service'
 
 const log = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }
@@ -42,19 +43,21 @@ function makeGame(overrides: Partial<Game> = {}): Game {
 }
 
 const github = (async (url: string) => {
-  if (url === RELEASES_LATEST)
+  if (url === RELEASES_URL)
     return new Response(
-      JSON.stringify({
-        tag_name: 'v0.5.1',
-        assets: [
-          {
-            name: 'peerparty.exe',
-            browser_download_url: 'https://dl/x.exe',
-            size: exeBytes.length
-          },
-          { name: 'peerparty.exe.sha256', browser_download_url: 'https://dl/x.sha256', size: 80 }
-        ]
-      })
+      JSON.stringify([
+        {
+          tag_name: 'v2.0.0-beta.1',
+          assets: [
+            {
+              name: 'peerparty.exe',
+              browser_download_url: 'https://dl/x.exe',
+              size: exeBytes.length
+            },
+            { name: 'peerparty.exe.sha256', browser_download_url: 'https://dl/x.sha256', size: 80 }
+          ]
+        }
+      ])
     )
   if (url.endsWith('.sha256')) return new Response(`${sha}  peerparty.exe`)
   return new Response(exeBytes)
@@ -73,6 +76,9 @@ function setup(
     probeAntiCheat?: PeerPartyServiceDeps['probeAntiCheat']
     fetch?: typeof fetch
     exeIo?: ExeIo
+    platform?: NodeJS.Platform
+    closeGently?: PeerPartyServiceDeps['closeGently']
+    signal?: PeerPartyServiceDeps['signal']
   } = {}
 ) {
   const userData = mkdtempSync(join(tmpdir(), 'playout-pp-service-'))
@@ -105,7 +111,10 @@ function setup(
       getGame: (id) => [game, other].find((g) => g.id === id),
       games: () => [game, other]
     },
-    launcher: { running: () => null, track: vi.fn() },
+    launcher: { running: () => null, track: vi.fn(), stop: vi.fn(async () => true) },
+    platform: options.platform ?? 'win32',
+    ...(options.closeGently ? { closeGently: options.closeGently } : {}),
+    ...(options.signal ? { signal: options.signal } : {}),
     events,
     log,
     userData,
@@ -293,7 +302,7 @@ describe('createPeerPartyService', () => {
     const held = new Promise<void>((r) => (release = r))
     let asked = false
     const slow = (async (url: string, init?: RequestInit) => {
-      if (url === RELEASES_LATEST) {
+      if (url === RELEASES_URL) {
         asked = true
         await held
       }
@@ -366,6 +375,287 @@ describe('createPeerPartyService', () => {
     expect(result.ok).toBe(false)
     expect(result.error?.message).toContain('Easy Anti-Cheat')
     expect(spawned).toHaveLength(0)
+    service.dispose()
+  })
+
+  it('starts split-screen with one player per controller, before the game, and tracks it as split-screen', async () => {
+    const { service, deps, emitted, spawned, userData, game } = setup()
+    const result = await service.play(game.id, { mode: 'split', pads: 3 })
+    expect(result.ok).toBe(true)
+    const root = join(userData, 'PeerParty')
+    expect(spawned[0]!.args).toEqual([
+      '--log-dir',
+      join(root, 'logs'),
+      '--copy-saves',
+      '--split-screen',
+      '--instances',
+      '3',
+      '--inputs',
+      'auto',
+      '--no-kbm',
+      '--stagger',
+      'smart',
+      'D:\\Games\\Thing\\Thing.exe'
+    ])
+    expect(spawned[0]!.args).not.toContain('--player')
+    expect(deps.launcher.track).toHaveBeenCalledWith(game, spawned[0]!.child, {
+      handoffDir: 'D:\\Games\\Thing',
+      reason: 'PeerParty split-screen',
+      launched: { optionId: 'default' }
+    })
+    expect(service.session()).toMatchObject({ gameId: game.id, mode: 'split', players: 3 })
+    const progress = emitted
+      .filter(([e]) => e === 'peerparty:progress')
+      .map(([, p]) => p as { mode?: string })
+    expect(progress.every((p) => p.mode === 'split')).toBe(true)
+    // One session at a time: LAN play waits for split-screen to end.
+    expect((await service.play(game.id, { mode: 'lan' })).error?.message).toMatch(/already running/)
+    spawned[0]!.child.exitWith(0)
+    service.dispose()
+  })
+
+  it('starts 2 players at least, keeping the keyboard and mouse for player 1 without a pad each', async () => {
+    const { service, spawned, game } = setup()
+    expect((await service.play(game.id, { mode: 'split', pads: 0 })).ok).toBe(true)
+    const args = spawned[0]!.args
+    expect(args[args.indexOf('--instances') + 1]).toBe('2')
+    expect(args).not.toContain('--no-kbm')
+    expect(service.session()).toMatchObject({ mode: 'split', players: 2 })
+    spawned[0]!.child.exitWith(0)
+    service.dispose()
+  })
+
+  it("caps the players at the game's local maximum and at 16", async () => {
+    const { service, spawned, game } = setup()
+    game.metadata = { ...game.metadata, localPlayers: { max: 4 } } as Game['metadata']
+    expect((await service.play(game.id, { mode: 'split', pads: 6 })).ok).toBe(true)
+    let args = spawned[0]!.args
+    expect(args[args.indexOf('--instances') + 1]).toBe('4')
+    expect(args).toContain('--no-kbm')
+    spawned[0]!.child.exitWith(0)
+    game.metadata = { ...game.metadata, localPlayers: { max: 1 } } as Game['metadata']
+    expect((await service.play(game.id, { mode: 'split', pads: 20 })).ok).toBe(true)
+    args = spawned[1]!.args
+    expect(args[args.indexOf('--instances') + 1]).toBe('16')
+    spawned[1]!.child.exitWith(0)
+    service.dispose()
+  })
+
+  it('refuses split-screen for a game with anti-cheat, like LAN play', async () => {
+    const { service, spawned, game } = setup({
+      probe: {
+        antiCheat: ['EasyAntiCheat'],
+        antiCheatComplete: true,
+        exe: 'x.exe',
+        services: ['eos']
+      }
+    })
+    expect((await service.play(game.id, { mode: 'split', pads: 2 })).ok).toBe(false)
+    expect(spawned).toHaveLength(0)
+    service.dispose()
+  })
+
+  it('refuses split-screen while a PeerParty this PlayOut did not start runs', async () => {
+    const { service, spawned, game, userData } = setup({
+      processes: async () => [
+        { pid: 1, parentPid: null, name: 'steam.exe', path: null, sessionId: 1 },
+        {
+          pid: 77,
+          parentPid: null,
+          name: 'peerparty.exe',
+          path: join(userData, 'PeerParty', 'peerparty.exe'),
+          sessionId: 1
+        }
+      ]
+    })
+    const result = await service.play(game.id, { mode: 'split', pads: 2 })
+    expect(result.error?.message).toMatch(/already running a game/)
+    expect(spawned).toHaveLength(0)
+    service.dispose()
+  })
+
+  it("closes a split-screen session gently first, and leaves LAN play to the launcher's stop", async () => {
+    const closed: number[] = []
+    const { service, deps, spawned, game } = setup({
+      closeGently: async (pid) => {
+        closed.push(pid)
+        spawned.at(-1)!.child.exitWith(0)
+      }
+    })
+    expect(service.stop(game.id)).toBeNull()
+    await service.play(game.id, { mode: 'split', pads: 2 })
+    expect(await service.stop(game.id)).toBe(true)
+    expect(closed).toEqual([5000])
+    expect(deps.launcher.stop).not.toHaveBeenCalled()
+    await service.play(game.id)
+    expect(service.stop(game.id)).toBeNull()
+    spawned.at(-1)!.child.exitWith(0)
+    service.dispose()
+  })
+
+  it('ends a split-screen session that does not close by itself through the launcher', async () => {
+    const { service, deps, spawned, game } = setup({ closeGently: async () => {} })
+    await service.play(game.id, { mode: 'split', pads: 2 })
+    expect(await service.stop(game.id)).toBe(true)
+    expect(deps.launcher.stop).toHaveBeenCalledWith(game.id)
+    spawned[0]!.child.exitWith(0)
+    service.dispose()
+  })
+
+  describe('Close game on Linux', () => {
+    const elf = Buffer.concat([Buffer.from([0x7f, 0x45, 0x4c, 0x46]), Buffer.alloc(64, 1)])
+    const linuxRelease = (async (url: string) => {
+      if (url === RELEASES_URL)
+        return new Response(
+          JSON.stringify([
+            {
+              tag_name: 'v2.0.0-beta.1',
+              assets: [
+                {
+                  name: 'PeerParty-Linux-SteamOS.AppImage',
+                  browser_download_url: 'https://dl/PeerParty-Linux-SteamOS.AppImage',
+                  size: elf.length,
+                  digest: `sha256:${createHash('sha256').update(elf).digest('hex')}`
+                }
+              ]
+            }
+          ])
+        )
+      return new Response(new Uint8Array(elf))
+    }) as unknown as typeof fetch
+    const proc = (pid: number, parentPid: number | null, name: string): ProcessInfo => ({
+      pid,
+      parentPid,
+      name,
+      path: null,
+      sessionId: 1,
+      createdAt: pid * 10
+    })
+    // PeerParty is pid 5000 (the first spawn); each copy runs in a process group of its own, below it.
+    const session = (): ProcessInfo[] => [
+      proc(1, null, 'steam'),
+      proc(5000, 1, 'PeerParty-Linux-SteamOS.AppImage'),
+      proc(6001, 5000, 'wine64-preloader'),
+      proc(6002, 6001, 'Game.exe'),
+      proc(6003, 5000, 'wine64-preloader'),
+      proc(7000, 1, 'other')
+    ]
+
+    it('never sends PeerParty SIGTERM: its copies are asked to close and PeerParty ends by itself', async () => {
+      let list = [proc(1, null, 'steam')]
+      const signals: Array<[number, string]> = []
+      const { service, deps, spawned, game } = setup({
+        platform: 'linux',
+        fetch: linuxRelease,
+        processes: async () => list,
+        signal: (pid, sig) => {
+          signals.push([pid, sig])
+          list = list.filter((p) => p.pid !== pid)
+          if (!list.some((p) => p.pid > 6000 && p.pid < 7000)) spawned[0]!.child.exitWith(0)
+        }
+      })
+      expect((await service.play(game.id, { mode: 'split', pads: 2 })).ok).toBe(true)
+      list = session()
+      expect(await service.stop(game.id)).toBe(true)
+      expect(signals).toEqual([
+        [6001, 'SIGTERM'],
+        [6003, 'SIGTERM'],
+        [6002, 'SIGTERM']
+      ])
+      expect(deps.launcher.stop).not.toHaveBeenCalled()
+      service.dispose()
+    })
+
+    it('ends copies left behind, then PeerParty, when the session does not close in time', async () => {
+      let list = [proc(1, null, 'steam')]
+      const signals: Array<[number, string]> = []
+      const { service, deps, game } = setup({
+        platform: 'linux',
+        fetch: linuxRelease,
+        processes: async () => list,
+        signal: (pid, sig) => signals.push([pid, sig])
+      })
+      expect((await service.play(game.id, { mode: 'split', pads: 2 })).ok).toBe(true)
+      list = session()
+      expect(await service.stop(game.id)).toBe(true)
+      expect(signals.filter(([, s]) => s === 'SIGKILL').map(([pid]) => pid)).toEqual([
+        6001, 6003, 6002, 5000
+      ])
+      expect(signals.some(([pid, s]) => pid === 5000 && s === 'SIGTERM')).toBe(false)
+      expect(signals.some(([pid]) => pid === 7000 || pid === 1)).toBe(false)
+      expect(deps.launcher.stop).toHaveBeenCalledWith(game.id)
+      service.dispose()
+    })
+
+    it('still ends the copies when PeerParty exits before them', async () => {
+      let list = [proc(1, null, 'steam')]
+      const signals: Array<[number, string]> = []
+      const { service, spawned, game } = setup({
+        platform: 'linux',
+        fetch: linuxRelease,
+        processes: async () => list,
+        signal: (pid, sig) => {
+          signals.push([pid, sig])
+          if (sig === 'SIGTERM' && pid === 6001) {
+            list = list.filter((p) => p.pid !== 5000)
+            spawned[0]!.child.exitWith(0)
+          }
+        }
+      })
+      expect((await service.play(game.id, { mode: 'split', pads: 2 })).ok).toBe(true)
+      list = session()
+      expect(await service.stop(game.id)).toBe(true)
+      expect(signals.filter(([, s]) => s === 'SIGKILL').map(([pid]) => pid)).toEqual([
+        6001, 6003, 6002
+      ])
+      service.dispose()
+    })
+  })
+
+  it('downloads the AppImage on Linux and counts a PeerParty running from its mount as busy', async () => {
+    const elf = Buffer.concat([Buffer.from([0x7f, 0x45, 0x4c, 0x46]), Buffer.alloc(64, 1)])
+    const digest = createHash('sha256').update(elf).digest('hex')
+    const linuxRelease = (async (url: string) => {
+      if (url === RELEASES_URL)
+        return new Response(
+          JSON.stringify([
+            {
+              tag_name: 'v2.0.0-beta.1',
+              assets: [
+                {
+                  name: 'PeerParty-Linux-SteamOS.AppImage',
+                  browser_download_url: 'https://dl/PeerParty-Linux-SteamOS.AppImage',
+                  size: elf.length,
+                  digest: `sha256:${digest}`
+                }
+              ]
+            }
+          ])
+        )
+      return new Response(new Uint8Array(elf))
+    }) as unknown as typeof fetch
+    let list: ProcessInfo[] = [{ pid: 1, parentPid: null, name: 'steam', path: null, sessionId: 1 }]
+    const { service, spawned, game, userData } = setup({
+      platform: 'linux',
+      fetch: linuxRelease,
+      processes: async () => list
+    })
+    expect((await service.play(game.id, { mode: 'split', pads: 2 })).ok).toBe(true)
+    expect(spawned[0]!.file).toBe(join(userData, 'PeerParty', 'PeerParty-Linux-SteamOS.AppImage'))
+    spawned[0]!.child.exitWith(0)
+    list = [
+      ...list,
+      {
+        pid: 90,
+        parentPid: null,
+        name: 'peerparty',
+        path: '/tmp/.mount_PeerPaX/usr/bin/peerparty',
+        sessionId: 1
+      }
+    ]
+    expect((await service.play(game.id, { mode: 'split', pads: 2 })).error?.message).toMatch(
+      /already running a game/
+    )
     service.dispose()
   })
 })

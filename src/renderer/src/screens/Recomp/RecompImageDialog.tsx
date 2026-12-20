@@ -7,7 +7,7 @@ import { SelectField } from '../../components/SelectField'
 import { useT } from '../../i18n'
 import { formatBytes } from '../../lib/format'
 import { createLog } from '../../lib/log'
-import { ipcErrorMessage } from '../../state/coop'
+import { ipcErrorMessage } from '../../lib/ipcError'
 import {
   deleteToSend,
   dismissRecompImageOffer,

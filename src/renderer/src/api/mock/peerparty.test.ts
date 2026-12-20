@@ -97,6 +97,29 @@ describe('mock PeerParty', () => {
     expect(await sent).toEqual({ result: 'sent' })
   })
 
+  it('starts split-screen with one player per controller and shows it in the overlay tab', async () => {
+    const api = createMockApi({ search: '' })
+    const portal = await idOf(api, 'Portal 2')
+    const modes: (string | undefined)[] = []
+    api.on('peerparty:progress', (p) => modes.push(p.mode))
+    const started = api.playWithPeerParty(portal, { mode: 'split', pads: 3 })
+    await vi.advanceTimersByTimeAsync(5000)
+    expect((await started).ok).toBe(true)
+    expect(modes.every((m) => m === 'split')).toBe(true)
+    const session = await api.peerPartySession()
+    // Portal 2 is a two-player game: three controllers still start two players.
+    expect(session).toMatchObject({ gameId: portal, mode: 'split', players: 2 })
+    expect(await api.peerPartyOverlay()).toMatchObject({ mode: 'split', splitPlayers: 2 })
+    const invite = api.peerPartyInvite()
+    await vi.advanceTimersByTimeAsync(600)
+    expect(await invite).toEqual({ result: 'none' })
+  })
+
+  it('starts split-screen in the overlay preview with peerparty=split', async () => {
+    const api = createMockApi({ search: '?mock=1&overlay=1&peerparty=split' })
+    expect(await api.peerPartySession()).toMatchObject({ mode: 'split', players: 3 })
+  })
+
   it('lists the games L.A.N. Party shows', async () => {
     const api = createMockApi({ search: '' })
     const portal = await idOf(api, 'Portal 2')

@@ -190,14 +190,13 @@ function isGameFolderRom(game: Game): boolean {
 
 /**
  * The metadata a client can use as its own: what describes the game (text, times, players, scores, tags, its Steam
- * screenshots' addresses). Left out: what is about this PC (achievements, Co-Op handlers, its match bookkeeping) or
+ * screenshots' addresses). Left out: what is about this PC (achievements, its match bookkeeping) or
  * changes by the minute (current players), and this PC's files (saved screenshot thumbnails).
  */
 export function portableMetadata(metadata: GameMetadata | undefined): GameMetadata {
   /* eslint-disable @typescript-eslint/no-unused-vars -- picked off so the rest is what is shared */
   const {
     achievements,
-    coop,
     currentPlayers,
     nameMatchRules,
     nameMatchChecked,

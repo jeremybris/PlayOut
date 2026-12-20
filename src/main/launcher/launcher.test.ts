@@ -634,7 +634,7 @@ describe('createGameLauncher.track', () => {
     // A drive root is never a hand-off folder (unrelated processes would keep the session open).
     launcher.track(makeGame({ id: 'c' }), child, { handoffDir: 'D:\\' })
     expect(tracker.launches[2]!.handoffDir).toBeUndefined()
-    // The remembered launch option a Co-Op or PeerParty start used is recorded on the session.
+    // The remembered launch option a PeerParty start used is recorded on the session.
     launcher.track(makeGame({ id: 'd' }), child, {
       launched: { optionId: 'gog:aaaaaaaaaa', exe: 'D:\\G\\game.exe' }
     })

@@ -344,6 +344,15 @@
     "checking": "Checking PeerParty…",
     "noGame": "No game runs through PeerParty now.",
     "inviting": "Inviting…",
-    "invite": "Invite everyone on the LAN"
+    "invite": "Invite everyone on the LAN",
+    "split": "Split-screen on this PC",
+    "splitPlayers_one": "Split-screen: {count} player on this PC",
+    "splitPlayers_other": "Split-screen: {count} players on this PC",
+    "splitKeys": {
+      "move": "Ctrl+Alt+1 to 9 gives the keyboard and mouse to that player",
+      "layout": "Ctrl+Alt+L changes the layout",
+      "shell": "Shift+Tab opens PeerParty's own menu"
+    },
+    "splitClose": "Close game ends every copy; each one saves first."
   }
 }

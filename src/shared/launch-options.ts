@@ -139,7 +139,7 @@ export function chosenOption(
 }
 
 /**
- * The game as a launch that cannot ask starts it outside the launcher (Co-Op, PeerParty): with the remembered choice
+ * The game as a launch that cannot ask starts it outside the launcher (PeerParty): with the remembered choice
  * when there is one, else the game itself. Steam's launch menu never applies (these start the game's exe).
  */
 export function rememberedRun<G extends GameLike & Pick<Game, 'exePath' | 'tracking'>>(

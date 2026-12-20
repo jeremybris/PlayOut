@@ -46,6 +46,9 @@
     "sizeMismatch": "ocupa {size} bytes, no {expected}",
     "sizeMismatchChecksum": "ocupa {size} bytes, no {expected}",
     "notWindows": "no es un programa de Windows",
-    "checkFailed": "la descarga de PeerParty no pasó su comprobación: {problems}"
-  }
+    "checkFailed": "la descarga de PeerParty no pasó su comprobación: {problems}",
+    "notLinux": "no es un programa de Linux"
+  },
+  "startingSplit": "Iniciando la pantalla dividida con PeerParty…",
+  "blockedBySystem": "No se pudo iniciar PeerParty ({code})."
 }

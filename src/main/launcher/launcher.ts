@@ -632,7 +632,7 @@ export function createGameLauncher(deps: GameLauncherDeps): LauncherService {
       if (previous)
         tracker.end({
           restore: false,
-          reason: `replaced by ${game.title} (${options?.reason ?? 'Co-Op'})`
+          reason: `replaced by ${game.title} (${options?.reason ?? 'started outside the launcher'})`
         })
       const handoffDir = safeHandoffDir(options?.handoffDir)
       tracker.start({

@@ -15,7 +15,6 @@ import { fk, log, type SectionProps } from '../common'
 import { host } from '../../../lib/host'
 import { PathRow } from '../PathRow'
 import { CoverSizeRow } from '../CoverSizeRow'
-import { CoopSection } from '../CoopSection'
 import { LibraryTabsSettings } from './Tabs'
 
 const SECTION = 'library'
@@ -378,8 +377,6 @@ export function LibrarySection({ settings, patch }: SectionProps): ReactElement 
           onChange={(v) => patch({ library: { showDuplicates: v } })}
         />
       </div>
-
-      {host.coop && <CoopSection settings={settings} patch={patch} />}
 
       <LibraryTabsSettings settings={settings} />
     </>

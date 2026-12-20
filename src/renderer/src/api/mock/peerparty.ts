@@ -5,11 +5,14 @@
 // as 'peerparty:status'. The first start downloads PeerParty (progress events), later ones start at once; the game then
 // runs as a normal session with a 'peerparty:session' beside it. The overlay's PeerParty tab: a session started with
 // `peerparty=1` has LAN play on with 2 players; one started from the game page is "Starting…" for a few seconds, then
-// on with 1 player. The LAN invite is "sent" while a session runs.
+// on with 1 player. The LAN invite is "sent" while a session runs. Split-screen (`mode: 'split'`) is offered for the
+// same games and starts one player per controller the page counted (2 at least, the game's maximum at most); its
+// session says how many, and the overlay's tab shows them with PeerParty's keys instead of the LAN board.
 import type { PlayOutApi } from '@shared/api'
 import {
   peerPartyBlockTags,
   peerPartyHasMultiplayer,
+  splitScreenPlan,
   type PeerPartyBlock,
   type PeerPartyProgress,
   type PeerPartyService,
@@ -37,6 +40,8 @@ export interface PeerPartyMockDeps {
   /** `peerparty=1` with `overlay=1`: the game already running under the overlay preview runs through PeerParty. */
   runningGameId?: () => string | null
   startWithSession?: boolean
+  /** With startWithSession: that session is split-screen, 3 players (`peerparty=split`). */
+  startSplit?: boolean
   log?: (...args: unknown[]) => void
 }
 
@@ -151,7 +156,8 @@ export function createPeerPartyMock(deps: PeerPartyMockDeps): { api: PeerPartyAp
         title: game.user.titleOverride || game.title,
         // Started a minute ago: LAN play is on already.
         startedAt: new Date(Date.now() - 60_000).toISOString(),
-        exe: statusOf(game).exe ?? 'Game.exe'
+        exe: statusOf(game).exe ?? 'Game.exe',
+        ...(deps.startSplit ? { mode: 'split' as const, players: 3 } : { mode: 'lan' as const })
       }
       players = 2
     }
@@ -171,10 +177,12 @@ export function createPeerPartyMock(deps: PeerPartyMockDeps): { api: PeerPartyAp
       return status
     },
 
-    async playWithPeerParty(gameId) {
+    async playWithPeerParty(gameId, options) {
       const game = games.get(gameId)
       if (!game) throw new Error(`Unknown game: ${gameId}`)
       const title = game.user.titleOverride || game.title
+      const mode = options?.mode ?? 'lan'
+      const split = mode === 'split' ? splitScreenPlan(options?.pads ?? 0, game) : null
       const blocked = mockPeerPartyBlock(game)
       if (blocked)
         return {
@@ -182,12 +190,13 @@ export function createPeerPartyMock(deps: PeerPartyMockDeps): { api: PeerPartyAp
           error: { kind: 'failed', message: `${title} cannot use PeerParty. ${REASONS[blocked]}` }
         }
       if (!installedVersion) {
-        progress({ gameId, phase: 'checking' })
+        progress({ gameId, mode, phase: 'checking' })
         await delay(300)
         const total = 33_460_224
         for (let percent = 0; percent <= 100; percent += 10) {
           progress({
             gameId,
+            mode,
             phase: 'downloading',
             percent,
             bytesDone: Math.round((total * percent) / 100),
@@ -195,24 +204,35 @@ export function createPeerPartyMock(deps: PeerPartyMockDeps): { api: PeerPartyAp
           })
           await delay(150)
         }
-        progress({ gameId, phase: 'verifying' })
+        progress({ gameId, mode, phase: 'verifying' })
         await delay(300)
-        progress({ gameId, phase: 'installing' })
+        progress({ gameId, mode, phase: 'installing' })
         await delay(200)
         installedVersion = MOCK_PEERPARTY_VERSION
       }
-      progress({ gameId, phase: 'starting' })
+      progress({ gameId, mode, phase: 'starting' })
       await delay(400)
       const problem = deps.startSession(gameId)
       if (problem) {
-        progress({ gameId, phase: 'failed', message: problem })
+        progress({ gameId, mode, phase: 'failed', message: problem })
         return { ok: false, error: { kind: 'failed', message: problem } }
       }
       const startedAt = new Date().toISOString()
-      progress({ gameId, phase: 'done' })
-      setSession({ gameId, title, startedAt, exe: statusOf(game).exe ?? 'Game.exe' })
+      progress({ gameId, mode, phase: 'done' })
+      setSession({
+        gameId,
+        title,
+        startedAt,
+        exe: statusOf(game).exe ?? 'Game.exe',
+        mode,
+        ...(split ? { players: split.players } : {})
+      })
       emitter.emit('peerparty:status', statusOf(game))
-      log(`peerparty: started ${title}`)
+      log(
+        split
+          ? `peerparty: started ${title} in split-screen, ${split.players} players${split.keyboardMouse ? ' (player 1 on keyboard and mouse)' : ''}`
+          : `peerparty: started ${title}`
+      )
       return { ok: true, startedAt }
     },
 
@@ -228,6 +248,14 @@ export function createPeerPartyMock(deps: PeerPartyMockDeps): { api: PeerPartyAp
 
     async peerPartyOverlay() {
       if (!session) return { active: false, lan: 'off' }
+      if (session.mode === 'split')
+        return {
+          active: true,
+          gameTitle: session.title,
+          lan: 'off',
+          mode: 'split',
+          ...(session.players ? { splitPlayers: session.players } : {})
+        }
       const age = Date.now() - Date.parse(session.startedAt)
       return age < MOCK_LAN_STARTING_MS
         ? { active: true, gameTitle: session.title, lan: 'starting' }
@@ -236,8 +264,9 @@ export function createPeerPartyMock(deps: PeerPartyMockDeps): { api: PeerPartyAp
 
     async peerPartyInvite() {
       await delay(500)
-      log(`peerparty: invite ${session ? 'sent' : 'not taken'}`)
-      return session ? { result: 'sent' } : { result: 'none' }
+      const lan = !!session && session.mode !== 'split'
+      log(`peerparty: invite ${lan ? 'sent' : 'not taken'}`)
+      return lan ? { result: 'sent' } : { result: 'none' }
     }
   }
   return { api }

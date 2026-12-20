@@ -5,7 +5,7 @@ import { Button } from '../../components/Button'
 import { Modal } from '../../components/Modal'
 import { useT } from '../../i18n'
 import { createLog } from '../../lib/log'
-import { ipcErrorMessage } from '../../state/coop'
+import { ipcErrorMessage } from '../../lib/ipcError'
 import { dismissRecompHeld, heldWhat, recompHeldMessage } from '../../state/recompImage'
 import { useUiStore } from '../../state/ui'
 

@@ -14,7 +14,7 @@ import { installSizeBytes, sizeBucketOf } from './installSize'
 import { hiddenGames, visibleGames } from './library'
 import { matchesCreators } from './libraryTabs'
 import { activePlayersOf, filterLibrary, LIBRARY_ALL_TAB } from './libraryView'
-import { LAN_PARTY, matchesLocalMultiplayer } from './localMultiplayer'
+import { isPeerPartyChoice, matchesLocalMultiplayer } from './localMultiplayer'
 import { matchesOnlineMultiplayer } from './onlineMultiplayer'
 import { ALL_ROM_PLATFORMS, matchesPlatformFilter } from './platformFilters'
 import { releaseEraOf, releaseTime, releaseYear } from './releaseEras'
@@ -49,7 +49,6 @@ export interface TabCardFilters {
   online: readonly string[]
   hidden: boolean
   favorites: boolean
-  coop: boolean
   recomp: boolean
   developers?: readonly string[]
   publishers?: readonly string[]
@@ -74,11 +73,6 @@ export interface TabCardFilters {
 export function hasRecomp(group: Group): boolean {
   // Installed or not, and host-only games ready to download too (this PC matches those itself, main/streaming).
   return !!group.game.metadata.recomp || group.copies.some((c) => !!c.metadata.recomp)
-}
-
-/** Filters > Nucleus Co-Op: a card any copy of which has a Co-Op handler. */
-export function hasCoop(group: Group): boolean {
-  return !!group.game.metadata.coop || group.copies.some((c) => !!c.metadata.coop)
 }
 
 /**
@@ -191,7 +185,8 @@ export function filterTabGroups<G extends Group>(
   const players = filters.players
   const lanParty = filters.lanParty
   const matchesPlayers = (copy: Game, id: string): boolean =>
-    id === LAN_PARTY.id ? !!lanParty?.has(copy.id) : matchesLocalMultiplayer(copy, id)
+    // L.A.N. Party and Split-screen: main's list of the games PeerParty is offered for (the same games).
+    isPeerPartyChoice(id) ? !!lanParty?.has(copy.id) : matchesLocalMultiplayer(copy, id)
   const online = filters.online
   // Sort > H.L.T.B. sorts by the same time (hltbOfGroup, returned).
   const hltbOfGroup = new Map<string, number | undefined>()
@@ -256,9 +251,8 @@ export function filterTabGroups<G extends Group>(
       (!inCustom || inCustom.has(g.game.id) || g.copies.some((c) => inCustom.has(c.id))) &&
       matchesCreators([g.game, ...g.copies], developers, publishers) &&
       (!filters.favorites || g.game.favorite) &&
-      // Filters > Local Multiplayer: any of its choices (player counts, all local multiplayer, Nucleus Co-Op).
-      ((players.length === 0 && !filters.coop) ||
-        (filters.coop && hasCoop(g)) ||
+      // Filters > Local Multiplayer: any of its choices (player counts, all local multiplayer).
+      (players.length === 0 ||
         [g.game, ...g.copies].some((copy) => players.some((id) => matchesPlayers(copy, id)))) &&
       // Filters > Online Multiplayer: any of its choices (Steam tags).
       (online.length === 0 ||

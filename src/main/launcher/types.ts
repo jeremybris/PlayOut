@@ -65,7 +65,7 @@ export interface LauncherService {
   launch(game: Game, options?: LaunchOptions): Promise<LaunchResult>
   running(): RunningGame | null
   /**
-   * Track a game started some other way (Co-Op: the helper process runs the instances and lives as long as the
+   * Track a game started some other way (PeerParty: its process runs the game's copies and lives as long as the
    * session): the running session ends first, the new one ends when `child` exits. `handoffDir` also counts the
    * processes under that folder as the game (PeerParty: an Xbox app game is started by Windows, not by `child`).
    */
