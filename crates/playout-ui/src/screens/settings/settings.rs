@@ -21,6 +21,7 @@ use super::sections::vr::VrSection;
 use crate::components::button_hints::{ButtonHints, Hint, HintButton};
 use crate::components::menu_item::{Menu, MenuItem};
 use crate::components::modal::{Modal, ModalSize};
+use crate::components::option_menus::use_option_menus_provider;
 use crate::components::spinner::Spinner;
 use crate::dom::{self, ops, Batch, ListenOptions, NodeRef, ScrollBehavior};
 use crate::hooks::use_action_handlers::use_action_handlers;
@@ -30,10 +31,14 @@ use crate::icons::{
     Monitor, Palette, Repeat, Settings2,
 };
 use crate::input::actions::{ActionHandler, ActionSource, ButtonAction};
-use crate::input::focus::{set_focus, use_focusable, FocusContext, UseFocusableConfig};
+use crate::input::focus::{set_focus, use_focusable, Direction, FocusContext, UseFocusableConfig};
 use crate::lib::host::host;
 use crate::react::*;
 use crate::rt::spawn;
+use crate::spatial::geometry::{
+    siblings_in_direction, DistanceCalculationMethod, WritingDirection,
+};
+use crate::spatial::{use_focusable_with, FocusableSibling, NextFocusResolver, UseFocusableExtras};
 use crate::state::settings::use_settings_store;
 use crate::state::ui::{SettingsSection, SETTINGS_SECTIONS, UI_STORE};
 
@@ -378,15 +383,54 @@ fn SectionKeys(on_step: EventHandler<isize>) -> Element {
     rsx! {}
 }
 
-/// The scrollable right pane: a focus container so A on a list entry can jump into its first control.
+/// Where a direction leads among a section's controls: as everywhere, but Left only to a control on the same line, else
+/// (`None`) out of the pane to the section list. The focus engine alone would take any control further left, however
+/// far up or down the page, before it left the pane.
+fn next_control(
+    direction: Direction,
+    focus_key: &str,
+    controls: &[FocusableSibling],
+) -> Option<String> {
+    let from = &controls.iter().find(|c| c.focus_key == focus_key)?.layout;
+    let others = controls
+        .iter()
+        .filter(|c| c.focus_key != focus_key)
+        .filter(|c| {
+            direction != Direction::Left
+                || (c.layout.top < from.bottom() && c.layout.bottom() > from.top)
+        })
+        .collect();
+    siblings_in_direction(
+        others,
+        |control| &control.layout,
+        from,
+        direction,
+        WritingDirection::Ltr,
+        DistanceCalculationMethod::Corners,
+        None,
+    )
+    .first()
+    .map(|control| control.focus_key.clone())
+}
+
+/// The scrollable right pane: a focus container so A on a list entry can jump into its first control. Its controls open
+/// lists instead of taking left / right, so Left from any of them leads back to the section list.
 #[component]
 fn SectionPane(section_id: SettingsSection, label: String, children: Element) -> Element {
-    let focusable = use_focusable(UseFocusableConfig {
-        focus_key: Some(CONTENT_FOCUS_KEY.to_string()),
-        track_children: Some(true),
-        save_last_focused_child: Some(true),
-        ..Default::default()
-    });
+    use_option_menus_provider();
+    let next_focus_resolver = use_hook(|| -> NextFocusResolver { Rc::new(next_control) });
+    let focusable = use_focusable_with(
+        UseFocusableConfig {
+            focus_key: Some(CONTENT_FOCUS_KEY.to_string()),
+            track_children: Some(true),
+            save_last_focused_child: Some(true),
+            ..Default::default()
+        },
+        UseFocusableExtras {
+            next_focus_resolver: Some(next_focus_resolver),
+            ..Default::default()
+        },
+    );
     let node = focusable.node;
     // A new section starts at the top, whatever the previous one was scrolled to.
     use_effect_with((node, section_id), move |_| {
@@ -402,5 +446,44 @@ fn SectionPane(section_id: SettingsSection, label: String, children: Element) ->
                 {children}
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::spatial::FocusableComponentLayout;
+
+    fn control(key: &str, left: f64, top: f64, width: f64) -> FocusableSibling {
+        FocusableSibling {
+            focus_key: key.to_string(),
+            layout: FocusableComponentLayout {
+                left,
+                top,
+                width,
+                height: 50.0,
+                ..Default::default()
+            },
+        }
+    }
+
+    #[test]
+    fn left_stays_on_the_line_or_leaves_for_the_section_list() {
+        let page = [
+            control("all", 700.0, 0.0, 100.0),
+            control("missing", 820.0, 0.0, 100.0),
+            control("row", 300.0, 100.0, 620.0),
+            control("link", 500.0, 900.0, 100.0),
+        ];
+        let next = |direction, key| next_control(direction, key, &page);
+        assert_eq!(next(Direction::Left, "missing").as_deref(), Some("all"));
+        assert_eq!(next(Direction::Left, "all"), None);
+        assert_eq!(next(Direction::Left, "row"), None);
+        assert_eq!(next(Direction::Left, "link"), None);
+        // The other directions as everywhere.
+        assert_eq!(next(Direction::Down, "all").as_deref(), Some("row"));
+        assert_eq!(next(Direction::Down, "row").as_deref(), Some("link"));
+        assert_eq!(next(Direction::Up, "link").as_deref(), Some("row"));
+        assert_eq!(next(Direction::Right, "all").as_deref(), Some("missing"));
     }
 }

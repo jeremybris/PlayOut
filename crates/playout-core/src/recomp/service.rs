@@ -1143,7 +1143,11 @@ impl Inner {
                     "recomp: {id}'s folder {} is gone; it is now {dir}",
                     r.dir
                 ));
-                r.dir = dir.clone();
+                // (Game files, saves and programs in the folder went along with it.)
+                match super::adopt::follow_folder(r, Path::new(dir)) {
+                    Ok(rec) => *r = rec,
+                    Err(_) => r.dir = dir.clone(),
+                }
             }
         })
         .await?;

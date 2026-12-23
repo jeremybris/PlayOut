@@ -5,10 +5,13 @@ use std::rc::Rc;
 use dioxus::html::input_data::MouseButton;
 use dioxus::prelude::*;
 
+use super::option_menus::use_option_menus;
+use super::select_field::{SelectMenu, SelectOption};
 use crate::cx;
 use crate::dom::{use_node_ref, NodeRef};
 use crate::hooks::use_focusable_control::{use_focusable_control, FocusableControlOptions};
-use crate::input::focus::{ArrowPressHandler, Direction};
+use crate::icons::ChevronDown;
+use crate::input::focus::{ArrowPressHandler, Direction, FocusDetails};
 use crate::react::*;
 use crate::rt::{self, spawn, Timer};
 
@@ -94,7 +97,24 @@ async fn value_from_pointer(
     clamp(min + ratio * (max - min), min, max, step)
 }
 
-/// Focusable range control: left/right adjust by `step` (consuming the direction), drag or tap the track to set.
+/// Every step from `min` to `max`.
+fn steps(Scale { min, max, step }: Scale) -> Vec<f64> {
+    let count = ((max - min) / step).floor().max(0.0) as usize;
+    (0..=count)
+        .map(|i| clamp(min + i as f64 * step, min, max, step))
+        .collect()
+}
+
+/// The step nearest to `value`.
+fn nearest_step(steps: &[f64], value: f64) -> usize {
+    let distance = |i: &usize| (steps[*i] - value).abs();
+    (0..steps.len())
+        .min_by(|a, b| distance(a).total_cmp(&distance(b)))
+        .unwrap_or(0)
+}
+
+/// Focusable range control: left/right adjust by `step` (consuming the direction), drag or tap the track to set. In the
+/// Settings menu (components/option_menus.rs) A opens a list of the steps instead, and left/right move the focus.
 #[component]
 pub fn Slider(props: SliderProps) -> Element {
     let SliderProps {
@@ -128,7 +148,18 @@ pub fn Slider(props: SliderProps) -> Element {
         commit_timer.set(Some(timer));
     });
 
+    let opens_menu = use_option_menus();
+    let mut menu_open = use_signal(|| false);
+    let value_node = use_node_ref();
+    let on_press = use_callback(move |_: ()| {
+        if opens_menu {
+            menu_open.set(true);
+        }
+    });
     let on_arrow_press: ArrowPressHandler = Rc::new(move |direction, _details| {
+        if opens_menu {
+            return true;
+        }
         let delta = match direction {
             Direction::Right => step,
             Direction::Left => -step,
@@ -146,6 +177,7 @@ pub fn Slider(props: SliderProps) -> Element {
     let control = use_focusable_control(FocusableControlOptions {
         focus_key: props.focus_key,
         disabled: Some(disabled),
+        on_press: Some(on_press),
         on_arrow_press: Some(on_arrow_press),
         ..Default::default()
     });
@@ -162,11 +194,16 @@ pub fn Slider(props: SliderProps) -> Element {
             }
         });
     };
+    let focus_self = control.focus_self;
     let on_pointer_down = move |event: PointerEvent| {
         if disabled || event.trigger_button() != Some(MouseButton::Primary) {
             return;
         }
         event.prevent_default();
+        if opens_menu {
+            // The click of this press stays on the track (below), so it does not focus the row.
+            focus_self.call(FocusDetails::source("mouse"));
+        }
         track.set_pointer_capture(event.pointer_id());
         dragging.set(true);
         follow_pointer(event.client_coordinates().x);
@@ -204,12 +241,44 @@ pub fn Slider(props: SliderProps) -> Element {
         0.0
     };
     let percent = format!("{}%", js_round(ratio.clamp(0.0, 1.0) * 1000.0) / 10.0);
-    let text = match props.format_value {
+    let format = move |value: f64| match props.format_value {
         Some(format_value) => format_value.call(value),
         None if max == 100.0 && min == 0.0 => format!("{}%", js_round(value)),
         None => value.to_string(),
     };
+    let text = format(value);
     let aria_label = props.aria_label.or_else(|| props.label.clone());
+    // A sibling of the row, so its events do not reach the row's own handlers.
+    let menu = menu_open().then(|| {
+        let steps = steps(Scale { min, max, step });
+        let chosen = nearest_step(&steps, value);
+        rsx! {
+            SelectMenu::<usize> {
+                anchor: value_node,
+                align_end: true,
+                focus_key: format!("{}:menu", control.focus_key),
+                label: aria_label.clone().unwrap_or_default(),
+                value: chosen,
+                options: steps
+                    .iter()
+                    .enumerate()
+                    .map(|(i, step)| SelectOption::new(i, format(*step)))
+                    .collect::<Vec<_>>(),
+                on_select: move |picked: usize| {
+                    menu_open.set(false);
+                    let current = latest();
+                    let Some(next) = steps.get(picked).copied().filter(|next| *next != current.value) else {
+                        return;
+                    };
+                    current.on_change.call(next);
+                    if let Some(on_commit) = current.on_commit {
+                        on_commit.call(next);
+                    }
+                },
+                on_close: move |_: ()| menu_open.set(false),
+            }
+        }
+    });
     let label = props.label.filter(|label| !label.is_empty());
     let description = props.description.filter(|text| !text.is_empty());
 
@@ -224,6 +293,7 @@ pub fn Slider(props: SliderProps) -> Element {
             aria_valuenow: "{value}",
             aria_valuetext: "{text}",
             aria_disabled: disabled.then_some("true"),
+            aria_expanded: opens_menu.then_some(if menu_open() { "true" } else { "false" }),
             ..control.props,
             if let Some(icon) = props.icon {
                 span { class: "control__icon", {icon} }
@@ -246,11 +316,41 @@ pub fn Slider(props: SliderProps) -> Element {
                     onpointermove: on_pointer_move,
                     onpointerup: on_pointer_up,
                     onpointercancel: on_pointer_up,
+                    onclick: move |event: MouseEvent| {
+                        if opens_menu {
+                            event.stop_propagation();
+                        }
+                    },
                     div { class: "slider__fill", width: "{percent}" }
                     div { class: "slider__thumb", left: "{percent}" }
                 }
-                span { class: "slider__value", "{text}" }
+                span { "data-ref": "{value_node}", class: "slider__value",
+                    "{text}"
+                    if opens_menu {
+                        span { class: "select__chevron", aria_hidden: "true", ChevronDown {} }
+                    }
+                }
             }
         }
+        {menu}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_settings_slider_lists_every_step_and_starts_at_the_nearest() {
+        let deadzone = steps(Scale {
+            min: 5.0,
+            max: 60.0,
+            step: 5.0,
+        });
+        assert_eq!(deadzone.len(), 12);
+        assert_eq!((deadzone[0], deadzone[11]), (5.0, 60.0));
+        assert_eq!(nearest_step(&deadzone, 25.0), 4);
+        assert_eq!(nearest_step(&deadzone, 58.0), 11);
+        assert_eq!(nearest_step(&deadzone, 0.0), 0);
     }
 }

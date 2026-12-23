@@ -209,7 +209,8 @@ fn GenresTagsMenu(
 
 /// SelectField's placement, kept inside the window on the right too (the sheet sits at the window's right edge).
 async fn place(anchor: NodeRef, count: usize) -> Option<SelectMenuPlacement> {
-    let (placed, window) = futures::join!(place_select_menu(anchor, count), dom::window_info());
+    let (placed, window) =
+        futures::join!(place_select_menu(anchor, count, false), dom::window_info());
     let (mut placed, window) = (placed?, window?);
     let gap = EDGE_GAP_U * (window.inner_height / 1080.0);
     placed.style.max_width = js_round(window.inner_width - placed.style.left - gap).max(0.0);

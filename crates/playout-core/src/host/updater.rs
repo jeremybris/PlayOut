@@ -628,6 +628,8 @@ pub fn parse_update_info(text: &str) -> Option<UpdateInfo> {
             size: None,
         });
     }
+    // The note for older versions behind the number (FRESH_INSTALL_NOTE, crates/xtask/src/dist.rs) is not shown.
+    let version = shown_version(&version).to_string();
     if version.is_empty() || files.is_empty() {
         return None;
     }
@@ -638,6 +640,11 @@ pub fn parse_update_info(text: &str) -> Option<UpdateInfo> {
         sha512,
         release_date,
     })
+}
+
+/// A version without its build part (`0.9.138+Fresh-installation-required` → `0.9.138`).
+fn shown_version(version: &str) -> &str {
+    version.split('+').next().unwrap_or_default().trim_end()
 }
 
 /// A version as numbers and pre-release parts (`v1.2.3-beta.1+build` → `[1, 2, 3]`, `["beta", "1"]`).
@@ -722,6 +729,9 @@ mod tests {
         let text = "version: 0.9.137\nfiles:\n  - url: PlayOut-0.9.137-setup.exe\n    sha512: abc+/==\n    size: 123456\npath: PlayOut-0.9.137-setup.exe\nsha512: abc+/==\nreleaseDate: '2026-12-01T10:00:00.000Z'\n";
         let update = parse_update_info(text).expect("parsed");
         assert_eq!(update.version, "0.9.137");
+        let noted = text.replacen("0.9.137", "0.9.138+Fresh-installation-required", 1);
+        assert_eq!(parse_update_info(&noted).expect("parsed").version, "0.9.138");
+        assert!(is_newer_version("0.9.138+Fresh-installation-required", "0.9.137"));
         assert_eq!(update.path, "PlayOut-0.9.137-setup.exe");
         assert_eq!(update.sha512, "abc+/==");
         assert_eq!(

@@ -45,6 +45,7 @@ pub mod streaming;
 pub mod system;
 pub mod touch_swipe;
 pub mod tray;
+pub mod uninstall;
 pub mod updates;
 pub mod upgrades;
 pub mod util;

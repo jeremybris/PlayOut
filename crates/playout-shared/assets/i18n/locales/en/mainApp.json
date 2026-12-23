@@ -99,5 +99,20 @@
     "restartFailedDetail": "Could not restart (shutdown.exe exit {code}): {detail}",
     "hibernateFailed": "Could not hibernate (shutdown.exe exit {code})",
     "hibernateFailedDetail": "Could not hibernate (shutdown.exe exit {code}): {detail}"
+  },
+  "uninstall": {
+    "left": "PlayOut was uninstalled, but some things are still on this PC:\n\n{items}",
+    "notDeleted": "{path} could not be deleted.",
+    "importUnfinished": "{path} was kept: moving a recompilation into it was never finished.",
+    "held": "{path} was set aside by PlayOut and could not go back to {original}. Move it back yourself.",
+    "system": "Some Windows settings PlayOut changed (sleep, power helper, firewall) were not put back, because administrator approval was declined or failed.",
+    "steam": "Steam's Guide button and overlay settings were not put back: {error}",
+    "rtss": "RivaTuner's frame rate limits were not all put back: {error}",
+    "powerProfile": "The Windows power settings were not all put back: {error}",
+    "heldUnknown": "{path} could not be read. If a disc image is missing from your roms, look for a folder beside it that PlayOut set it aside in.",
+    "gameBar": "Xbox Game Bar was not turned back on: {error}",
+    "autoHdr": "Windows' Auto HDR was not put back: {error}",
+    "gameUpgrade": "The upgrade files PlayOut put into {path} were not all removed: {error}",
+    "otherAccount": "PlayOut's settings and data of the Windows account {user} are still there, because another account approved the uninstall. Sign in as {user} and delete %APPDATA%\\playout."
   }
 }

@@ -1,5 +1,5 @@
 //! The right stick scrolls what the player is looking at when no view takes its up / down (the Recompilation page and
-//! the VR browser scroll their own pages): the nearest scrollable box around the focused control, else the top modal's,
+//! the VR browser scroll their own pages, the library grid jumps from section to section): the nearest scrollable box around the focused control, else the top modal's,
 //! else the page. It scrolls for as long as the stick is held, faster the further it is pushed, so text and controls
 //! the D-pad cannot reach (the bottom of Settings › Controls) come into view.
 //!

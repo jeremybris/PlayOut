@@ -56,10 +56,9 @@ macro_rules! string_union {
 }
 
 string_union! {
-    /// 'section-prev' / 'section-next' come from the gamepad's D-pad up / down only (not the left stick or the
-    /// keyboard arrows) and are offered to the handlers first: the library grid jumps to the previous / next section.
-    /// When no handler takes one, the press goes on as the plain direction. 'rs-up' / 'rs-down' are the right stick's
-    /// up / down.
+    /// 'rs-up' / 'rs-down' are the right stick's up / down, for a view that scrolls its own page with them. When no
+    /// handler takes one, the press is offered as 'section-prev' / 'section-next' (Ctrl+Up / Down on the keyboard): the
+    /// library grid jumps to the previous / next section.
     Action {
         Up => "up",
         Down => "down",
@@ -462,7 +461,7 @@ pub fn dispatch_action(action: impl Into<Action>, source: ActionSource) -> bool 
             }
             !frozen
         }
-        // A direction in disguise: frozen like the plain one it falls back to.
+        // It moves the focus, so it is frozen like a direction.
         Route::Button(ButtonAction::SectionPrev | ButtonAction::SectionNext) if frozen => false,
         Route::Button(button) => dispatch_button(button, source),
     };

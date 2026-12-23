@@ -255,7 +255,8 @@
     "launcher": {
       "quiver": "Quiver Launcher",
       "recomplauncher": "RecompLauncher",
-      "decompbuddy": "Decomp Buddy"
+      "decompbuddy": "Decomp Buddy",
+      "playout": "PlayOut"
     },
     "protected": "{path} es una carpeta que PlayOut o Windows necesitan donde está (la carpeta Emulation, las carpetas de PlayOut, tus carpetas de usuario o una unidad entera): nunca se mueve.",
     "processesUnknown": "PlayOut no ha podido comprobar qué programas se están ejecutando, así que no mueve esta carpeta ahora. Vuelve a intentarlo.",

@@ -587,6 +587,12 @@ pub async fn run() {
     register_media_scheme();
 
     let argv = host.command_line();
+    // Started by the uninstaller: no window, no lock, no store (uninstall/mod.rs).
+    if crate::uninstall::has_cleanup_flag(&argv) {
+        let code = crate::uninstall::run_cleanup(&host, &argv).await;
+        host.exit(code);
+        return;
+    }
     let cli = parse_cli(&argv);
     // Mock runs (screenshots, UI work) never read or write the user's real library, settings or logs. The
     // single-instance lock is keyed on userData, so this must happen before the lock is requested

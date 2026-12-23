@@ -131,9 +131,10 @@ pub const LAN_PARTY: PeerPartyChoice = PeerPartyChoice {
     label_key: "lib.players.lanParty",
 };
 
-/// Split-screen: the games the game page offers PeerParty split-screen for. PeerParty's split-screen copies join each
-/// other over the same LAN hook, so these are L.A.N. Party's games, matched by the same ids the core sends. Old tabs
-/// that had Nucleus Co-op's choice on have this one instead (the core's settings schema).
+/// PeerParty (called "Split-screen" up to 0.9.137, hence its id, which saved tabs hold): the games the game page offers
+/// PeerParty split-screen for. PeerParty's split-screen copies join each other over the same LAN hook, so these are
+/// L.A.N. Party's games, matched by the same ids the core sends. Old tabs that had Nucleus Co-op's choice on have this
+/// one instead (the core's settings schema).
 pub const SPLIT_SCREEN: PeerPartyChoice = PeerPartyChoice {
     id: "split-screen",
     label_key: "lib.players.splitScreen",

@@ -1431,10 +1431,20 @@
 }
 
 .slider__value {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.8rem;
   min-width: 5.5rem;
   text-align: right;
   font-variant-numeric: tabular-nums;
   color: var(--color-text-secondary);
+}
+
+/* a slider of the Settings menu: room for the chevron too, so the track keeps its length as the number grows */
+.slider__value:has(.select__chevron) {
+  min-width: 9rem;
 }
 
 /* ---- Toggle --------------------------------------------------------------- */
@@ -1584,6 +1594,15 @@
 .select-menu--above {
   transform-origin: bottom left;
   animation-name: select-menu-enter-above;
+}
+
+/* lined up with its anchor's right edge (a row or slider of the Settings menu) */
+.select-menu--end {
+  transform-origin: top right;
+}
+
+.select-menu--above.select-menu--end {
+  transform-origin: bottom right;
 }
 
 .select-menu > .menu {

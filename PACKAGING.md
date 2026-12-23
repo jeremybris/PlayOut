@@ -69,10 +69,10 @@ What changed against the Electron packages:
 
 PlayOut's updater (`crates/playout-core/src/host/updater.rs`) downloads the installer named in the newest
 release's `latest.yml`, checks its SHA-512 and starts it with `--updated`, `/S` (silent) and `--force-run`. Those
-are the arguments of electron-builder's NSIS installer, and `build/installer.nsh` (kept, byte for byte, as
+are the arguments of electron-builder's NSIS installer, and `build/installer.nsh` (kept, with small changes, as
 `crates/xtask/assets/build/installer.nsh`) is written against that installer's macros (`customRemoveFiles`,
-`${isUpdated}`, `un.atomicRMDir`, `un.restoreFiles`): on uninstall and on every update it removes the install
-folder except `Emulators`, `Emulation`, `Recompilations`, `VR Mods` and `Upgrades`.
+`${isUpdated}`, `un.atomicRMDir`, `un.restoreFiles`): on every update it removes the install folder except
+`Emulators`, `Emulation`, `Recompilations`, `VR Mods`, `Upgrades` and `roms`.
 
 So the installer stays electron-builder's NSIS installer, wrapped around the folder `cargo xtask dist` gathers:
 
@@ -101,6 +101,32 @@ Electron version's installer again goes back. Different are `packElevateHelper: 
   Emulators and games running from the folders it keeps are left alone;
 - the removal of `resources/portable.txt`, for an installation over an unpacked portable copy;
 - a question whether to open Microsoft's download page when WebView2 is missing.
+
+### Uninstalling
+
+A real uninstall (never an update) deletes everything of PlayOut's on the PC. The uninstaller asks, with a checkbox that
+starts unticked, whether the user's own data goes too, and then runs
+`PlayOut.exe --uninstall-cleanup [--delete-personal-data]` (`crates/playout-core/src/uninstall`), which only does
+something when the uninstaller started it. It puts back what PlayOut changed (disc images set aside, Steam's Guide
+button, Game Bar, Auto HDR, power settings, sleep and wake settings, the power helper, firewall rules; one administrator
+prompt, and only when there is something to do), then deletes PlayOut's folders and registry values.
+
+- **Never deleted: the Emulation folder in use, any folder named `Emulation`, any folder named `roms` that holds
+  something.** Links into them are removed as links. This is why PlayOut does the deleting and not the NSIS script:
+  `RMDir /r` follows junctions.
+- Unticked, the user's data in `%APPDATA%\playout` stays (library, tabs, favourites, settings, sign-ins, play time,
+  artwork, save backups). A silent uninstall (`/S`) never deletes it.
+- Left alone: programs with an uninstaller of their own (PawnIO, RivaTuner, ViGEmBus, the Visual C++ runtimes) and files
+  put into games' folders. After an uninstall for all users that another account approved, that account's data is the one
+  looked at.
+
+### Versions up to 0.9.137
+
+They need a fresh installation. They show nothing of a release but its version, so `latest.yml` carries
+`+Fresh-installation-required` behind it (`FRESH_INSTALL_NOTE` in `crates/xtask/src/dist.rs`; it does not count when
+versions are compared, and later versions do not show it). The installer such a version starts then asks: OK removes the
+old version and installs the new one with the user's data kept, Cancel goes back to the old one. Do not upload a
+`.blockmap`, and put the same notice at the top of the release's text.
 
 The installer is not signed, so Windows may show a warning.
 

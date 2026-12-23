@@ -98,7 +98,7 @@ const STICK_RELEASE: f64 = 0.35;
 const FAST_AFTER_REPEATS: u32 = 6;
 const FAST_REPEAT_MS: f64 = 60.0;
 const FAST_REPEAT_FULL_DEFLECTION_MS: f64 = 40.0;
-/// Section jumps (D-pad up / down in the library) repeat no faster than this while held.
+/// Section jumps (right stick up / down in the library) repeat no faster than this while held.
 const SECTION_REPEAT_MS: f64 = 220.0;
 /// Rumble on accept.
 const ACCEPT_RUMBLE_MS: f64 = 24.0;
@@ -112,12 +112,15 @@ struct PadState {
     buttons: [bool; 17],
     /// Combined D-pad / left-stick direction currently held.
     direction: Option<Direction>,
-    /// Whether `direction` comes from the D-pad (it wins over the stick).
-    from_dpad: bool,
     /// Stick-only direction, kept separately for hysteresis.
     stick_direction: Option<Direction>,
-    /// Right-stick direction (edge-triggered: no repeat, never moves focus).
+    /// Right-stick direction (never moves focus from control to control).
     right_stick: Option<Direction>,
+    /// The held right stick's press was taken as a section jump, which repeats while it is held.
+    section_jump: bool,
+    /// When the right stick took its direction, and when it last jumped.
+    right_stick_since: f64,
+    last_section_jump: f64,
     /// The held right stick's up / down went unhandled: what it scrolls while held (input/stick_scroll.rs).
     right_stick_scrolls: Option<NodeRef>,
     /// Counts the changes of `right_stick`: what to scroll is looked up in the page, and an answer that arrives after
@@ -128,8 +131,6 @@ struct PadState {
     direction_since: f64,
     last_repeat: f64,
     repeats: u32,
-    /// The last press of the held direction was taken as a section jump (slower repeat).
-    section_jump: bool,
     /// The direction was already held while paused: it never repeats (only a new direction counts).
     held_through_pause: bool,
 }
@@ -307,13 +308,9 @@ fn past_deadzone(value: f64, deadzone: f64) -> f64 {
     value.signum() * past
 }
 
-struct DirectionReading {
-    direction: Option<Direction>,
-    deflection: f64,
-    from_dpad: bool,
-}
-
-fn read_direction(pad: &Gamepad, state: &mut PadState, deadzone: f64) -> DirectionReading {
+/// The direction held on the D-pad or the left stick, which are the same to PlayOut (the D-pad wins while both are held),
+/// and how far it is pushed.
+fn read_direction(pad: &Gamepad, state: &mut PadState, deadzone: f64) -> (Option<Direction>, f64) {
     let dpad = [
         (STANDARD_BUTTONS.up, Direction::Up),
         (STANDARD_BUTTONS.down, Direction::Down),
@@ -326,44 +323,31 @@ fn read_direction(pad: &Gamepad, state: &mut PadState, deadzone: f64) -> Directi
     let (x, y) = (axis(pad, 0), axis(pad, 1));
     state.stick_direction = stick_direction(x, y, deadzone, state.stick_direction);
     if dpad.is_some() {
-        return DirectionReading {
-            direction: dpad,
-            deflection: 1.0,
-            from_dpad: true,
-        };
+        return (dpad, 1.0);
     }
-    DirectionReading {
-        direction: state.stick_direction,
-        deflection: match state.stick_direction {
-            Some(_) => x.abs().max(y.abs()),
-            None => 0.0,
-        },
-        from_dpad: false,
-    }
-}
-
-/// One press of a held direction. D-pad up / down are offered as section jumps first; a press nobody takes as a
-/// jump (outside the library grid, first / last section) moves focus like any direction. Returns whether it jumped.
-fn press_direction(direction: Direction, from_dpad: bool) -> bool {
-    let jump = match direction {
-        Direction::Up if from_dpad => Some(Action::SectionPrev),
-        Direction::Down if from_dpad => Some(Action::SectionNext),
-        _ => None,
+    let deflection = match state.stick_direction {
+        Some(_) => x.abs().max(y.abs()),
+        None => 0.0,
     };
-    if let Some(jump) = jump {
-        if calls().dispatch_action(jump, ActionSource::Gamepad) {
-            return true;
-        }
-    }
-    calls().dispatch_action(direction.into(), ActionSource::Gamepad);
-    false
+    (state.stick_direction, deflection)
 }
 
-/// Right stick up / down: edge-triggered actions (rs-up / rs-down, for a view that takes them), never focus movement or
-/// repeat. When no view takes the press, the stick scrolls the menu instead, smoothly for as long as it is held
-/// (input/stick_scroll.rs). Held left / right, it scrolls sideways what the top layer registered for that
-/// (input/stick_scroll_x.rs: the Library's tab strip).
-fn poll_right_stick(pad: &Gamepad, state: &SharedPadState, deadzone: f64, now: f64) {
+/// The library's section jump of the right stick's `direction`.
+fn section_action(direction: Option<Direction>) -> Option<Action> {
+    match direction {
+        Some(Direction::Up) => Some(Action::SectionPrev),
+        Some(Direction::Down) => Some(Action::SectionNext),
+        _ => None,
+    }
+}
+
+/// Right stick up / down: edge-triggered actions first (rs-up / rs-down, for a view that scrolls its own page). When no
+/// view takes the press it is a section jump (the library's previous / next section), which repeats while the stick is
+/// held. When nobody takes that either (no sections, or none that way), the stick scrolls the menu instead, smoothly
+/// for as long as it is held (input/stick_scroll.rs). Held left / right, it scrolls sideways what the top layer
+/// registered for that (input/stick_scroll_x.rs: the Library's tab strip).
+fn poll_right_stick(pad: &Gamepad, state: &SharedPadState, input: &InputSettings, now: f64) {
+    let deadzone = input.deadzone;
     let (x, y) = (axis(pad, 2), axis(pad, 3));
     let previous = state.borrow().right_stick;
     let next = stick_direction(x, y, deadzone, previous);
@@ -373,6 +357,9 @@ fn poll_right_stick(pad: &Gamepad, state: &SharedPadState, deadzone: f64, now: f
             state.right_stick = next;
             state.right_stick_scrolls = None;
             state.right_stick_turn += 1;
+            state.section_jump = false;
+            state.right_stick_since = now;
+            state.last_section_jump = now;
             // The first sideways frame scrolls for one frame's time, not for the time since the stick last moved.
             state.right_stick_at = now - 16.0;
             state.right_stick_turn
@@ -384,7 +371,12 @@ fn poll_right_stick(pad: &Gamepad, state: &SharedPadState, deadzone: f64, now: f
         };
         if let Some(press) = press {
             mark_active(pad);
-            if !calls().dispatch_action(press, ActionSource::Gamepad) {
+            let taken = calls().dispatch_action(press, ActionSource::Gamepad);
+            let jumped = !taken
+                && section_action(next)
+                    .is_some_and(|jump| calls().dispatch_action(jump, ActionSource::Gamepad));
+            state.borrow_mut().section_jump = jumped;
+            if !taken && !jumped {
                 // PORT-NOTE: the target is found in the page, so it arrives a frame or so later; `right_stick_at`
                 // stays at the press until then, so the first scroll makes up for the wait.
                 let state = state.clone();
@@ -395,6 +387,19 @@ fn poll_right_stick(pad: &Gamepad, state: &SharedPadState, deadzone: f64, now: f
                     }
                 }));
             }
+        }
+    } else if let Some(jump) = section_action(next) {
+        // Held on: one section after the other. At the last one that way it stays put.
+        let due = {
+            let state = state.borrow();
+            let rate = (input.repeat_rate_ms as f64).max(SECTION_REPEAT_MS);
+            state.section_jump
+                && now - state.right_stick_since >= input.repeat_delay_ms as f64
+                && now - state.last_section_jump >= rate
+        };
+        if due {
+            state.borrow_mut().last_section_jump = now;
+            calls().dispatch_action(jump, ActionSource::Gamepad);
         }
     }
     let (held, scrolls, since) = {
@@ -444,13 +449,12 @@ fn track_pad(pad: &Gamepad) {
     }
     state.right_stick_scrolls = None;
     state.right_stick_turn += 1;
-    state.right_stick = stick_direction(axis(pad, 2), axis(pad, 3), deadzone, state.right_stick);
-    let reading = read_direction(pad, &mut state, deadzone);
-    state.direction = reading.direction;
-    state.from_dpad = reading.from_dpad;
-    state.repeats = 0;
     state.section_jump = false;
-    state.held_through_pause = reading.direction.is_some();
+    state.right_stick = stick_direction(axis(pad, 2), axis(pad, 3), deadzone, state.right_stick);
+    let (direction, _) = read_direction(pad, &mut state, deadzone);
+    state.direction = direction;
+    state.repeats = 0;
+    state.held_through_pause = direction.is_some();
 }
 
 fn poll_pad(pad: &Gamepad, now: f64) {
@@ -475,33 +479,22 @@ fn poll_pad(pad: &Gamepad, now: f64) {
         }
     }
 
-    poll_right_stick(pad, &state, input.deadzone, now);
+    poll_right_stick(pad, &state, &input, now);
 
-    let reading = read_direction(pad, &mut state.borrow_mut(), input.deadzone);
-    let DirectionReading {
-        direction,
-        deflection,
-        from_dpad,
-    } = reading;
-    let changed = {
-        let state = state.borrow();
-        direction != state.direction || from_dpad != state.from_dpad
-    };
+    let (direction, deflection) = read_direction(pad, &mut state.borrow_mut(), input.deadzone);
+    let changed = direction != state.borrow().direction;
     if changed {
         {
             let mut state = state.borrow_mut();
             state.direction = direction;
-            state.from_dpad = from_dpad;
             state.direction_since = now;
             state.last_repeat = now;
             state.repeats = 0;
-            state.section_jump = false;
             state.held_through_pause = false;
         }
         if let Some(direction) = direction {
             mark_active(pad);
-            let jumped = press_direction(direction, from_dpad);
-            state.borrow_mut().section_jump = jumped;
+            calls().dispatch_action(direction.into(), ActionSource::Gamepad);
         }
         return;
     }
@@ -515,9 +508,7 @@ fn poll_pad(pad: &Gamepad, now: f64) {
             return;
         }
         let mut rate = input.repeat_rate_ms as f64;
-        if state.section_jump {
-            rate = rate.max(SECTION_REPEAT_MS);
-        } else if state.repeats >= FAST_AFTER_REPEATS {
+        if state.repeats >= FAST_AFTER_REPEATS {
             rate = rate.min(if deflection >= 0.9 {
                 FAST_REPEAT_FULL_DEFLECTION_MS
             } else {
@@ -530,15 +521,7 @@ fn poll_pad(pad: &Gamepad, now: f64) {
         state.last_repeat = now;
         state.repeats += 1;
     }
-    let jumped = press_direction(direction, from_dpad);
-    let mut state = state.borrow_mut();
-    if state.section_jump && !jumped {
-        // The held jumps reached the first / last section and fell back to a plain move: start over with the
-        // normal delay instead of racing on at the fast rate out of the grid.
-        state.direction_since = now;
-        state.repeats = 0;
-    }
-    state.section_jump = jumped;
+    calls().dispatch_action(direction.into(), ActionSource::Gamepad);
 }
 
 fn read_gamepads() -> Vec<Option<Gamepad>> {

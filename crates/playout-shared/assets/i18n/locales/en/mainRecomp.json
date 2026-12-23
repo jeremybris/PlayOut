@@ -255,7 +255,8 @@
     "launcher": {
       "quiver": "Quiver Launcher",
       "recomplauncher": "RecompLauncher",
-      "decompbuddy": "Decomp Buddy"
+      "decompbuddy": "Decomp Buddy",
+      "playout": "PlayOut"
     },
     "protected": "{path} is a folder PlayOut or Windows needs where it is (the Emulation folder, PlayOut's own folders, your user folders or a whole drive): it is never moved.",
     "processesUnknown": "PlayOut could not check which programs are running, so it does not move this folder now. Try again.",

@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/playout-xbox-helper","crates/playout-ps5pkg-helper","crates/playout-android", "crates/playout-android-jni", "crates/playout-shared","crates/playout-core", "crates/playout-ui", "crates/playout", "crates/playout-ingame-common", "crates/playout-ingame-hook", "crates/playout-ingame-helper", "crates/playout-ingame-testapp", "crates/xtask", "crates/playout-relay"]
 
 [workspace.package]
-version = "0.9.137"
+version = "0.9.138"
 edition = "2021"
 license = "SEE LICENSE IN LICENSE"
 authors = ["Jeremy Bristol"]

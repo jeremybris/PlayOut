@@ -11,7 +11,7 @@ use playout_shared::web_viewer::{
 };
 
 use super::similar_menu::js_round;
-use super::steam_links::{WEB_VIEWER_LINE_STEP, WEB_VIEWER_PAGE_SHARE};
+use super::steam_links::WEB_VIEWER_LINE_STEP;
 use crate::api::client::{api, is_mock};
 use crate::api_ctx;
 use crate::components::button::{Button, ButtonVariant};
@@ -62,7 +62,7 @@ async fn scroll(delta_y: f64) {
 /// page itself, which main lays over the panel's empty body (the core's web_viewer: a sandboxed view on its own
 /// session, limited to Steam's and PCGamingWiki's sites; other links open in the default browser). Mouse, touch and
 /// keyboard work in the page as in a browser. Controller: B goes back (closes on the first page), LB / RB back /
-/// forward, the D-pad's up / down and the right stick scroll the page, X reloads, Y opens the page in the default
+/// forward, the right stick (Ctrl+Up / Down) scrolls the page, the D-pad and the left stick move along the bar, X reloads, Y opens the page in the default
 /// browser, A presses the bar's focused button. It closes with the game page and when a game starts. The preview (mock
 /// API) shows a placeholder where the page would be.
 #[component]
@@ -262,7 +262,7 @@ pub fn WebViewer(props: WebViewerProps) -> Element {
         hint(HintButton::B, "webViewer.hints.back"),
         hint(HintButton::Lb, "webViewer.hints.previous"),
         hint(HintButton::Rb, "webViewer.hints.next"),
-        hint(HintButton::Dpad, "webViewer.hints.scroll"),
+        hint(HintButton::Rs, "webViewer.hints.scroll"),
         hint(HintButton::X, "webViewer.hints.reload"),
         hint(HintButton::Y, "webViewer.hints.external"),
     ];
@@ -401,22 +401,10 @@ fn ViewerActions() -> Element {
             true
         })
     };
+    // The right stick's up / down when no view takes it as rs-up / rs-down: repeated while held.
     let line = |delta_y: f64| -> ActionHandler {
         Rc::new(move |_action: ButtonAction, _source: ActionSource| {
             rt::spawn_detached(scroll(delta_y));
-            true
-        })
-    };
-    // A screenful up (-1) or down (1).
-    let screenful = |direction: f64| -> ActionHandler {
-        Rc::new(move |_action: ButtonAction, _source: ActionSource| {
-            rt::spawn_detached(async move {
-                let height = dom::window_info()
-                    .await
-                    .map_or(0.0, |window| window.inner_height);
-                let step = WEB_VIEWER_LINE_STEP.max(height * WEB_VIEWER_PAGE_SHARE);
-                scroll(direction * step).await;
-            });
             true
         })
     };
@@ -428,8 +416,6 @@ fn ViewerActions() -> Element {
             (ButtonAction::Y, press(WebViewerAction::External)),
             (ButtonAction::SectionPrev, line(-WEB_VIEWER_LINE_STEP)),
             (ButtonAction::SectionNext, line(WEB_VIEWER_LINE_STEP)),
-            (ButtonAction::RsUp, screenful(-1.0)),
-            (ButtonAction::RsDown, screenful(1.0)),
         ]
         .into_iter()
         .collect::<ActionHandlers>(),

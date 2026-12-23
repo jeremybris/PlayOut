@@ -783,6 +783,8 @@ pub fn compressed_power_shell_args(script: &str) -> Vec<String> {
     let packed = base64::engine::general_purpose::STANDARD.encode(gzipped);
     encoded_power_shell_args(
         &[
+            // It may run as administrator: no command of it comes from a module folder the user can write to.
+            crate::performance::helper::script::PS_MODULE_PATH_RESET.to_string(),
             format!(
                 "$z = New-Object IO.Compression.GZipStream((New-Object IO.MemoryStream(,[Convert]::FromBase64String('{packed}'))), [IO.Compression.CompressionMode]::Decompress)"
             ),

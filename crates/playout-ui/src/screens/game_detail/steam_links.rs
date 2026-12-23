@@ -71,7 +71,5 @@ pub fn present_steam_links<G: SteamLinksGame + ?Sized>(game: &G) -> String {
         .unwrap_or_default()
 }
 
-/// Scroll step of the viewer's page: D-pad up / down (repeats while held).
+/// Scroll step of the viewer's page: right stick up / down or Ctrl+Up / Down (repeats while held).
 pub const WEB_VIEWER_LINE_STEP: f64 = 160.0;
-/// The same for a right-stick flick (a screenful): the share of the window's height it scrolls.
-pub const WEB_VIEWER_PAGE_SHARE: f64 = 0.8;

@@ -172,13 +172,18 @@ impl Drop for Page {
 fn scrolls_the_menu_while_the_right_stick_is_held_when_no_screen_takes_its_up_down() {
     ui_test(async {
         let mut page = Page::open();
-        *page.mock.declined.borrow_mut() = vec![Action::RsDown, Action::RsUp];
+        *page.mock.declined.borrow_mut() = vec![
+            Action::RsDown,
+            Action::RsUp,
+            Action::SectionPrev,
+            Action::SectionNext,
+        ];
         page.frame();
         page.axes[3] = 1.0;
         page.frame();
         page.frame();
         page.frame();
-        assert_eq!(page.dispatched(), [Action::RsDown]);
+        assert_eq!(page.dispatched(), [Action::RsDown, Action::SectionNext]);
         assert_eq!(page.mock.targets_asked.get(), 1);
         assert_eq!(page.mock.scrolls.borrow().len(), 3);
         let scroll_box = page.mock.scroll_box;
@@ -210,6 +215,91 @@ fn leaves_the_right_stick_to_a_view_that_takes_it_no_scrolling() {
         page.frame();
         assert_eq!(page.dispatched(), [Action::RsDown]);
         assert!(page.mock.scrolls.borrow().is_empty());
+    });
+}
+
+#[test]
+fn the_right_stick_jumps_from_section_to_section_and_keeps_jumping_while_it_is_held() {
+    ui_test(async {
+        let mut page = Page::open();
+        *page.mock.declined.borrow_mut() = vec![Action::RsDown, Action::RsUp];
+        let input = default_settings().input;
+        page.frame();
+        page.axes[3] = 1.0;
+        page.frame();
+        assert_eq!(page.dispatched(), [Action::RsDown, Action::SectionNext]);
+        // Nothing more until the repeat delay has passed, then one jump per 220 ms at most.
+        page.mock.clear();
+        page.frame_after(input.repeat_delay_ms as f64 - 20.0);
+        assert_eq!(page.dispatched(), []);
+        page.frame_after(20.0);
+        assert_eq!(page.dispatched(), [Action::SectionNext]);
+        page.frame_after(200.0);
+        assert_eq!(page.dispatched(), [Action::SectionNext]);
+        page.frame_after(20.0);
+        assert_eq!(page.dispatched(), [Action::SectionNext; 2]);
+        // At the last section the held stick stays put: it does not turn into scrolling.
+        page.mock.declined.borrow_mut().push(Action::SectionNext);
+        page.frame_after(1000.0);
+        page.frame();
+        assert!(page.mock.scrolls.borrow().is_empty());
+        assert_eq!(page.mock.targets_asked.get(), 0);
+        // Let go, then up: the previous section.
+        page.mock.clear();
+        page.axes[3] = 0.0;
+        page.frame();
+        page.axes[3] = -1.0;
+        page.frame();
+        assert_eq!(page.dispatched(), [Action::RsUp, Action::SectionPrev]);
+    });
+}
+
+#[test]
+fn a_section_jump_held_across_a_pause_does_not_go_on() {
+    ui_test(async {
+        let mut page = Page::open();
+        *page.mock.declined.borrow_mut() = vec![Action::RsDown];
+        page.frame();
+        page.axes[3] = 1.0;
+        page.frame();
+        page.mock.clear();
+        set_gamepad_paused(true);
+        page.frame();
+        set_gamepad_paused(false);
+        page.frame_after(1000.0);
+        page.frame_after(1000.0);
+        assert_eq!(page.dispatched(), []);
+    });
+}
+
+#[test]
+fn the_d_pad_moves_exactly_like_the_left_stick() {
+    ui_test(async {
+        let directions = [
+            (STANDARD_BUTTONS.up, 1, -1.0, Action::Up),
+            (STANDARD_BUTTONS.down, 1, 1.0, Action::Down),
+            (STANDARD_BUTTONS.left, 0, -1.0, Action::Left),
+            (STANDARD_BUTTONS.right, 0, 1.0, Action::Right),
+        ];
+        for (button, axis, value, action) in directions {
+            let mut moves = Vec::new();
+            for dpad in [true, false] {
+                let mut page = Page::open();
+                page.frame();
+                if dpad {
+                    page.held.insert(button);
+                } else {
+                    page.axes[axis] = value;
+                }
+                for _ in 0..90 {
+                    page.frame();
+                }
+                moves.push(page.dispatched());
+            }
+            assert_eq!(moves[0], moves[1]);
+            assert!(moves[0].len() > 3);
+            assert!(moves[0].iter().all(|moved| *moved == action));
+        }
     });
 }
 

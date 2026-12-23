@@ -222,7 +222,7 @@ pub fn filter_tab_groups<G: Borrow<CopyGroup> + Clone>(
     // Filters > Custom: a card any copy of which is in any of the user's filters picked.
     let in_custom = custom_game_ids(&filters.custom_filters, &filters.custom);
     let matches_players = |copy: &Game, id: &String| -> bool {
-        // L.A.N. Party and Split-screen: the core's list of the games PeerParty is offered for (the same games).
+        // L.A.N. Party and PeerParty: the core's list of the games PeerParty is offered for (the same games).
         if is_peer_party_choice(id) {
             filters
                 .lan_party

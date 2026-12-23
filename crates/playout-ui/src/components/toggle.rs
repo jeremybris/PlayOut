@@ -4,6 +4,7 @@ use std::rc::Rc;
 
 use dioxus::prelude::*;
 
+use super::option_menus::use_option_menus;
 use crate::cx;
 use crate::hooks::use_focusable_control::{use_focusable_control, FocusableControlOptions};
 use crate::input::focus::{ArrowPressHandler, Direction};
@@ -29,7 +30,8 @@ pub struct ToggleProps {
 }
 
 /// Settings-row switch. A / Enter / click flip it; left turns it off and right turns it on (consumed only
-/// when the state actually changes, so focus still leaves the row at the ends).
+/// when the state actually changes, so focus still leaves the row at the ends). In the Settings menu left / right only
+/// move the focus (components/option_menus.rs).
 #[component]
 pub fn Toggle(props: ToggleProps) -> Element {
     let ToggleProps {
@@ -40,7 +42,11 @@ pub fn Toggle(props: ToggleProps) -> Element {
         let (checked, on_change) = latest();
         on_change.call(!checked);
     });
+    let in_settings = use_option_menus();
     let on_arrow_press: ArrowPressHandler = Rc::new(move |direction, _details| {
+        if in_settings {
+            return true;
+        }
         let next = match direction {
             Direction::Right => true,
             Direction::Left => false,

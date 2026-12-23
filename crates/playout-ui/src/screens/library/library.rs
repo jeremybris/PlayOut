@@ -87,7 +87,7 @@ fn library_hints(t: &T, on_settings: bool) -> Vec<Hint> {
         return own.into();
     }
     let mut hints = vec![
-        hint(HintButton::Dpad, "library.hints.section"),
+        hint(HintButton::Rs, "library.hints.section"),
         hint(HintButton::Lt, "library.hints.sort"),
         hint(HintButton::Rt, "library.hints.filters"),
         hint(HintButton::X, "library.hints.favourite"),
@@ -455,7 +455,7 @@ pub fn LibraryScreen() -> Element {
     // Xbox 360 > Xbox > the other PC stores; ROMs of other systems always have a card each), except while searching or
     // with Filters > Platform / PC on: then every copy has its own card, so the PS2 and the Xbox copy can both be found.
     let every_copy = every_copy_of(&filters.query, &filters.platforms, &filters.stores);
-    // Local Multiplayer > L.A.N. Party and Split-screen: the core's list of the games PeerParty is offered for, asked
+    // Local Multiplayer > L.A.N. Party and PeerParty: the core's list of the games PeerParty is offered for, asked
     // only while either is on.
     let installed_count =
         use_library_store(|s| s.games.iter().filter(|game| game.installed).count());
@@ -794,7 +794,7 @@ pub fn LibraryScreen() -> Element {
     };
 
     // Y (the cover menu) and Start (Settings) are App's. B has nothing to return to (the Library is PlayOut's only
-    // screen) and the right stick scrolls what is shown (input/stick_scroll.rs).
+    // screen) and the right stick is the grid's section jump, else it scrolls what is shown (input/stick_scroll.rs).
     use_action_handlers(
         [
             on_button(ButtonAction::Lb, move || step.call(-1)),

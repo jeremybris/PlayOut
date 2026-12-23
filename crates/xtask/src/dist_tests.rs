@@ -335,7 +335,7 @@ fn latest_yml_command_hashes_the_installer() {
     let sha =
         "3a81oZNherrMQXNJriBBMRLm+k6JqX6iCp7u5ktV05ohkpkqJ0/BqDa6PCOj/uu9RU1EI2Q86A4qmslPpUyknw==";
     assert!(text.starts_with(&format!(
-        "version: 1.2.3\nfiles:\n  - url: PlayOut-1.2.3-setup.exe\n    sha512: {sha}\n    size: 3\npath: PlayOut-1.2.3-setup.exe\nsha512: {sha}\nreleaseDate: '"
+        "version: 1.2.3+Fresh-installation-required\nfiles:\n  - url: PlayOut-1.2.3-setup.exe\n    sha512: {sha}\n    size: 3\npath: PlayOut-1.2.3-setup.exe\nsha512: {sha}\nreleaseDate: '"
     )), "{text}");
     assert!(run_latest_yml(&[]).is_err());
     let spaced = dir.path().join("PlayOut 1.2.3 setup.exe");
@@ -390,7 +390,7 @@ fn the_installer_project_keeps_the_electron_build_installer_settings() {
     ] {
         assert!(yml.lines().any(|l| l == line), "{line}\n{yml}");
     }
-    // The installer script PlayOut ships is the Electron build's, byte for byte apart from line ends.
+    // The installer script PlayOut ships.
     let root = crate::workspace_root();
     let kept =
         std::fs::read_to_string(crate::assets_dir(&root).join("build").join("installer.nsh"))
@@ -401,6 +401,7 @@ fn the_installer_project_keeps_the_electron_build_installer_settings() {
         "Recompilations",
         "VR Mods",
         "Upgrades",
+        "roms",
     ] {
         assert!(kept.contains(&format!("$R1 != \"{name}\"")), "{name}");
     }

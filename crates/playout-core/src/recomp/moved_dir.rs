@@ -8,10 +8,10 @@ use playout_shared::recomp::InstalledRecomp;
 
 use super::install::{is_absolute_path, safe_recomp_id};
 use crate::util::fs::list_dir;
-use crate::util::paths::{normalize_path, resolve};
+use crate::util::paths::{is_inside, normalize_path, resolve};
 use crate::util::real_fs::promises as fs;
 
-async fn is_dir(p: impl AsRef<Path>) -> bool {
+pub(crate) async fn is_dir(p: impl AsRef<Path>) -> bool {
     fs::metadata(p.as_ref()).await.is_ok_and(|st| st.is_dir())
 }
 
@@ -113,7 +113,8 @@ fn shown(path: PathBuf) -> String {
 /// the Recompilations folder): None when the stored folder is there, or no single folder can be told apart as its
 /// own.
 ///
-/// Tried in order, never a folder another recompilation's record owns (`claimed`) or PlayOut's own `.playout`:
+/// Tried in order, never a folder another recompilation's record owns (`claimed`) or PlayOut's own `.playout`
+/// (a stored folder that is there but outside `root` is looked for by 2 and 3 only):
 /// 1. the program the user chose, when it is inside the Recompilations folder (its top folder there);
 /// 2. a folder ending in the recompilation's id, "(owner-repo)", as PlayOut names them;
 /// 3. a folder with the stored folder's name (the Recompilations folder itself moved);
@@ -125,7 +126,10 @@ pub async fn find_moved_recomp_dir<'a>(
 ) -> Option<String> {
     let rec = rec.into();
     let root = root.as_ref();
-    if is_dir(rec.dir).await {
+    // Still there, but in another PlayOut's Recompilations folder (this one was copied from it): the copy here is this
+    // PlayOut's, when its name says it is the one.
+    let elsewhere = is_dir(rec.dir).await;
+    if elsewhere && is_inside(root, rec.dir) {
         return None;
     }
     if !is_dir(root).await {
@@ -136,7 +140,7 @@ pub async fn find_moved_recomp_dir<'a>(
         !taken.contains(&normalize_path(dir)) && base_name(dir) != ".playout"
     };
     let root_resolved = resolve(root);
-    let exe = rec.exe.filter(|e| !e.is_empty());
+    let exe = rec.exe.filter(|e| !e.is_empty() && !elsewhere);
 
     if let Some(exe) = exe {
         if is_absolute_path(exe) && is_file(exe).await {

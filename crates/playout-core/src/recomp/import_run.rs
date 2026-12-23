@@ -138,10 +138,12 @@ fn launcher_process(launcher: RecompImportLauncher) -> &'static Regex {
         LazyLock::new(|| re(r"(?i)^recomp[\s\x{FEFF}_-]*launcher[^\n\r\x{2028}\x{2029}]*\.exe$"));
     static DECOMPBUDDY: LazyLock<Regex> =
         LazyLock::new(|| re(r"(?i)^decomp[\s\x{FEFF}_-]*buddy[^\n\r\x{2028}\x{2029}]*\.exe$"));
+    static PLAYOUT: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)^playout\.exe$"));
     match launcher {
         RecompImportLauncher::Quiver => &QUIVER,
         RecompImportLauncher::Recomplauncher => &RECOMPLAUNCHER,
         RecompImportLauncher::Decompbuddy => &DECOMPBUDDY,
+        RecompImportLauncher::Playout => &PLAYOUT,
     }
 }
 
@@ -284,6 +286,12 @@ async fn read_journal(root: &Path) -> Vec<JournalEntry> {
         .and_then(Value::as_array)
         .map(|list| list.iter().filter_map(JournalEntry::read).collect())
         .unwrap_or_default()
+}
+
+/// The imports not finished or undone yet: the folder each makes and its recompilation.
+pub(crate) async fn unfinished_imports(root: &Path) -> Vec<(String, String)> {
+    let entries = read_journal(root).await;
+    entries.into_iter().map(|e| (e.to, e.recomp_id)).collect()
 }
 
 async fn write_journal(root: &Path, entries: Vec<JournalEntry>) -> anyhow::Result<()> {

@@ -1,7 +1,5 @@
 //! The Library cover-size slider (Settings > Library): the port of CoverSizeSlider.tsx.
 
-use std::rc::Rc;
-
 use dioxus::html::input_data::MouseButton;
 use dioxus::prelude::*;
 use playout_shared::cover_scale::{
@@ -10,12 +8,13 @@ use playout_shared::cover_scale::{
 use playout_shared::translate_vars;
 
 use super::cover_size::cover_size_button_keys;
+use crate::components::select_field::{SelectMenu, SelectOption};
 use crate::cx;
 use crate::dom::{self, use_node_ref, DomEvent, EventReply, ListenOptions, NodeRef};
 use crate::hooks::use_focusable_control::{use_focusable_control, FocusableControlOptions};
 use crate::i18n::use_t;
-use crate::icons::{Minus, Plus};
-use crate::input::focus::{set_focus, ArrowPressHandler, Direction, FocusDetails};
+use crate::icons::{ChevronDown, Minus, Plus};
+use crate::input::focus::FocusDetails;
 use crate::react::*;
 use crate::rt;
 use crate::rt::spawn;
@@ -49,11 +48,10 @@ pub struct CoverSizeSliderProps {
 }
 
 /// The props the callbacks read when they run (the `latest` ref).
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 struct Latest {
     value: f64,
     on_change: EventHandler<f64>,
-    focus_key: String,
 }
 
 /// Take `next` as the step, unless it is the one already.
@@ -74,15 +72,6 @@ fn change_to(mut latest: CopyValue<Latest>, next: f64) {
 fn step(latest: CopyValue<Latest>, delta: i32) {
     let value = latest.read().value;
     change_to(latest, step_cover_scale(value, delta));
-}
-
-/// -1 for left, 1 for right; `None` for the directions the slider leaves to the page.
-fn sideways(direction: Direction) -> Option<i32> {
-    match direction {
-        Direction::Left => Some(-1),
-        Direction::Right => Some(1),
-        Direction::Up | Direction::Down => None,
-    }
 }
 
 /// The step under the pointer; `None` when the rail is not laid out.
@@ -124,9 +113,9 @@ pub(super) static LAST_REPLY: crate::window_local::WindowLocal<std::cell::Cell<E
 
 /// The Library cover-size slider (Settings > Library): "−" on the left, a track whose diamond marks the step, "+" on
 /// the right, and the covers per row the step gives as text. The left end is the smallest size. Drag the diamond (it
-/// snaps to the steps), tap the track, turn the wheel over it or press − / +; with a controller, left / right on the
-/// focused track change the size (and never move focus off it), on − / + they move the focus to the track and change
-/// the size there, and up / down go to the neighbouring settings rows as usual.
+/// snaps to the steps), tap the track, turn the wheel over it or press − / +; with a controller, A on the track opens a
+/// list of the sizes and on − / + it changes the size, and every direction moves the focus as on any settings row (Left
+/// from − to the section list).
 #[component]
 pub fn CoverSizeSlider(props: CoverSizeSliderProps) -> Element {
     let CoverSizeSliderProps {
@@ -139,49 +128,26 @@ pub fn CoverSizeSlider(props: CoverSizeSliderProps) -> Element {
     let t = use_t();
     let index = cover_scale_index(value);
     let keys = cover_size_button_keys(&focus_key);
-    let latest = use_latest(Latest {
-        value,
-        on_change,
-        focus_key: focus_key.clone(),
-    });
-
-    // On − / +: left / right move the focus to the track (where they keep working) and change the size there, like
-    // left / right on the track itself. Up / down leave the row as on any other setting.
-    let button_arrow: ArrowPressHandler = Rc::new(move |direction, _details| {
-        let Some(delta) = sideways(direction) else {
-            return true;
-        };
-        let track_key = latest.read().focus_key.clone();
-        set_focus(&track_key);
-        step(latest, delta);
-        false
-    });
+    let latest = use_latest(Latest { value, on_change });
 
     // − and + stay focus stops at the ends (dimmed, A does nothing), so a focused one never loses the focus.
     let press_smaller = use_callback(move |_: ()| step(latest, -1));
     let smaller = use_focusable_control(FocusableControlOptions {
         focus_key: Some(keys.smaller),
         on_press: Some(press_smaller),
-        on_arrow_press: Some(button_arrow.clone()),
         ..Default::default()
     });
     let press_larger = use_callback(move |_: ()| step(latest, 1));
     let larger = use_focusable_control(FocusableControlOptions {
         focus_key: Some(keys.larger),
         on_press: Some(press_larger),
-        on_arrow_press: Some(button_arrow),
         ..Default::default()
     });
+    let mut menu_open = use_signal(|| false);
+    let open_menu = use_callback(move |_: ()| menu_open.set(true));
     let track = use_focusable_control(FocusableControlOptions {
         focus_key: Some(focus_key),
-        on_arrow_press: Some(Rc::new(move |direction, _details| {
-            let Some(delta) = sideways(direction) else {
-                return true;
-            };
-            step(latest, delta);
-            // Consumed even at the ends: left / right only ever change the size here.
-            false
-        })),
+        on_press: Some(open_menu),
         ..Default::default()
     });
 
@@ -228,6 +194,7 @@ pub fn CoverSizeSlider(props: CoverSizeSliderProps) -> Element {
     // A listener the page waits for, not a passive one: the wheel over the control changes the size and must not also
     // scroll the settings page under it.
     let group = use_node_ref();
+    let value_node = use_node_ref();
     let mut last_wheel = use_ref(|| 0_i64);
     use_mount(move || {
         listen_wheel(group, move |event| {
@@ -270,21 +237,44 @@ pub fn CoverSizeSlider(props: CoverSizeSliderProps) -> Element {
         }
     });
 
-    let columns = per_row
-        .and_then(|counts| counts.get(index).copied())
-        .unwrap_or_else(|| {
-            library_layout(LibraryLayoutInput {
-                width: 0.0,
-                unit: 1.0,
-                gap: 0.0,
-                scale: COVER_SCALE_STEPS[index],
-            })
-            .columns
-        });
-    let value_text = t.tv(
-        "settingsLibrary.coverSize.perRow",
-        translate_vars! { "count" => columns },
-    );
+    let step_text = |index: usize| {
+        let columns = per_row
+            .as_ref()
+            .and_then(|counts| counts.get(index).copied())
+            .unwrap_or_else(|| {
+                library_layout(LibraryLayoutInput {
+                    width: 0.0,
+                    unit: 1.0,
+                    gap: 0.0,
+                    scale: COVER_SCALE_STEPS[index],
+                })
+                .columns
+            });
+        t.tv(
+            "settingsLibrary.coverSize.perRow",
+            translate_vars! { "count" => columns },
+        )
+    };
+    let value_text = step_text(index);
+    let menu = menu_open().then(|| {
+        rsx! {
+            SelectMenu::<usize> {
+                anchor: value_node,
+                align_end: true,
+                focus_key: format!("{}:menu", track.focus_key),
+                label: t.t("settingsLibrary.coverSize.label"),
+                value: index,
+                options: (0..COVER_SCALE_STEPS.len())
+                    .map(|i| SelectOption::new(i, step_text(i)))
+                    .collect::<Vec<_>>(),
+                on_select: move |picked: usize| {
+                    menu_open.set(false);
+                    change_to(latest, COVER_SCALE_STEPS[picked.min(LAST)]);
+                },
+                on_close: move |_: ()| menu_open.set(false),
+            }
+        }
+    });
     let position = |i: usize| format!("{}%", i as f64 / LAST as f64 * 100.0);
     rsx! {
         div {
@@ -323,7 +313,9 @@ pub fn CoverSizeSlider(props: CoverSizeSliderProps) -> Element {
                 onpointermove: on_pointer_move,
                 onpointerup: on_pointer_up,
                 onpointercancel: on_pointer_up,
-                ..track.props,
+                "aria-expanded": if menu_open() { "true" } else { "false" },
+                // A tap sets the size under it (above); only A / Enter open the list.
+                ..click_unless(true, track.props),
                 div { "data-ref": "{rail}", class: "cover-size__rail",
                     for (i, s) in COVER_SCALE_STEPS.into_iter().enumerate() {
                         span {
@@ -349,7 +341,19 @@ pub fn CoverSizeSlider(props: CoverSizeSliderProps) -> Element {
                 ..click_unless(index == LAST, larger.props),
                 Plus { aria_hidden: "true" }
             }
-            span { class: "cover-size__value", aria_hidden: "true", "{value_text}" }
+            // A click on the value opens the list, as A on the track does.
+            span {
+                "data-ref": "{value_node}",
+                class: "cover-size__value",
+                aria_hidden: "true",
+                onclick: move |event: MouseEvent| {
+                    event.stop_propagation();
+                    open_menu.call(());
+                },
+                "{value_text}"
+                span { class: "select__chevron", ChevronDown {} }
+            }
         }
+        {menu}
     }
 }

@@ -19,8 +19,9 @@ use sha2::{Digest, Sha256};
 use super::assets::ReleaseAsset;
 use super::install::{
     backup_player_files, dir_size, find_exe, format_bytes, install_recomp, not_game_reason,
-    safe_recomp_folder, safe_recomp_id, uninstall_recomp, unscanned_warning, unverified_warning,
-    write_zip, FreeSpaceFn, InstallDeps, RecompFolderRef, UninstallDeps, WriteZipEntry,
+    player_files, safe_recomp_folder, safe_recomp_id, uninstall_recomp, unscanned_warning,
+    unverified_warning, write_zip, FreeSpaceFn, InstallDeps, RecompFolderRef, UninstallDeps,
+    WriteZipEntry,
 };
 use super::releases::GhRelease;
 use super::state::default_cloud_state;
@@ -893,6 +894,26 @@ async fn uninstall_recomp_backs_up_the_player_files_and_removes_the_folder() {
             .join(safe_recomp_id(&rec.id)),
     );
     assert_eq!(backups.len(), 1);
+}
+
+#[tokio::test]
+async fn player_files_takes_the_save_folders_before_other_files_fill_the_backup() {
+    let tmp = tempfile::tempdir().unwrap();
+    let sized = |rel: String, size: u64| {
+        let file = tmp.path().join(rel);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::File::create(file).unwrap().set_len(size).unwrap();
+    };
+    // More than a backup holds, all of it before "userdata" by name.
+    for i in 0..40 {
+        sized(format!("game/{i:02}.dat"), 16 * 1024 * 1024);
+    }
+    sized("userdata/B13/Slot1.sav/Profile.dat".to_string(), 100);
+    let files = player_files(tmp.path(), &[], None).await;
+    let keys: Vec<&str> = files.iter().map(|f| f.key.as_str()).collect();
+    assert_eq!(keys.len(), 32);
+    assert_eq!(keys[0], "game/00.dat");
+    assert_eq!(keys[31], "userdata/b13/slot1.sav/profile.dat");
 }
 
 /// A record of which only the id, the folder and the (empty) release files matter.

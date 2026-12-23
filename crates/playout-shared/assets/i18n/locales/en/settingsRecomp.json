@@ -221,7 +221,8 @@
     "launcher": {
       "quiver": "Quiver Launcher",
       "recomplauncher": "RecompLauncher",
-      "decompbuddy": "Decomp Buddy"
+      "decompbuddy": "Decomp Buddy",
+      "playout": "PlayOut"
     },
     "version": "version {version}",
     "versionUnknown": "version unknown",

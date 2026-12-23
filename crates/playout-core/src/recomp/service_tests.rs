@@ -47,6 +47,7 @@ use crate::launcher::types::{
 use crate::logger::Logger;
 use crate::util::paths::KnownFolders;
 
+mod adopted;
 mod catalog_installs;
 mod executables;
 mod fixes;

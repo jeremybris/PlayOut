@@ -280,7 +280,7 @@
     "so": "Juegos en pareja",
     "lanParty": "L.A.N. Party",
     "all": "Multijugador local",
-    "splitScreen": "Pantalla dividida"
+    "splitScreen": "PeerParty"
   },
   "eras": {
     "present": "{year}-actualidad",

@@ -2,6 +2,7 @@
 pub mod achievements;
 pub mod add_validate;
 pub mod added;
+pub mod adopt;
 pub mod assets;
 pub mod catalog;
 pub mod cloud;
@@ -26,6 +27,8 @@ pub mod titles;
 mod add_validate_tests;
 #[cfg(test)]
 mod added_tests;
+#[cfg(test)]
+mod adopt_tests;
 #[cfg(test)]
 mod assets_tests;
 #[cfg(test)]

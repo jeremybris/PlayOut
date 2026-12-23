@@ -146,5 +146,5 @@ fn saved_choices_drops_a_choice_this_version_no_longer_has_the_old_1_player() {
         known_local_multiplayer_ids(&ids(&["split-screen", "lan-party"])),
         ["split-screen", "lan-party"]
     );
-    assert_eq!(local_multiplayer_label("split-screen"), "Split-screen");
+    assert_eq!(local_multiplayer_label("split-screen"), "PeerParty");
 }

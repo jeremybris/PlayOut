@@ -15,6 +15,8 @@ const TOP_INSET_U: f64 = 130.0;
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct SelectMenuStyle {
     pub left: f64,
+    /// The gap to the window's right edge, for a list lined up with its anchor's right edge (`left` is unused then).
+    pub right: Option<f64>,
     pub min_width: f64,
     pub max_width: f64,
     pub max_height: f64,
@@ -25,9 +27,13 @@ pub struct SelectMenuStyle {
 impl SelectMenuStyle {
     /// The declarations for a `style` attribute.
     pub fn css(&self) -> String {
+        let side = match self.right {
+            Some(right) => format!("right: {right}px;"),
+            None => format!("left: {}px;", self.left),
+        };
         let mut css = format!(
-            "left: {}px; min-width: {}px; max-width: {}px; max-height: {}px;",
-            self.left, self.min_width, self.max_width, self.max_height
+            "{side} min-width: {}px; max-width: {}px; max-height: {}px;",
+            self.min_width, self.max_width, self.max_height
         );
         if let Some(top) = self.top {
             css.push_str(&format!(" top: {top}px;"));
@@ -51,16 +57,27 @@ pub struct SelectMenuPlacement {
 /// field); below it unless above has more room. Never taller than that room (less a gap at the window's edge): a
 /// long list scrolls inside it (.select-menu > .menu) instead of running off the window.
 ///
+/// `align_end`: lined up with the anchor's right edge instead, growing to the left (an anchor at a row's right end).
+///
 /// PORT-NOTE: the page answers asynchronously, so this is `async`; `None` when the anchor is gone.
-pub async fn place_select_menu(anchor: NodeRef, count: usize) -> Option<SelectMenuPlacement> {
+pub async fn place_select_menu(
+    anchor: NodeRef,
+    count: usize,
+    align_end: bool,
+) -> Option<SelectMenuPlacement> {
     let (rect, window) = futures::join!(anchor.rect(), dom::window_info());
     let window = window?;
-    Some(select_menu_placement(
-        &rect?,
-        window.inner_width,
-        window.inner_height,
-        count,
-    ))
+    let rect = rect?;
+    let mut placed = select_menu_placement(&rect, window.inner_width, window.inner_height, count);
+    if align_end {
+        align_to_end(
+            &mut placed.style,
+            &rect,
+            window.inner_width,
+            window.inner_height,
+        );
+    }
+    Some(placed)
 }
 
 /// The arithmetic of [`place_select_menu`], for an anchor and a window of known sizes.
@@ -79,6 +96,7 @@ pub fn select_menu_placement(
     let room = (if above { upward } else { below }) - gap;
     let mut style = SelectMenuStyle {
         left: js_round(rect.left),
+        right: None,
         min_width: js_round(rect.width),
         // Never past the window's right edge: a long option's name is cut short (…) instead.
         max_width: js_round(rect.width).max(js_round(inner_width - rect.left - gap)),
@@ -95,6 +113,13 @@ pub fn select_menu_placement(
         style.top = Some(js_round(rect.bottom + gap));
     }
     SelectMenuPlacement { style, above }
+}
+
+/// Line the list up with its anchor's right edge; it may grow to the window's left edge.
+fn align_to_end(style: &mut SelectMenuStyle, rect: &DomRect, inner_width: f64, inner_height: f64) {
+    let gap = MENU_GAP_U * inner_height / 1080.0;
+    style.right = Some(js_round(inner_width - rect.right));
+    style.max_width = js_round(rect.width).max(js_round(rect.right - gap));
 }
 
 /// `Math.round`: halves go up.
@@ -129,6 +154,18 @@ mod tests {
         assert_eq!(placed.style.min_width, 300.0);
         assert_eq!(placed.style.max_width, 1812.0);
         assert_eq!(placed.style.max_height, 814.0);
+    }
+
+    #[test]
+    fn a_menu_at_a_rows_end_grows_to_the_left() {
+        let anchor = rect(1500.0, 200.0, 300.0, 50.0);
+        let mut style = select_menu_placement(&anchor, 1920.0, 1080.0, 4).style;
+        align_to_end(&mut style, &anchor, 1920.0, 1080.0);
+        assert_eq!(style.max_width, 1792.0);
+        assert_eq!(
+            style.css(),
+            "right: 120px; min-width: 300px; max-width: 1792px; max-height: 814px; top: 258px;"
+        );
     }
 
     #[test]

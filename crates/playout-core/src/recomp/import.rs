@@ -645,7 +645,9 @@ pub fn version_from_text(text: &str) -> Option<String> {
 
 static ISO_OR_FOLDER: LazyLock<Regex> = LazyLock::new(|| re(r"iso|folder"));
 
-async fn read_rl_app(folder: &Path, library: Option<&Path>) -> Option<ImportCandidate> {
+/// An app folder as RecompLauncher sees it: what the project's own recomplauncher.json (its repository, its version)
+/// and version files say.
+pub(crate) async fn read_rl_app(folder: &Path, library: Option<&Path>) -> Option<ImportCandidate> {
     if !has_app_files(folder, &[]).await {
         return None;
     }

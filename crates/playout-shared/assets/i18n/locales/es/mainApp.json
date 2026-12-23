@@ -99,5 +99,20 @@
     "restartFailedDetail": "No se pudo reiniciar (shutdown.exe salió con {code}): {detail}",
     "hibernateFailed": "No se pudo hibernar (shutdown.exe salió con {code})",
     "hibernateFailedDetail": "No se pudo hibernar (shutdown.exe salió con {code}): {detail}"
+  },
+  "uninstall": {
+    "left": "PlayOut se desinstaló, pero algunas cosas siguen en este PC:\n\n{items}",
+    "notDeleted": "No se pudo eliminar {path}.",
+    "importUnfinished": "Se conservó {path}: nunca terminó de moverse una recompilación a esa carpeta.",
+    "held": "PlayOut apartó {path} y no pudo devolverlo a {original}. Muévelo tú mismo.",
+    "system": "Algunos ajustes de Windows que PlayOut cambió (suspensión, asistente de energía, firewall) no se restauraron porque el permiso de administrador se rechazó o falló.",
+    "steam": "No se restauraron los ajustes del botón Guía y de la interfaz de Steam: {error}",
+    "rtss": "No se restauraron todos los límites de fotogramas de RivaTuner: {error}",
+    "powerProfile": "No se restauraron todos los ajustes de energía de Windows: {error}",
+    "heldUnknown": "No se pudo leer {path}. Si falta una imagen de disco en tus roms, busca junto a ella la carpeta en la que PlayOut la apartó.",
+    "gameBar": "No se volvió a activar Xbox Game Bar: {error}",
+    "autoHdr": "No se restauró el HDR automático de Windows: {error}",
+    "gameUpgrade": "No se quitaron todos los archivos de mejora que PlayOut puso en {path}: {error}",
+    "otherAccount": "Los ajustes y datos de PlayOut de la cuenta de Windows {user} siguen ahí, porque otra cuenta aprobó la desinstalación. Inicia sesión como {user} y elimina %APPDATA%\\playout."
   }
 }

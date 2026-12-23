@@ -1360,6 +1360,8 @@ string_enum! {
         Quiver => "quiver",
         Recomplauncher => "recomplauncher",
         Decompbuddy => "decompbuddy",
+        /// PlayOut itself: a folder of an earlier PlayOut found in the Recompilations folder (recomp/adopt.rs).
+        Playout => "playout",
     }
 }
 

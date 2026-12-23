@@ -280,7 +280,7 @@
     "so": "S.O. Games",
     "lanParty": "L.A.N. Party",
     "all": "Local Multiplayer",
-    "splitScreen": "Split-screen"
+    "splitScreen": "PeerParty"
   },
   "eras": {
     "present": "{year}-Present",

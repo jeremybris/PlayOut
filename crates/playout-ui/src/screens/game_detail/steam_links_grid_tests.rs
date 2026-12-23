@@ -336,7 +336,7 @@ fn opens_the_link_in_the_viewer_drives_it_with_the_controller_and_closes_it() {
         opened.press(Action::Lb).await;
         opened.press(Action::Rb).await;
         opened.press(Action::SectionNext).await;
-        opened.press(Action::RsUp).await;
+        opened.press(Action::SectionPrev).await;
         assert_eq!(
             *opened.api.actions.lock(),
             [WebViewerAction::Back, WebViewerAction::Forward]

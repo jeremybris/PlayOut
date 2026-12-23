@@ -32,6 +32,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use super::assets::{is_side_piece, pick_windows_asset, AssetHint};
 use super::releases::{date_parse, sha256_from_digest, GhRelease};
+use super::saves::in_save_folder;
 use super::state::{default_cloud_state, recomp_backups_dir};
 use crate::convert::god::locale_compare;
 use crate::emulator_setup::archive::{
@@ -1066,7 +1067,7 @@ pub async fn write_zip(file: impl AsRef<Path>, entries: &[WriteZipEntry]) -> any
 /// The player's files in an install folder: everything not in `release_files`, without links, cache/log folders,
 /// game data (disc images, ROMs, archives, programs), files over 16 MB, and stopping at 512 MB / 8,000 files.
 /// Release files the player changed after `changed_since_ms` (the last install: an edited config the release ships)
-/// count too (None, as NaN in the TypeScript: none do).
+/// count too (None, as NaN in the TypeScript: none do). Files in save folders are taken first.
 pub async fn player_files(
     dir: impl AsRef<Path>,
     release_files: &[String],
@@ -1085,6 +1086,9 @@ pub async fn player_files(
     )
     .await;
     all.sort_by(|a, b| locale_compare(&a.key, &b.key));
+    // Save folders first: game files the player added (or a release whose files are not known) must not fill the backup
+    // before the saves are in it.
+    all.sort_by_cached_key(|f| !in_save_folder(&f.key));
     let mut out: Vec<FileInfo> = Vec::new();
     let mut total: u64 = 0;
     for f in all {
@@ -1109,6 +1113,7 @@ pub async fn player_files(
             break;
         }
     }
+    out.sort_by(|a, b| locale_compare(&a.key, &b.key));
     out
 }
 

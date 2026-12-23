@@ -11,6 +11,10 @@
 ; new Emulation folder can no longer be put in the install folder: src/main/emulation/emulation-location.ts).
 ; PlayOut's data folder (%APPDATA%\playout, library.json with the favourites) is never removed: electron-builder.yml
 ; does not set deleteAppDataOnUninstall.
+; Rust version: only the program's own folders (resources, locales) are removed, whatever the others are called.
+; On a real uninstall PlayOut itself deletes those folders first, except Emulation and roms, and the data
+; the user chose (installer-rust.nsh customUnInstall). What is still there then is there on purpose: RMDir /r would follow a junction out of them into the user's files.
+; A roms folder is kept like Emulation.
 ;
 ; On an update it keeps electron-builder's all-or-nothing behaviour (uninstaller.nsh, used when this macro is not
 ; defined): every file outside those folders is first moved into $PLUGINSDIR\old-install with the stock un.atomicRMDir,
@@ -37,13 +41,21 @@
       ${AndIf} $R1 != "Recompilations"
       ${AndIf} $R1 != "VR Mods"
       ${AndIf} $R1 != "Upgrades"
+      ${AndIf} $R1 != "roms"
         ${If} ${FileExists} "$INSTDIR\$R1\*.*"
+          ; Only the program's own folders: any other is the user's or PlayOut's data (an Emulation folder may have any
+          ; name, or be the install folder itself with bios and saves in it).
+          ${If} $R1 != "resources"
+          ${AndIf} $R1 != "locales"
+            StrCpy $R2 ""
+          ${Else}
           CreateDirectory "$PLUGINSDIR\old-install\$R1"
           Push "\$R1"
           Call un.atomicRMDir
           Pop $R2
           ${If} $R2 == 0
             StrCpy $R2 ""
+          ${EndIf}
           ${EndIf}
         ${Else}
           ClearErrors
@@ -89,8 +101,12 @@
     ${AndIf} $R1 != "Recompilations"
     ${AndIf} $R1 != "VR Mods"
     ${AndIf} $R1 != "Upgrades"
+    ${AndIf} $R1 != "roms"
       ${If} ${FileExists} "$INSTDIR\$R1\*.*"
-        RMDir /r "$INSTDIR\$R1"
+        ${If} $R1 == "resources"
+        ${OrIf} $R1 == "locales"
+          RMDir /r "$INSTDIR\$R1"
+        ${EndIf}
       ${Else}
         Delete "$INSTDIR\$R1"
       ${EndIf}
@@ -103,8 +119,10 @@
   Pop $R2
   Pop $R1
   Pop $R0
-  ; Removed only when empty (no Emulators, Emulation, Recompilations, VR Mods or Upgrades folder).
+  ; Removed only when empty (nothing was kept).
   RMDir $INSTDIR
+  ; installer-rust.nsh
+  !insertmacro playoutKeepOtherInstall
 !macroend
 
 ; ---- Install folder: <user profile>\Games\PlayOut for a first install (0.9.22) ---------------------------------------
@@ -147,6 +165,7 @@
         ${OrIf} ${FileExists} "$R2\Recompilations\*.*"
         ${OrIf} ${FileExists} "$R2\VR Mods\*.*"
         ${OrIf} ${FileExists} "$R2\Upgrades\*.*"
+        ${OrIf} ${FileExists} "$R2\roms\*.*"
           StrCpy $R0 "1"
         ${EndIf}
       ${EndIf}
@@ -178,6 +197,8 @@
 
 !macro customInit
   !insertmacro playoutChooseDir
+  ; installer-rust.nsh
+  !insertmacro playoutFreshInstallPrompt
 !macroend
 
 ; Inserted just before the "Only for me / Anyone" page (LogicLib is loaded by then): no page of its own, only that

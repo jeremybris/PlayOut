@@ -974,7 +974,12 @@
 
 /* wide enough for the longest count ("10 per row", "10 por fila"), so the slider does not shift as the count changes */
 .cover-size__value {
-  min-width: 5.4em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.8rem;
+  min-width: 7.4em;
+  cursor: pointer;
   white-space: nowrap;
   text-align: right;
   font-variant-numeric: tabular-nums;

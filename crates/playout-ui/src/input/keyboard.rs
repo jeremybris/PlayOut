@@ -25,7 +25,7 @@ fn direction_key(key: &str) -> Option<Direction> {
 /// arrows = directions, Enter/Space = accept, Escape/Backspace = back, Tab/Shift+Tab = next/previous section
 /// (rb/lb), `[` `]` and Q E = lb/rb, PageUp/PageDown = lt/rt (sort / filters), F = x (favourite), ContextMenu = y
 /// (game options), / Ctrl+F F3 F1 = select (search), F10/Ctrl+, = start (settings), Ctrl+Up/Down = previous / next
-/// library section (the gamepad's D-pad up / down), F11 = fullscreen toggle.
+/// library section (the gamepad's right stick up / down), F11 = fullscreen toggle.
 pub fn action_for_key(event: &DomEvent) -> Option<Action> {
     let modifier = event.has_modifier();
     let unmodified = |action: Action| (!modifier).then_some(action);

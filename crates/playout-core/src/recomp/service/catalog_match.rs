@@ -9,8 +9,9 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use indexmap::IndexMap;
 use playout_shared::recomp::{
-    AddedRecomp, CloudRecomp, InstalledRecomp, RecompCatalogFetchedAt, RecompEntry,
-    RecompImportProgress, RecompRowRelease, RecompSource, RecompTitle, STARTS_BEFORE_IMAGE_ASK,
+    AddedRecomp, CloudRecomp, InstalledRecomp, InstalledRecompVerified, RecompCatalogFetchedAt,
+    RecompEntry, RecompExeChosen, RecompImportLauncher, RecompImportProgress, RecompImportedFrom,
+    RecompRowRelease, RecompSource, RecompTitle, STARTS_BEFORE_IMAGE_ASK,
 };
 use playout_shared::recomp_play::{recomp_added_id, recomp_only_key};
 use playout_shared::types::{
@@ -19,27 +20,37 @@ use playout_shared::types::{
 
 use crate::logger::Logger;
 use crate::recomp::added::{read_added, write_added};
-use crate::recomp::assets::AssetHint;
+use crate::recomp::adopt::{
+    find_unlisted_installs, follow_folder, logged_installs, program_elsewhere, program_now,
+    take_moved_in, UnlistedInstalls,
+};
+use crate::recomp::assets::{is_installer_name, AssetHint};
 use crate::recomp::catalog::{
     load_catalog, repo_key, with_extras, LoadCatalogDeps, RecompCatalog, WithExtrasOptions,
 };
 use crate::recomp::gamefiles::{read_developer_profile, DeveloperProfile};
 use crate::recomp::import_run::{
-    create_recomp_importer, ImportProcess, ImportProtectedDirs, ImportRunDeps, RecompImporter,
+    create_recomp_importer, unfinished_imports, ImportProcess, ImportProtectedDirs, ImportRunDeps,
+    RecompImporter,
 };
+use crate::recomp::install::{dir_size, find_exe, key_of, not_game_reason};
 use crate::recomp::match_::{
     build_title_index, match_game_to_title, recomp_info, same_recomp_info,
 };
+use crate::recomp::moved_dir::{find_moved_recomp_dir, is_dir};
 use crate::recomp::releases::{
     fetch_releases, is_newer, is_republished, latest_release, newest_release, replaces_side_piece,
     FetchReleasesOptions, GhRelease, InstalledRelease, LatestReleaseOptions,
 };
 use crate::recomp::seen::{is_new, read_seen, record_known, record_seen, write_seen};
-use crate::recomp::state::RecompState;
+use crate::recomp::state::{
+    default_cloud_state, parse_recomp_manifest, recomp_manifest_path, RecompState,
+};
+use crate::util::paths::{is_inside, normalize_path};
 
 use super::{
-    detach, hint_of, matchable, message, same_tag, spawn_shared, st_read, st_update, text,
-    version_unknown, Inner, SharedJob,
+    detach, hint_of, matchable, message, same_tag, spawn_shared, st_read, st_update, stub_entry,
+    text, version_unknown, Inner, SharedJob,
 };
 
 /// An installed record as the release checks read it (`isRepublished(latest, now, hint)`).
@@ -360,6 +371,295 @@ impl Inner {
         Ok(())
     }
 
+    /// PlayOut's log, the older file first (it knows the versions of installs whose record is gone).
+    async fn log_text(&self) -> String {
+        let logs = self.deps.user_data.join("logs");
+        let mut out = String::new();
+        for name in ["main.old.log", "main.log"] {
+            if let Ok(bytes) = tokio::fs::read(logs.join(name)).await {
+                out.push_str(&String::from_utf8_lossy(&bytes));
+                out.push('\n');
+            }
+        }
+        out
+    }
+
+    async fn look_for_unlisted(
+        &self,
+        catalog: &RecompCatalog,
+        past: &[String],
+    ) -> anyhow::Result<UnlistedInstalls> {
+        let root = self.root().await?;
+        let m = st_read(&self.state().await?).await?;
+        let listed: HashSet<String> = m.installed.keys().cloned().collect();
+        let claimed: Vec<String> = m.installed.values().map(|r| r.dir.clone()).collect();
+        Ok(find_unlisted_installs(&root, catalog, past, &listed, &claimed).await)
+    }
+
+    /// The old recomps.json moved into the folder while PlayOut is open: its records are taken over (the next write
+    /// would replace the file with the list read at the start).
+    async fn take_moved_in_list(&self, st: &Arc<dyn RecompState>) -> anyhow::Result<()> {
+        let root = self.root().await?;
+        let file = recomp_manifest_path(&root);
+        let read = |file: PathBuf| async move {
+            let text = tokio::fs::read_to_string(file).await.ok()?;
+            parse_recomp_manifest(&text).ok()
+        };
+        let Some(there) = read(file.clone()).await else {
+            return Ok(());
+        };
+        let mine = st_read(st).await?;
+        if there
+            .installed
+            .keys()
+            .all(|id| mine.installed.contains_key(id))
+        {
+            return Ok(());
+        }
+        // Read again while no other write of PlayOut's runs: what differs then was put there by someone else.
+        let taken = Arc::new(parking_lot::Mutex::new(Vec::new()));
+        let out = taken.clone();
+        st.update_async(move |mm| {
+            Box::pin(async move {
+                if let Some(mut there) = read(file).await {
+                    // Only what has its folder here, at the place it has here.
+                    let mut claimed: Vec<String> =
+                        mm.installed.values().map(|r| r.dir.clone()).collect();
+                    for (id, rec) in std::mem::take(&mut there.installed) {
+                        if mm.installed.contains_key(&id) {
+                            continue;
+                        }
+                        let rec = match find_moved_recomp_dir(&rec, &root, &claimed).await {
+                            Some(dir) => follow_folder(&rec, Path::new(&dir))?,
+                            None if is_inside(&root, &rec.dir) && is_dir(&rec.dir).await => rec,
+                            None => continue,
+                        };
+                        claimed.push(rec.dir.clone());
+                        there.installed.insert(id, rec);
+                    }
+                    *out.lock() = take_moved_in(mm, there);
+                }
+                Ok(())
+            })
+        })
+        .await?;
+        let ids = std::mem::take(&mut *taken.lock());
+        if !ids.is_empty() {
+            self.log().info(format!(
+                "recomp: a list moved into the Recompilations folder was taken over: {}",
+                ids.join(", ")
+            ));
+            self.changed(ids);
+        }
+        Ok(())
+    }
+
+    /// Folders in the Recompilations folder that no record lists (moved in by hand from another PlayOut folder, or
+    /// the list was lost): the ones PlayOut recognizes are installed recompilations again (adopt.rs).
+    pub(crate) async fn adopt_folders(&self) -> anyhow::Result<()> {
+        let Some(catalog) = self.catalog().filter(|c| !c.entries.is_empty()) else {
+            return Ok(());
+        };
+        let st = self.state().await?;
+        self.load_seen().await;
+        let mut past: Vec<String> = match &self.m.lock().seen {
+            Some(seen) => seen.ids.keys().cloned().collect(),
+            None => Vec::new(),
+        };
+        // A folder an interrupted import left here is that import's to finish or undo (read before looking: one gone
+        // from the journal by then is recorded or moved back). Its recovery is not waited for: it can itself be
+        // waiting for this catalog.
+        let importing = unfinished_imports(&self.root().await?).await;
+        if let Err(err) = self.take_moved_in_list(&st).await {
+            self.log()
+                .warn_with("recomp: could not take over a list moved in", &err);
+        }
+        let looked = self.look_for_unlisted(&catalog, &past).await?;
+        if looked.found.is_empty() && looked.left_out.is_empty() {
+            return Ok(());
+        }
+        let log = self.log_text().await;
+        let logged = tokio::task::spawn_blocking(move || logged_installs(&log)).await?;
+        past.extend(
+            logged
+                .keys()
+                .filter(|id| !past.contains(id))
+                .cloned()
+                .collect::<Vec<_>>(),
+        );
+        let looked = self.look_for_unlisted(&catalog, &past).await?;
+        let at = self.now_iso();
+        let mut records: Vec<InstalledRecomp> = Vec::new();
+        for found in looked.found {
+            let dir = normalize_path(&found.dir);
+            if importing
+                .iter()
+                .any(|(to, id)| *id == found.id || normalize_path(to) == dir)
+            {
+                continue;
+            }
+            let entry = match catalog.entries.get(&found.id) {
+                Some(entry) => entry.clone(),
+                None => stub_entry(&found.id, None),
+            };
+            let told = logged.get(&found.id).cloned().unwrap_or_default();
+            let profile = read_developer_profile(&found.dir).await;
+            let hint = profile
+                .and_then(|p| p.start)
+                .and_then(|s| s.program)
+                .or_else(|| entry.exe.clone());
+            let best = find_exe(&found.dir, hint.as_deref(), &entry).await;
+            // The program it was last started with, when it is in the folder.
+            let program = match told.program.as_deref() {
+                Some(was) => match program_now(&found.dir, was).await {
+                    None if told.chosen => program_elsewhere(was).await,
+                    program => program,
+                },
+                None => None,
+            };
+            let is_setup = |exe: &String| {
+                is_installer_name(exe)
+                    || found
+                        .setup
+                        .as_ref()
+                        .is_some_and(|s| key_of(s) == key_of(exe))
+            };
+            // Of one that comes as a setup program, PlayOut's own pick is that program, as after an install; the
+            // game it installed here is the user's choice (else it would count as the setup program: not tracked).
+            let (auto, game) = if entry.installer {
+                let likely = best
+                    .clone()
+                    .filter(|exe| not_game_reason(&key_of(exe)).is_none());
+                let game = program.clone().or(likely).filter(|exe| !is_setup(exe));
+                // Without a game, whatever program there is.
+                let rest = best.filter(|exe| game.is_none() || is_setup(exe));
+                (found.setup.clone().or(rest), game)
+            } else {
+                (best.or_else(|| found.setup.clone()), None)
+            };
+            let (exe, exe_chosen, auto_exe) = match program {
+                _ if game.is_some() => (game, Some(RecompExeChosen::User), Some(auto)),
+                Some(program) if told.chosen => {
+                    (Some(program), Some(RecompExeChosen::User), Some(auto))
+                }
+                Some(program) => (Some(program), Some(RecompExeChosen::Confirmed), None),
+                None => (auto, None, None),
+            };
+            // The version from the log is certain; the one the project's files name is not checked.
+            let known = told.tag.is_some();
+            let pinned_tag = told.tag.clone().filter(|_| told.pinned);
+            let tag = told.tag.or(found.told_tag);
+            records.push(InstalledRecomp {
+                id: found.id,
+                dir: text(&found.dir),
+                tag: tag.clone().unwrap_or_default(),
+                // Not known, but not after it was installed: a rolling tag published again since is an update.
+                published_at: told.at,
+                asset: found.setup.unwrap_or_default(),
+                download_bytes: 0,
+                disk_bytes: None,
+                sha256: String::new(),
+                verified: InstalledRecompVerified::Unverified,
+                exe,
+                exe_chosen,
+                auto_exe,
+                exe_identified: None,
+                image_ask_after: None,
+                installed_at: at.clone(),
+                updated_at: at.clone(),
+                // What the release shipped is not known: everything counts as the player's (never deleted by an
+                // update).
+                release_files: Vec::new(),
+                auto_update: false,
+                game_files: IndexMap::new(),
+                save_paths: Vec::new(),
+                save_source: None,
+                save_suggestions: None,
+                save_copy_folder: None,
+                old_copy_adopted: None,
+                cloud: default_cloud_state(),
+                prev_tag: None,
+                pinned_tag,
+                // The version is not known: the update check offers the newest release.
+                imported: (!known).then(|| RecompImportedFrom {
+                    from: RecompImportLauncher::Playout,
+                    at: at.clone(),
+                    from_dir: text(&found.dir),
+                    version_known: false,
+                }),
+            });
+        }
+        if !looked.left_out.is_empty() {
+            self.log().info(format!(
+                "recomp: {} folder(s) not recognized as a recompilation, left out: {}",
+                looked.left_out.len(),
+                looked.left_out.join(", ")
+            ));
+        }
+        // An install or an import of one started meanwhile writes its own record.
+        records.retain(|rec| !self.busy(&rec.id));
+        let ids: Vec<String> = records.iter().map(|r| r.id.clone()).collect();
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let log = self.log().clone();
+        st_update(&st, move |mm| {
+            for rec in &records {
+                if mm.installed.contains_key(&rec.id) {
+                    continue;
+                }
+                log.info(format!(
+                    "recomp: {} found in {} ({}); listed as installed",
+                    rec.id,
+                    rec.dir,
+                    if rec.tag.is_empty() {
+                        "version unknown"
+                    } else {
+                        &rec.tag
+                    }
+                ));
+                mm.installed.insert(rec.id.clone(), rec.clone());
+            }
+        })
+        .await?;
+        self.changed(ids.clone());
+        // Their sizes and save folders take a while: the library does not wait for them.
+        if let Some(me) = self.arc() {
+            detach(async move {
+                for id in ids {
+                    if me.disposed() {
+                        return;
+                    }
+                    if let Err(err) = me.measure_adopted(&id).await {
+                        me.log().warn(format!(
+                            "recomp: looking for the saves of {id} failed ({})",
+                            message(&err)
+                        ));
+                    }
+                }
+            });
+        }
+        Ok(())
+    }
+
+    /// The size on disk and the save folders of an install [`Self::adopt_folders`] listed.
+    async fn measure_adopted(&self, id: &str) -> anyhow::Result<()> {
+        let rec = self.require_installed(id).await?;
+        let bytes = dir_size(&rec.dir).await;
+        let st = self.state().await?;
+        st_update(&st, |mm| {
+            if let Some(r) = mm.installed.get_mut(id) {
+                if r.disk_bytes.is_none() && r.dir == rec.dir {
+                    r.disk_bytes = Some(bytes);
+                }
+            }
+        })
+        .await?;
+        self.find_saves(id).await?;
+        self.changed(vec![id.to_string()]);
+        Ok(())
+    }
+
     fn set_catalog(&self, c: RecompCatalog) {
         let index = build_title_index(&c);
         let mut map: HashMap<String, String> = HashMap::new();
@@ -440,6 +740,12 @@ impl Inner {
         if let Err(err) = self.rekey_installs().await {
             self.log().warn_with(
                 "recomp: could not move installs to their catalog entries",
+                &err,
+            );
+        }
+        if let Err(err) = self.adopt_folders().await {
+            self.log().warn_with(
+                "recomp: could not look for recompilation folders that are not listed",
                 &err,
             );
         }

@@ -1025,6 +1025,15 @@ pub fn detect_save_folders(
 static INSTALL_SAVE_DIRS: LazyLock<Regex> = LazyLock::new(|| {
     re(r"^(?i-u:saves?|savedata|save[ _-]data|savegames?|saved[ _-]?games|userdata|profiles?)$")
 });
+/// Whether a file of an install (its key: '/' separators) is in a folder that holds saves, at any depth.
+pub(crate) fn in_save_folder(key: &str) -> bool {
+    key.rsplit_once('/').is_some_and(|(folders, _)| {
+        folders
+            .split('/')
+            .any(|folder| INSTALL_SAVE_DIRS.is_match(folder))
+    })
+}
+
 /// Files walked per candidate folder; a folder with more is not just saves.
 pub const FIND_MAX_FILES: usize = 2000;
 const FIND_MAX_DEPTH: usize = 4;

@@ -4,7 +4,10 @@ use std::rc::Rc;
 use dioxus::prelude::*;
 
 use crate::cx;
-use crate::dom::{self, use_node_ref, ListenOptions, NodeRef};
+use crate::dom::{
+    self, use_node_ref, ListenOptions, NodeRef, ScrollBehavior, ScrollIntoViewOptions,
+    ScrollLogicalPosition,
+};
 use crate::hooks::use_action_handlers::{use_action_handlers_on_layer, LayerContext};
 use crate::hooks::use_focus_layer::{use_focus_layer, FocusLayerOptions};
 use crate::hooks::use_focusable_control::{use_focusable_control, FocusableControlOptions};
@@ -14,12 +17,15 @@ use crate::input::actions::{ActionHandlers, ButtonAction};
 use crate::input::focus::{Direction, FocusContext};
 use crate::lib::popup_openers::register_popup_opener;
 use crate::portal::Portal;
-use crate::react::{cleanup, no_cleanup, use_effect_with, use_latest, use_mount, use_ref};
+use crate::react::{
+    cleanup, no_cleanup, set_if_changed, use_effect_with, use_latest, use_mount, use_ref,
+};
 use crate::rt;
 use crate::spatial::ArrowPressHandler;
 
 use super::menu_item::{Menu, MenuItem};
 use super::modal::action_handler;
+use super::option_menus::use_option_menus;
 use super::select_menu_placement::{place_select_menu, SelectMenuPlacement};
 
 /// `T extends string`: a value of the field's own string enum, or a `String`.
@@ -54,6 +60,9 @@ impl<T> SelectOption<T> {
 /// options and are consumed so focus stays on the row, A / Enter / click advances.
 /// pill = a compact pill showing only the value and a chevron (the label names it for assistive tech);
 /// A / Enter / click opens an anchored popup list of the options, left/right move to the neighbouring control.
+///
+/// Inside the Settings menu (components/option_menus.rs) a row opens the same popup list instead of cycling, so
+/// left/right are free to reach the section list.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum SelectFieldVariant {
     #[default]
@@ -86,7 +95,7 @@ pub struct SelectFieldProps<T: SelectValue> {
     pub focus_key: Option<String>,
     #[props(default)]
     pub disabled: bool,
-    /// Row variant: wrap around at the ends (default true).
+    /// Row variant with arrows: wrap around at the ends (default true).
     #[props(default = true)]
     pub wrap: bool,
     #[props(default)]
@@ -115,8 +124,8 @@ fn next_index(index: usize, count: usize, delta: i64, wrap: bool) -> Option<usiz
     (next != index as i64).then_some(next as usize)
 }
 
-/// Option picker. As a settings row, left/right (or the arrow buttons) cycle through `options` and A /
-/// Enter advances to the next one. As a pill (the Library header), activation opens a popup list below the
+/// Option picker. As a row outside the Settings menu, left/right (or the arrow buttons) cycle through `options` and A /
+/// Enter advances to the next one. As a pill (the Library header) or a row of the Settings menu, activation opens a popup list below the
 /// pill (its own focus and action layer, like the Play menu) and the arrows are left to spatial navigation.
 #[component]
 pub fn SelectField<T: SelectValue>(props: SelectFieldProps<T>) -> Element {
@@ -136,13 +145,15 @@ pub fn SelectField<T: SelectValue>(props: SelectFieldProps<T>) -> Element {
         class,
     } = props;
     let t = use_t();
-    let latest = use_latest((value.clone(), options.clone(), on_change, wrap, variant));
-    // The pill's popup, anchored to the pill element (set when it opens).
+    let pill = variant == SelectFieldVariant::Pill;
+    let opens_menu = use_option_menus() || pill;
+    let latest = use_latest((value.clone(), options.clone(), on_change, wrap));
+    // The popup, anchored to the pill or to the row's value (set when it opens).
     let mut menu_anchor = use_signal(|| None::<NodeRef>);
     let menu_open = menu_anchor.read().is_some();
 
     let step = move |delta: i64| -> bool {
-        let (current, list, change, around, _) = latest.cloned();
+        let (current, list, change, around) = latest.cloned();
         let index = list.iter().position(|o| o.value == current).unwrap_or(0);
         let Some(next) = next_index(index, list.len(), delta, around) else {
             return false;
@@ -153,9 +164,14 @@ pub fn SelectField<T: SelectValue>(props: SelectFieldProps<T>) -> Element {
 
     // The control's element: made by the hook below, which takes the handler that needs it.
     let mut own_node = use_ref(|| None::<NodeRef>);
+    let value_node = use_node_ref();
     let on_press = use_callback(move |_: ()| {
-        if latest.cloned().4 == SelectFieldVariant::Pill {
-            menu_anchor.set(own_node.cloned());
+        if opens_menu {
+            menu_anchor.set(if pill {
+                own_node.cloned()
+            } else {
+                Some(value_node)
+            });
         } else {
             step(1);
         }
@@ -164,8 +180,8 @@ pub fn SelectField<T: SelectValue>(props: SelectFieldProps<T>) -> Element {
         if !matches!(direction, Direction::Left | Direction::Right) {
             return true;
         }
-        // The pill sits in a horizontal header: let the focus engine move to the neighbouring control.
-        if latest.cloned().4 == SelectFieldVariant::Pill {
+        // The focus engine moves to the neighbouring control (or from a Settings row to the section list).
+        if opens_menu {
             return true;
         }
         step(if direction == Direction::Left { -1 } else { 1 });
@@ -216,16 +232,37 @@ pub fn SelectField<T: SelectValue>(props: SelectFieldProps<T>) -> Element {
         }
     };
 
-    if variant == SelectFieldVariant::Pill {
+    // The popup is a sibling of the control, not a child: events from the portal would otherwise bubble into the
+    // control's hover/click handlers and re-focus or re-open it.
+    let menu = menu_anchor().map(|anchor| {
+        let value = value.clone();
+        rsx! {
+            SelectMenu {
+                anchor,
+                align_end: !pill,
+                focus_key: format!("{}:menu", control.focus_key),
+                label: label.clone(),
+                value: value.clone(),
+                options: options.clone(),
+                direction,
+                on_select: move |next: T| {
+                    menu_anchor.set(None);
+                    if next != value || direction.is_some() {
+                        on_change.call(next);
+                    }
+                },
+                on_close: move |_: ()| menu_anchor.set(None),
+            }
+        }
+    });
+
+    if pill {
         let class = cx!(
             "select",
             "select--pill",
             disabled.then_some("control--disabled"),
             class
         );
-        let menu_focus_key = format!("{}:menu", control.focus_key);
-        // The popup is a sibling of the pill, not a child: events from the portal would otherwise
-        // bubble into the pill's hover/click handlers and re-focus or re-open it.
         return rsx! {
             div {
                 "data-ref": "{node}",
@@ -250,23 +287,7 @@ pub fn SelectField<T: SelectValue>(props: SelectFieldProps<T>) -> Element {
                 }
                 span { class: "select__chevron", aria_hidden: "true", ChevronDown {} }
             }
-            if let Some(anchor) = menu_anchor() {
-                SelectMenu {
-                    anchor,
-                    focus_key: menu_focus_key,
-                    label: label.clone(),
-                    value: value.clone(),
-                    options,
-                    direction,
-                    on_select: move |next: T| {
-                        menu_anchor.set(None);
-                        if next != value || direction.is_some() {
-                            on_change.call(next);
-                        }
-                    },
-                    on_close: move |_: ()| menu_anchor.set(None),
-                }
-            }
+            {menu}
         };
     }
 
@@ -284,6 +305,7 @@ pub fn SelectField<T: SelectValue>(props: SelectFieldProps<T>) -> Element {
             role: "group",
             aria_label: "{label}",
             "aria-disabled": disabled.then_some("true"),
+            "aria-expanded": opens_menu.then_some(if menu_open { "true" } else { "false" }),
             ..control.props,
             if let Some(icon) = icon {
                 span { class: "control__icon", {icon} }
@@ -294,6 +316,12 @@ pub fn SelectField<T: SelectValue>(props: SelectFieldProps<T>) -> Element {
                     span { class: "control__desc", "{description}" }
                 }
             }
+            if opens_menu {
+                div { "data-ref": "{value_node}", class: "control__body",
+                    {shown_value}
+                    span { class: "select__chevron", aria_hidden: "true", ChevronDown {} }
+                }
+            } else {
             div { class: "control__body",
                 button {
                     r#type: "button",
@@ -323,7 +351,9 @@ pub fn SelectField<T: SelectValue>(props: SelectFieldProps<T>) -> Element {
                     ChevronRight {}
                 }
             }
+            }
         }
+        {menu}
     }
 }
 
@@ -341,8 +371,11 @@ fn DirectionArrow(direction: SelectFieldDirection) -> Element {
 }
 
 #[derive(Props, Clone, PartialEq)]
-struct SelectMenuProps<T: SelectValue> {
+pub(crate) struct SelectMenuProps<T: SelectValue> {
     anchor: NodeRef,
+    /// Lined up with the anchor's right edge and growing to the left, instead of the other way round.
+    #[props(default)]
+    align_end: bool,
     focus_key: String,
     label: String,
     value: T,
@@ -353,13 +386,14 @@ struct SelectMenuProps<T: SelectValue> {
     on_close: EventHandler<()>,
 }
 
-/// The pill's popup: every option as a MenuItem (the current one ticked), below the pill and at least as
-/// wide, or above it when there is more room there. Portaled to the page's end with its own focus and action
-/// layer, so B / Escape / a click outside close it and focus returns to the pill.
+/// The popup of a pill, or of a row or slider of the Settings menu: every option as a MenuItem (the current one ticked),
+/// below its anchor and at least as wide, or above it when there is more room there. A long list scrolls. Portaled to the page's end with its own focus and action
+/// layer, so B / Escape / a click outside close it and focus returns to the control.
 #[component]
-fn SelectMenu<T: SelectValue>(props: SelectMenuProps<T>) -> Element {
+pub(crate) fn SelectMenu<T: SelectValue>(props: SelectMenuProps<T>) -> Element {
     let SelectMenuProps {
         anchor,
+        align_end,
         focus_key,
         label,
         value,
@@ -390,34 +424,67 @@ fn SelectMenu<T: SelectValue>(props: SelectMenuProps<T>) -> Element {
     // PORT-NOTE: the original measured the anchor while rendering. The page answers a moment later here, so the list is
     // laid out but transparent until its place is known.
     let mut position = use_signal(|| None::<SelectMenuPlacement>);
-    use_effect_with((anchor, options.len()), move |&(anchor, count)| {
-        let measuring = Rc::new(std::cell::RefCell::new(None::<dioxus::core::Task>));
-        let update = {
-            let measuring = measuring.clone();
-            move || {
-                let task = rt::spawn_detached(async move {
-                    if let Some(placed) = place_select_menu(anchor, count).await {
-                        position.set(Some(placed));
+    use_effect_with(
+        (anchor, align_end, options.len()),
+        move |&(anchor, align_end, count)| {
+            // One measurement at a time: a scroll asks for another on every frame, and dropping the one under way
+            // each time would leave the list without a place until the scroll ends.
+            let measuring = Rc::new(std::cell::Cell::new(None::<dioxus::core::Task>));
+            let again = Rc::new(std::cell::Cell::new(false));
+            let update = {
+                let measuring = measuring.clone();
+                move || {
+                    again.set(true);
+                    if measuring.get().is_some() {
+                        return;
                     }
-                });
-                if let Some(previous) = measuring.borrow_mut().replace(task) {
-                    previous.cancel();
+                    let (running, again) = (measuring.clone(), again.clone());
+                    measuring.set(Some(rt::spawn_detached(async move {
+                        while again.replace(false) {
+                            if let Some(placed) = place_select_menu(anchor, count, align_end).await
+                            {
+                                set_if_changed(&mut position, Some(placed));
+                            }
+                        }
+                        running.set(None);
+                    })));
                 }
-            }
-        };
-        update();
-        let off = dom::listen(
-            NodeRef::window(),
-            "resize",
-            ListenOptions::FRAME,
-            move |_event| update(),
-        );
-        cleanup(move || {
-            off();
-            if let Some(task) = measuring.borrow_mut().take() {
-                task.cancel();
-            }
-        })
+            };
+            let update = Rc::new(update);
+            update();
+            let off = dom::listen(NodeRef::window(), "resize", ListenOptions::FRAME, {
+                let update = update.clone();
+                move |_event| update()
+            });
+            // The page under it may still be scrolling its row into view: the list stays with its anchor.
+            let off_scroll = dom::listen(
+                NodeRef::window(),
+                "scroll",
+                ListenOptions::CAPTURE_FRAME,
+                move |_event| update(),
+            );
+            cleanup(move || {
+                off();
+                off_scroll();
+                if let Some(task) = measuring.take() {
+                    task.cancel();
+                }
+            })
+        },
+    );
+
+    // The focused option scrolled into view while the list still had its full height; once placed, the list may be
+    // shorter and hide it.
+    let list = layer.node;
+    use_effect_with(position.read().is_some(), move |placed| {
+        if *placed {
+            list.query("[aria-current=\"true\"]")
+                .scroll_into_view(ScrollIntoViewOptions {
+                    inline: ScrollLogicalPosition::Nearest,
+                    block: ScrollLogicalPosition::Center,
+                    behavior: ScrollBehavior::Auto,
+                });
+        }
     });
 
     // A click on the backdrop itself (`event.target === event.currentTarget`) closes the list.
@@ -433,7 +500,8 @@ fn SelectMenu<T: SelectValue>(props: SelectMenuProps<T>) -> Element {
         "select-menu",
         position
             .is_some_and(|position| position.above)
-            .then_some("select-menu--above")
+            .then_some("select-menu--above"),
+        align_end.then_some("select-menu--end")
     );
     let style = position.map_or_else(
         || "opacity: 0;".to_string(),

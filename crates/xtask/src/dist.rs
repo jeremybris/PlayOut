@@ -317,6 +317,13 @@ pub fn latest_yml(
     )
 }
 
+/// Written behind the version in latest.yml. PlayOut 0.9.137 and older need a fresh installation, and this is the only
+/// text of a release they show when their "Check for updates" is pressed. Everything after `+` counts for nothing when
+/// versions are compared (only letters, digits, dots and hyphens are allowed there), and later versions do not show it
+/// (`shown_version`, crates/playout-core/src/host/updater.rs). The installer then asks (installer-rust.nsh,
+/// playoutFreshInstallPrompt).
+pub const FRESH_INSTALL_NOTE: &str = "+Fresh-installation-required";
+
 /// The base64 SHA-512 of a file and its size.
 pub fn sha512_base64(file: &Path) -> Result<(String, u64)> {
     let mut input =
@@ -373,6 +380,11 @@ pub fn run_latest_yml(args: &[String]) -> Result<bool> {
         None => version_of_installer(&name)
             .map(str::to_string)
             .unwrap_or_else(|| crate::workspace_version().to_string()),
+    };
+    let version = if version.contains('+') {
+        version
+    } else {
+        format!("{version}{FRESH_INSTALL_NOTE}")
     };
     let (sha512, size) = sha512_base64(&installer)?;
     let text = latest_yml(

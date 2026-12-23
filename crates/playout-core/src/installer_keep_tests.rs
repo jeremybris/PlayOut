@@ -4,8 +4,8 @@
 //! names (build/installer.nsh, customRemoveFiles). Every folder PlayOut downloads into beside PlayOut.exe must be
 //! named there, in both loops, or an update deletes it: 0.1.148 and earlier deleted installed recompilations.
 //!
-//! The NSIS script (`build/installer.nsh`) and the builder's configuration (`electron-builder.yml`) are read from
-//! the original sources kept in `upstream/`: they are the installer's sources, not code that was ported.
+//! The NSIS script is the one that ships (`crates/xtask/assets/build/installer.nsh`); the builder's configuration
+//! (`electron-builder.yml`) is read from the original sources kept in `upstream/`.
 
 use std::path::PathBuf;
 use std::sync::LazyLock;
@@ -24,10 +24,12 @@ fn upstream_file(parts: &[&str]) -> String {
         path.push(part);
     }
     std::fs::read_to_string(&path)
+        .map(|text| text.replace("\r\n", "\n"))
         .unwrap_or_else(|err| panic!("{} could not be read: {err}", path.display()))
 }
 
-static NSH: LazyLock<String> = LazyLock::new(|| upstream_file(&["build", "installer.nsh"]));
+static NSH: LazyLock<String> =
+    LazyLock::new(|| upstream_file(&["..", "crates", "xtask", "assets", "build", "installer.nsh"]));
 static YML: LazyLock<String> = LazyLock::new(|| upstream_file(&["electron-builder.yml"]));
 
 /// The two loops that walk the install folder (the update's cleanup and the uninstall's delete).
@@ -75,6 +77,26 @@ kept_beside_exe! {
     recompilations => "Recompilations",
     vr_mods => VR_MODS_FOLDER,
     upgrades => UPGRADES_FOLDER,
+}
+
+// Never deleted, on an update or an uninstall (the user's rule).
+#[test]
+fn a_roms_folder_is_kept_in_both_loops() {
+    for (index, text) in loops().into_iter().enumerate() {
+        assert!(text.contains("${AndIf} $R1 != \"roms\""), "loop {index}");
+    }
+}
+
+// RMDir /r follows junctions: on an uninstall it is only used on the program's own folders.
+#[test]
+fn an_uninstall_deletes_no_other_folder() {
+    let last = loops()[1];
+    let delete = last.find("RMDir /r").expect("a delete");
+    let before = &last[..delete];
+    assert!(before.contains("${If} $R1 == \"resources\"\n        ${OrIf} $R1 == \"locales\""));
+    // The update moves only those away.
+    assert!(loops()[0].contains("${If} $R1 != \"resources\"\n          ${AndIf} $R1 != \"locales\""));
+    assert_eq!(last.matches("RMDir /r").count(), 1);
 }
 
 #[test]

@@ -67,7 +67,7 @@ pub struct LibraryGridProps {
     /// the card does not show): the card's cover bar follows that copy's progress.
     #[props(default)]
     pub progress_of: Option<Shared<HashMap<String, String>>>,
-    /// The sort's sections over `games` (lib/library_sections.rs): D-pad up / down and the rail jump between them.
+    /// The sort's sections over `games` (lib/library_sections.rs): right stick up / down and the rail jump between them.
     pub sections: Shared<Vec<LibrarySection>>,
     pub sort: LibrarySort,
     /// The sort is turned around (Library > Sort picked twice).
@@ -670,7 +670,7 @@ pub fn LibraryGrid(props: LibraryGridProps) -> Element {
     // The set of mounted focusables changed: refresh the focus engine's spatial layout.
     use_effect_with((segments.clone(), columns), |_| update_all_layouts());
 
-    // ---- sections: D-pad up / down (Ctrl+Up / Down) and the rail jump to a section's first game -----------
+    // ---- sections: right stick up / down (Ctrl+Up / Down) and the rail jump to a section's first game ------
     let jump_to = use_callback(move |index: usize| {
         let Some(id) = latest.read().games.get(index).map(|game| game.id.clone()) else {
             return;
@@ -754,7 +754,7 @@ pub fn LibraryGrid(props: LibraryGridProps) -> Element {
             let target = section_index_at(&sections, pinned_index)
                 .and_then(|current| current.checked_add_signed(delta))
                 .and_then(|index| sections.get(index));
-            // No section that way: the press moves focus as usual (up to the header, down to Import).
+            // No section that way: the right stick scrolls the view instead.
             let Some(target) = target else {
                 return false;
             };
@@ -957,7 +957,7 @@ struct SectionRailProps {
 
 /// The scroll rail at the right edge of the grid: A–Z (and #) for the title sorts, the sections' short labels
 /// (days, playtime bands) for the others. A click or tap jumps to that section; letters no game starts with are
-/// dimmed. Not a focus stop: a controller jumps with the D-pad instead.
+/// dimmed. Not a focus stop: a controller jumps with the right stick instead.
 #[component]
 fn SectionRail(props: SectionRailProps) -> Element {
     let SectionRailProps {

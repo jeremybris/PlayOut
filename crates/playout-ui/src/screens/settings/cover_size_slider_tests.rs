@@ -1,6 +1,5 @@
 //! Settings > Library > Cover size: the slider (drag / tap snap to the steps, the wheel and − / + change one step and
-//! are dimmed at the ends, left / right on the focused track change it without moving focus, up / down leave it as on
-//! any row) and the cover preview shown while the size is adjusted. The port of CoverSizeSlider.test.tsx.
+//! are dimmed at the ends, A on the focused track opens a list of the sizes, the directions leave it as on any row) and the cover preview shown while the size is adjusted. The port of CoverSizeSlider.test.tsx.
 
 mod page;
 
@@ -334,66 +333,57 @@ fn a_click_on_a_button_at_its_end_does_not_take_the_focus() {
 }
 
 #[test]
-fn changes_with_left_right_on_the_focused_track_without_moving_focus_up_down_are_left_to_the_page()
-{
+fn every_direction_is_left_to_the_page_on_the_track_and_on_minus_and_plus() {
     page_test(async {
         let mut host = Host::mount(1.0).await;
-        host.focus(TRACK_KEY).await;
-        assert_eq!(host.focused().as_deref(), Some(TRACK_KEY));
-        assert_eq!(host.slider().attr("data-focused"), Some("true"));
-        assert!(host.press(Direction::Right).await);
-        assert_eq!(host.now(), "6");
-        // Two presses before the page is drawn again.
-        host.0.run(|| {
-            press_arrow(Direction::Left);
-            press_arrow(Direction::Left);
-        });
-        host.0.settle().await;
-        assert_eq!(host.now(), "4");
-        // at the end left is still taken (focus does not leave for −)
-        for _ in 0..6 {
-            host.press(Direction::Left).await;
+        for key in [TRACK_KEY.to_string(), smaller_key(), larger_key()] {
+            host.focus(&key).await;
+            for direction in [
+                Direction::Left,
+                Direction::Right,
+                Direction::Up,
+                Direction::Down,
+            ] {
+                assert!(!host.press(direction).await);
+            }
         }
-        assert_eq!(host.now(), "1");
-        assert_eq!(host.focused().as_deref(), Some(TRACK_KEY));
-
-        // up / down are not the slider's: the settings rows above and below get them
-        assert!(!host.press(Direction::Up).await);
-        assert!(!host.press(Direction::Down).await);
-        assert_eq!(host.now(), "1");
+        assert!(host.changes().is_empty());
     });
 }
 
 #[test]
-fn a_steps_on_minus_plus_left_right_there_move_to_the_track_and_step_up_down_are_left_to_the_page()
-{
+fn a_steps_on_minus_and_plus() {
     page_test(async {
         let mut host = Host::mount(1.0).await;
         host.focus(&larger_key()).await;
         host.press_enter().await;
         assert_eq!(host.now(), "6");
-        assert!(host.press(Direction::Right).await);
-        assert_eq!(host.now(), "7");
-        assert_eq!(host.focused().as_deref(), Some(TRACK_KEY));
-
         host.focus(&smaller_key()).await;
         host.press_enter().await;
-        assert_eq!(host.now(), "6");
-        host.press(Direction::Left).await;
-        assert_eq!(host.now(), "5");
-        assert_eq!(host.focused().as_deref(), Some(TRACK_KEY));
+        host.press_enter().await;
+        assert_eq!(host.now(), "4");
+    });
+}
 
-        host.focus(&smaller_key()).await;
-        assert!(!host.press(Direction::Up).await);
-        assert!(!host.press(Direction::Down).await);
-        assert_eq!(host.now(), "5");
+#[test]
+fn a_on_the_track_opens_a_list_of_the_sizes_and_picking_one_takes_it() {
+    page_test(async {
+        let mut host = Host::mount(1.0).await;
+        // A tap on the track is a size, not the list.
+        let track = host.slider();
+        host.0.click(&track).await;
+        assert!(host.0.query("[role=\"listbox\"]").is_none());
 
-        // at an end the press still moves to the track, without a change
-        let mut host = Host::mount(0.6).await;
-        host.focus(&smaller_key()).await;
-        host.press(Direction::Left).await;
-        assert_eq!(host.now(), "1");
-        assert_eq!(host.focused().as_deref(), Some(TRACK_KEY));
+        host.focus(TRACK_KEY).await;
+        host.press_enter().await;
+        host.0.advance(20).await;
+        let list = host.0.find("[role=\"listbox\"]");
+        assert_eq!(list.all(".menu__item").len(), 7);
+        host.focus(&format!("{TRACK_KEY}:menu:6")).await;
+        host.press_enter().await;
+        assert!(host.0.query("[role=\"listbox\"]").is_none());
+        assert_eq!(host.now(), "7");
+        assert_eq!(host.changes(), [1.5]);
     });
 }
 
@@ -530,7 +520,7 @@ fn goes_at_once_when_the_focus_moves_to_another_row_after_a_change_without_the_1
     page_test(async {
         let mut host = Host::mount_row(vec![game(0), game(1)]).await;
         host.focus(TRACK_KEY).await;
-        host.press(Direction::Right).await;
+        host.wheel(100.0).await;
         assert_eq!(host.changes().last(), Some(&1.2));
         assert!(host.is_open());
 
