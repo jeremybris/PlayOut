@@ -40,7 +40,8 @@
     "nonePublished": "No updates have been published yet.",
     "installedOnly": "Updates work in installed builds of PlayOut.",
     "checkFailed": "Could not check for updates: {error}",
-    "downloadFailed": "Could not download the update: {error}"
+    "downloadFailed": "Could not download the update: {error}",
+    "installFailed": "Could not install the update: {error}"
   },
   "combo": {
     "pressOne": "Press at least one button.",

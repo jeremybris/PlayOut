@@ -214,9 +214,13 @@ impl Inner {
     fn fail(&self, err: &UpdaterError) {
         let step = self.status.lock().state;
         let error = short_message(err);
-        if step != UpdateState::Checking && step != UpdateState::Downloading {
+        // Installing: the installer could not be started. The original quit even so; this one stays open and says it.
+        if !matches!(
+            step,
+            UpdateState::Checking | UpdateState::Downloading | UpdateState::Installing
+        ) {
             self.log.warn(format!(
-                "updater error outside a check or download: {error}"
+                "updater error outside a check, download or install: {error}"
             ));
             return;
         }
@@ -230,10 +234,10 @@ impl Inner {
         }
         self.log
             .warn(format!("update {} failed: {error}", step.as_str()));
-        let key = if step == UpdateState::Checking {
-            "mainApp.updates.checkFailed"
-        } else {
-            "mainApp.updates.downloadFailed"
+        let key = match step {
+            UpdateState::Checking => "mainApp.updates.checkFailed",
+            UpdateState::Installing => "mainApp.updates.installFailed",
+            _ => "mainApp.updates.downloadFailed",
         };
         self.set_if(
             |status| status.state == step,

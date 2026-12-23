@@ -62,10 +62,21 @@ pub fn mirror_log_to(f: impl Fn(&str) + Send + Sync + 'static) {
 fn user_data_log_path() -> Option<PathBuf> {
     // Resolved on the first write, not when the logger starts: mock runs move userData before the start-up.
     // PORT-NOTE: TS wrote no file outside Electron (unit tests); the crate's own tests write none either.
-    if cfg!(test) {
+    if cfg!(test) || is_cargo_test_program() {
         return None;
     }
     Some(host().user_data_dir().join("logs").join("main.log"))
+}
+
+/// Whether this program is a test program of cargo (`target/<profile>/deps/<name>-<hash>`): the tests of the other
+/// crates use this crate as it is built for the app, and must not write into the log of the user's own PlayOut.
+fn is_cargo_test_program() -> bool {
+    cfg!(debug_assertions)
+        && std::env::current_exe().is_ok_and(|exe| {
+            exe.parent()
+                .and_then(std::path::Path::file_name)
+                .is_some_and(|folder| folder == "deps")
+        })
 }
 
 /// Whether the console shows debug lines (`NODE_ENV === 'development'`; here also a debug build).
@@ -319,7 +330,12 @@ pub fn create_logger(scope: &str) -> Logger {
 
 #[cfg(test)]
 mod tests {
-    use super::scope_text;
+    use super::{is_cargo_test_program, scope_text};
+
+    #[test]
+    fn a_test_program_is_known_as_one() {
+        assert!(is_cargo_test_program());
+    }
 
     /// electron-log's `formatScope` with `labelPadding` on.
     #[test]

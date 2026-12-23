@@ -163,7 +163,7 @@ fn copy_file(from: &Path, to: &Path) -> Result<()> {
 pub fn gather(root: &Path, program: &Path, dest: &Path, platform: Platform) -> Result<Vec<String>> {
     if !program.is_file() {
         bail!(
-            "{} does not exist: build it first (cargo build --release -p playout)",
+            "{} does not exist: build it first (cargo xtask dist without --no-build)",
             program.display()
         );
     }
@@ -225,6 +225,17 @@ pub fn verify(dir: &Path, platform: Platform) -> Vec<String> {
                         "resources/{name} is a Windows helper: it must not be in a Linux package"
                     ));
                 }
+            }
+        }
+    }
+    if platform == Platform::Windows {
+        let program = std::fs::read(dir.join(platform.program_name())).unwrap_or_default();
+        for library in imported_libraries(&program) {
+            if needs_visual_cpp(&library) {
+                problems.push(format!(
+                    "{} needs {library}, which Windows does not have",
+                    platform.program_name()
+                ));
             }
         }
     }
@@ -381,6 +392,9 @@ pub fn run_latest_yml(args: &[String]) -> Result<bool> {
 /// (`electron-builder --prepackaged`): (package.json, electron-builder.yml). `installer_nsh`: the path of
 /// installer.nsh as the configuration names it; `icon`: the path of icon.ico.
 pub fn installer_project(version: &str, installer_nsh: &str, icon: &str) -> (String, String) {
+    // Single-quoted, so that no character of a folder's name means anything to YAML.
+    let quoted = |path: &str| format!("'{}'", path.replace('\'', "''"));
+    let (installer_nsh, icon) = (quoted(installer_nsh), quoted(icon));
     let package = serde_json::json!({
         "name": "playout",
         "productName": "PlayOut",
@@ -408,9 +422,13 @@ pub fn installer_project(version: &str, installer_nsh: &str, icon: &str) -> (Str
          \x20 shortcutName: ${{productName}}\n\
          \x20 uninstallDisplayName: ${{productName}}\n\
          \x20 createDesktopShortcut: always\n\
+         # elevate.exe was for the Electron updater; the Rust one asks Windows itself (host/updater.rs).\n\
+         \x20 packElevateHelper: false\n\
          \x20 oneClick: false\n\
          \x20 allowToChangeInstallationDirectory: true\n\
          \x20 include: {installer_nsh}\n\
+         # electron-builder will not start without a version. Nothing of Electron is downloaded or packed.\n\
+         electronVersion: 44.7.2\n\
          npmRebuild: false\n\
          publish:\n\
          \x20 provider: github\n\
@@ -497,6 +515,76 @@ pub fn cargo() -> Command {
     )
 }
 
+/// The compiler flags of a package's program: [`private_paths_flags`], and on Windows the Visual C++ runtime inside
+/// the program. Windows does not come with that runtime, and Electron brought its own.
+pub fn build_flags(
+    root: &Path,
+    home: Option<&Path>,
+    existing: Option<&str>,
+    platform: Platform,
+) -> String {
+    let flags = private_paths_flags(root, home, existing);
+    match platform {
+        Platform::Windows => format!("{flags}\x1f-Ctarget-feature=+crt-static"),
+        Platform::Linux => flags,
+    }
+}
+
+/// Whether `library` belongs to the Visual C++ runtime, which a PC only has when some program installed it.
+fn needs_visual_cpp(library: &str) -> bool {
+    let library = library.to_ascii_lowercase();
+    ["vcruntime", "msvcp", "vcomp", "concrt"]
+        .iter()
+        .any(|name| library.starts_with(name))
+}
+
+/// The libraries a Windows program is linked to (its import table); none when `exe` is no such program.
+pub fn imported_libraries(exe: &[u8]) -> Vec<String> {
+    fn number(bytes: &[u8], at: usize, size: usize) -> Option<usize> {
+        let part = bytes.get(at..at.checked_add(size)?)?;
+        Some(part.iter().rev().fold(0, |n, b| (n << 8) | *b as usize))
+    }
+    fn read(exe: &[u8], found: &mut Vec<String>) -> Option<()> {
+        let header = number(exe, 0x3c, 4)?;
+        if exe.get(..2)? != b"MZ" || exe.get(header..header.checked_add(4)?)? != b"PE\0\0" {
+            return None;
+        }
+        let sections = number(exe, header + 6, 2)?;
+        let optional = header + 24;
+        let table = optional + number(exe, header + 20, 2)?;
+        // The data directories come after 112 bytes in a 64-bit program, 96 in a 32-bit one; imports are the second.
+        let directories = optional
+            + if number(exe, optional, 2)? == 0x20b {
+                112
+            } else {
+                96
+            };
+        let offset = |address: usize| {
+            (0..sections).find_map(|n| {
+                let section = table + 40 * n;
+                let start = number(exe, section + 12, 4)?;
+                let size = number(exe, section + 16, 4)?;
+                let inside = address >= start && address - start < size;
+                inside.then_some(address - start + number(exe, section + 20, 4)?)
+            })
+        };
+        let mut entry = offset(number(exe, directories + 8, 4)?)?;
+        loop {
+            let name = number(exe, entry + 12, 4)?;
+            if name == 0 {
+                return Some(());
+            }
+            let text = exe.get(offset(name)?..)?;
+            let end = text.iter().position(|b| *b == 0)?;
+            found.push(String::from_utf8_lossy(&text[..end]).into_owned());
+            entry += 20;
+        }
+    }
+    let mut found = Vec::new();
+    read(exe, &mut found);
+    found
+}
+
 /// The compiler flags of a package: without them the program holds the full path of every source file, and with it
 /// the user name of whoever built it. Flags of the environment are kept. Separated as CARGO_ENCODED_RUSTFLAGS wants.
 pub fn private_paths_flags(root: &Path, home: Option<&Path>, existing: Option<&str>) -> String {
@@ -555,7 +643,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<bool> {
             .map(PathBuf::from);
         build.env(
             "CARGO_ENCODED_RUSTFLAGS",
-            private_paths_flags(root, home.as_deref(), existing.as_deref()),
+            build_flags(root, home.as_deref(), existing.as_deref(), platform),
         );
         if let Some(triple) = &options.target {
             build.args(["--target", triple]);
@@ -611,16 +699,14 @@ pub fn run(root: &Path, args: &[String]) -> Result<bool> {
         let forward = |p: PathBuf| p.to_string_lossy().replace('\\', "/");
         let (package, yml) = installer_project(
             version,
-            &forward(assets.join("installer.nsh")),
+            &forward(assets.join("installer-rust.nsh")),
             &forward(assets.join("icon.ico")),
         );
         std::fs::write(out.join("package.json"), package)?;
         std::fs::write(out.join("electron-builder.yml"), yml)?;
         println!(
-            "dist: installer project in {} (npx electron-builder --projectDir \"{}\" --prepackaged \"{}\" --win nsis)",
-            out.display(),
-            out.display(),
-            dest.display()
+            "dist: installer project in {} (cargo xtask installer makes the installer)",
+            out.display()
         );
     }
     Ok(true)

@@ -84,6 +84,34 @@ fn a_package_is_built_without_the_builders_folders() {
     );
 }
 
+// Windows does not come with the Visual C++ runtime, so the program must not need it.
+#[test]
+fn a_windows_program_brings_its_runtime() {
+    let flags = build_flags(Path::new("/ws"), None, None, Platform::Windows);
+    assert!(flags.ends_with("\x1f-Ctarget-feature=+crt-static"));
+    let linux = build_flags(Path::new("/ws"), None, None, Platform::Linux);
+    assert!(!linux.contains("crt-static"));
+    assert!(needs_visual_cpp("VCRUNTIME140_1.dll"));
+    assert!(needs_visual_cpp("MSVCP140.dll"));
+    assert!(!needs_visual_cpp("KERNEL32.dll"));
+    assert!(imported_libraries(b"no program").is_empty());
+    assert!(imported_libraries(b"").is_empty());
+}
+
+#[cfg(windows)]
+#[test]
+fn reads_the_libraries_a_program_is_linked_to() {
+    // This test program itself.
+    let program = std::fs::read(std::env::current_exe().unwrap()).unwrap();
+    let libraries = imported_libraries(&program);
+    assert!(
+        libraries
+            .iter()
+            .any(|name| name.eq_ignore_ascii_case("kernel32.dll")),
+        "{libraries:?}"
+    );
+}
+
 // scripts/after-pack.cjs: the Linux packages leave out the helpers that are Windows programs.
 #[test]
 fn the_linux_package_leaves_out_the_windows_helpers() {
@@ -355,8 +383,8 @@ fn the_installer_project_keeps_the_electron_build_installer_settings() {
         "  oneClick: false",
         "  allowToChangeInstallationDirectory: true",
         "  createDesktopShortcut: always",
-        "  include: C:/ws/crates/xtask/assets/build/installer.nsh",
-        "  icon: C:/ws/icon.ico",
+        "  include: 'C:/ws/crates/xtask/assets/build/installer.nsh'",
+        "  icon: 'C:/ws/icon.ico'",
         "  repo: PlayOut",
         "  releaseType: draft",
     ] {

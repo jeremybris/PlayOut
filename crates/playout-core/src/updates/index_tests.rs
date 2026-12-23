@@ -354,6 +354,32 @@ async fn does_not_touch_the_updater_in_a_development_run() {
 }
 
 #[tokio::test]
+async fn says_why_the_installer_could_not_be_started_and_checks_again() {
+    let fake = FakeUpdater::new();
+    fake.announce();
+    fake.on_download(vec![UpdaterEvent::UpdateDownloaded(info("0.2.0"))], Ok(()));
+    let (updates, _) = service(&fake);
+    updates.check().await;
+    updates.download().await;
+    assert_eq!(updates.install().state, UpdateState::Installing);
+    // What the updater reports when the file is gone or blocked.
+    let listeners = fake.listeners.lock().clone();
+    for listener in listeners {
+        listener(&UpdaterEvent::Error(UpdaterError::new(
+            "ERR_UPDATER_IO",
+            "access denied",
+        )));
+    }
+    let status = updates.status();
+    assert_eq!(status.state, UpdateState::Error);
+    assert_eq!(
+        status.message.as_deref(),
+        Some("Could not install the update: access denied")
+    );
+    assert_eq!(updates.check().await.state, UpdateState::Available);
+}
+
+#[tokio::test]
 async fn never_downloads_in_the_portable_build() {
     let fake = FakeUpdater::new();
     fake.announce();

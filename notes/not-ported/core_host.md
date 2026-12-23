@@ -49,5 +49,5 @@
 ## Differential update downloads
 - Original: the `electron-updater` package used by upstream/src/main/updates/index.ts
 - What it does: when a release has a `.blockmap`, only the changed blocks of the installer are downloaded.
-- Why it cannot be Rust: nothing prevents it; it was left out. The block map format belongs to electron-builder's packaging, and the Rust build's installer is not made by electron-builder.
+- Why it cannot be Rust: nothing prevents it; it was left out. The block map format belongs to electron-builder's packaging.
 - What the Rust port does instead: `host::updater::AppUpdater` downloads the whole installer and checks its sha512 against `latest.yml`; what gets installed is the same.

@@ -370,6 +370,7 @@ impl AppUpdater {
         let io_error = |err: std::io::Error| UpdaterError::new("ERR_UPDATER_IO", err.to_string());
         tokio::fs::create_dir_all(&dir).await.map_err(io_error)?;
         let target = dir.join(&name);
+        remove_other_downloads(&dir, &target).await;
 
         // Downloaded by an earlier try and still whole: used as it is.
         if sha512_of_file(&target).await.as_deref() == Some(file.sha512.as_str()) {
@@ -454,6 +455,20 @@ impl AppUpdater {
             .await
             .map_err(io_error)?;
         Ok(target)
+    }
+}
+
+/// Remove what earlier updates left in the download folder: only the file wanted now stays (an installer is 72 MB or
+/// more, and its name holds its version). A file in use stays until the next update.
+async fn remove_other_downloads(dir: &Path, keep: &Path) {
+    let Ok(mut entries) = tokio::fs::read_dir(dir).await else {
+        return;
+    };
+    while let Ok(Some(entry)) = entries.next_entry().await {
+        let is_file = entry.file_type().await.is_ok_and(|kind| kind.is_file());
+        if is_file && entry.path() != keep {
+            let _ = tokio::fs::remove_file(entry.path()).await;
+        }
     }
 }
 
@@ -732,6 +747,22 @@ mod tests {
         assert_eq!(update.files[0].sha512, "xyz");
         assert_eq!(parse_update_info("files:\n  - url: a.exe\n"), None);
         assert_eq!(parse_update_info(""), None);
+    }
+
+    #[tokio::test]
+    async fn only_the_wanted_download_is_kept() {
+        let dir = crate::host::testing::TempDir::new("updater-pending");
+        for name in ["old-setup.exe", "old-setup.exe.part", "new-setup.exe"] {
+            std::fs::write(dir.path().join(name), name).unwrap();
+        }
+        remove_other_downloads(dir.path(), &dir.path().join("new-setup.exe")).await;
+        let left: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        assert_eq!(left, ["new-setup.exe"]);
+        // A folder that is not there is no error.
+        remove_other_downloads(&dir.path().join("none"), dir.path()).await;
     }
 
     #[tokio::test]

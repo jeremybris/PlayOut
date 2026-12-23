@@ -23,6 +23,7 @@ pub mod dist;
 pub mod exe_resources;
 pub mod i18n_check;
 pub mod ingame_harness;
+pub mod installer;
 pub mod js;
 pub mod make_icon;
 pub mod metadata_repo;

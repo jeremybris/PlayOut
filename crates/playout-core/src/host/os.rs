@@ -577,43 +577,17 @@ pub fn set_login_item(name: &str, exe: &Path, settings: &LoginItemSettings) -> a
 pub fn get_login_item(name: &str, exe: &Path, options: &LoginItemSettings) -> anyhow::Result<bool> {
     #[cfg(windows)]
     {
-        let output = quiet("reg.exe")
-            .args(["query", RUN_KEY, "/v", name])
-            .stdout(Stdio::piped())
-            .output()?;
-        if !output.status.success() {
-            return Ok(false);
-        }
-        let text = String::from_utf8_lossy(&output.stdout);
+        // Not through reg.exe: it answers in the console's code page, which spoils a folder like C:\Users\José.
         let wanted = login_item_command(options.path.as_deref().unwrap_or(exe), &options.args);
-        Ok(parse_reg_query_value(&text, name)
-            .map(|value| value.eq_ignore_ascii_case(&wanted))
-            .unwrap_or(false))
+        let key = RUN_KEY.trim_start_matches(r"HKCU\");
+        Ok(win::user_registry_text(key, name)?
+            .is_some_and(|value| value.to_lowercase() == wanted.to_lowercase()))
     }
     #[cfg(not(windows))]
     {
         let _ = (name, exe, options);
         Ok(false)
     }
-}
-
-/// The data of value `name` in `reg query <key> /v <name>`'s output (`    name    REG_SZ    data`).
-pub fn parse_reg_query_value(output: &str, name: &str) -> Option<String> {
-    output.lines().find_map(|line| {
-        let line = line.trim();
-        let head = line.get(..name.len())?;
-        if !head.eq_ignore_ascii_case(name) {
-            return None;
-        }
-        let rest = line.get(name.len()..)?;
-        if !rest.starts_with(char::is_whitespace) {
-            return None;
-        }
-        let rest = rest.trim_start();
-        // The type (REG_SZ, REG_EXPAND_SZ), then the data.
-        let (kind, data) = rest.split_once(char::is_whitespace)?;
-        kind.starts_with("REG_").then(|| data.trim().to_string())
-    })
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -644,6 +618,9 @@ pub fn relaunch_now(exe: &Path, args: &[String]) {
 // ---------------------------------------------------------------------------------------------------------------
 
 const SINGLE_INSTANCE_LOCK_FILE: &str = "single-instance.lock";
+/// Chromium's lock file in Electron's data folder (chrome/browser/process_singleton_win.cc).
+#[cfg(windows)]
+const ELECTRON_LOCK_FILE: &str = "lockfile";
 const SINGLE_INSTANCE_PORT_FILE: &str = "single-instance.port";
 /// The longest a second PlayOut's message may be (its arguments and working folder as one JSON line).
 const SECOND_INSTANCE_MAX_BYTES: u64 = 256 * 1024;
@@ -656,9 +633,61 @@ const SECOND_INSTANCE_MAX_BYTES: u64 = 256 * 1024;
 /// `single-instance.port`) for the message of a PlayOut started later.
 pub struct SingleInstanceLock {
     _file: Option<std::fs::File>,
+    /// Electron's lock of the same folder ([`SingleInstanceLock::hold_electron_lock`]).
+    electron: Option<std::fs::File>,
     port_file: PathBuf,
     port: Option<u16>,
     stop: Arc<AtomicBool>,
+}
+
+impl SingleInstanceLock {
+    /// Hold the lock the Electron version takes too, so that never both work on one library: Chromium keeps
+    /// `<userData>/lockfile` open for writing, shared for reading only, and deletes it when it ends. An Electron
+    /// PlayOut started meanwhile finds it held and quits. `false`: one runs already. A folder that cannot hold the
+    /// file never blocks the start.
+    pub fn hold_electron_lock(&mut self, user_data: &Path) -> bool {
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            const GENERIC_WRITE: u32 = 0x4000_0000;
+            const FILE_SHARE_READ: u32 = 0x1;
+            const FILE_FLAG_DELETE_ON_CLOSE: u32 = 0x0400_0000;
+            const ERROR_SHARING_VIOLATION: i32 = 32;
+            // One that is just closing (an update from the Electron version) gets a moment.
+            for attempt in 0..12 {
+                if attempt > 0 {
+                    std::thread::sleep(Duration::from_millis(250));
+                }
+                match std::fs::OpenOptions::new()
+                    .write(true)
+                    .create(true)
+                    .truncate(false)
+                    .access_mode(GENERIC_WRITE)
+                    .share_mode(FILE_SHARE_READ)
+                    .custom_flags(FILE_FLAG_DELETE_ON_CLOSE)
+                    .open(user_data.join(ELECTRON_LOCK_FILE))
+                {
+                    Ok(file) => {
+                        self.electron = Some(file);
+                        return true;
+                    }
+                    Err(err) if err.raw_os_error() == Some(ERROR_SHARING_VIOLATION) => {}
+                    Err(err) => {
+                        warn!(
+                            "the Electron version's lock is unavailable ({err}); starting anyway"
+                        );
+                        return true;
+                    }
+                }
+            }
+            false
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = (user_data, &mut self.electron);
+            true
+        }
+    }
 }
 
 impl Drop for SingleInstanceLock {
@@ -691,6 +720,7 @@ pub fn acquire_single_instance(
         warn!("single-instance lock unavailable ({why}); starting anyway");
         Some(SingleInstanceLock {
             _file: None,
+            electron: None,
             port_file: PathBuf::new(),
             port: None,
             stop: Arc::new(AtomicBool::new(true)),
@@ -748,6 +778,7 @@ pub fn acquire_single_instance(
     }
     Some(SingleInstanceLock {
         _file: Some(file),
+        electron: None,
         port_file,
         port,
         stop,
@@ -870,6 +901,19 @@ pub(crate) mod win {
         fn SetCurrentProcessExplicitAppUserModelID(id: *const u16) -> i32;
     }
 
+    #[link(name = "advapi32")]
+    extern "system" {
+        fn RegGetValueW(
+            key: Handle,
+            sub_key: *const u16,
+            value: *const u16,
+            flags: u32,
+            kind: *mut u32,
+            data: *mut c_void,
+            size: *mut u32,
+        ) -> i32;
+    }
+
     #[link(name = "ole32")]
     extern "system" {
         fn CoInitializeEx(reserved: *mut c_void, coinit: u32) -> i32;
@@ -942,6 +986,42 @@ pub(crate) mod win {
     /// A NUL-terminated UTF-16 string.
     fn wide(text: &str) -> Vec<u16> {
         text.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    /// The text `name` under HKEY_CURRENT_USER\\`key`; `None` when there is none.
+    pub fn user_registry_text(key: &str, name: &str) -> anyhow::Result<Option<String>> {
+        const HKEY_CURRENT_USER: isize = 0x8000_0001_u32 as i32 as isize;
+        const RRF_RT_REG_SZ: u32 = 0x2;
+        const RRF_RT_REG_EXPAND_SZ: u32 = 0x4;
+        const RRF_NOEXPAND: u32 = 0x1000_0000;
+        const ERROR_FILE_NOT_FOUND: i32 = 2;
+        const ERROR_MORE_DATA: i32 = 234;
+        let (key, name) = (wide(key), wide(name));
+        let mut buffer = vec![0_u16; 1024];
+        loop {
+            let mut size = (buffer.len() * 2) as u32;
+            // SAFETY: the strings are NUL-terminated and `size` is the buffer's length in bytes.
+            let code = unsafe {
+                RegGetValueW(
+                    HKEY_CURRENT_USER as Handle,
+                    key.as_ptr(),
+                    name.as_ptr(),
+                    RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_NOEXPAND,
+                    std::ptr::null_mut(),
+                    buffer.as_mut_ptr().cast(),
+                    &mut size,
+                )
+            };
+            match code {
+                0 => {
+                    let end = buffer.iter().position(|c| *c == 0).unwrap_or(buffer.len());
+                    return Ok(Some(String::from_utf16_lossy(&buffer[..end])));
+                }
+                ERROR_FILE_NOT_FOUND => return Ok(None),
+                ERROR_MORE_DATA if buffer.len() < 1 << 20 => buffer.resize(buffer.len() * 4, 0),
+                code => bail!("the registry answered error {code}"),
+            }
+        }
     }
 
     /// `ShellExecuteW(verb, file, parameters)` on a thread of its own with COM initialised, as the shell asks for
@@ -1253,17 +1333,6 @@ mod tests {
     }
 
     #[test]
-    fn reads_a_value_from_reg_query_output() {
-        let output = "\r\nHKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\r\n    com.playout.app    REG_SZ    \"C:\\Apps\\PlayOut.exe\" --autostart\r\n\r\n";
-        assert_eq!(
-            parse_reg_query_value(output, "com.playout.app").as_deref(),
-            Some("\"C:\\Apps\\PlayOut.exe\" --autostart")
-        );
-        assert_eq!(parse_reg_query_value(output, "com.playout"), None);
-        assert_eq!(parse_reg_query_value("", "com.playout.app"), None);
-    }
-
-    #[test]
     fn the_second_instance_reaches_the_first() {
         let dir = super::super::testing::TempDir::new("single-instance");
         let (tx, rx) = std::sync::mpsc::channel();
@@ -1284,6 +1353,44 @@ mod tests {
         drop(first);
         let third = acquire_single_instance(dir.path(), &[], |_, _| {});
         assert!(third.is_some());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_electron_version_and_this_one_exclude_each_other() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = super::super::testing::TempDir::new("electron-lock");
+        // As Chromium opens it.
+        let electron = || {
+            std::fs::OpenOptions::new()
+                .write(true)
+                .create(true)
+                .truncate(true)
+                .share_mode(1)
+                .custom_flags(0x0400_0000)
+                .open(dir.path().join(ELECTRON_LOCK_FILE))
+        };
+        let mut lock = acquire_single_instance(dir.path(), &[], |_, _| {}).expect("the first");
+        let running = electron().expect("Electron's lock");
+        assert!(!lock.hold_electron_lock(dir.path()));
+        drop(running);
+        assert!(lock.hold_electron_lock(dir.path()));
+        assert!(electron().is_err());
+        drop(lock);
+        assert!(!dir.path().join(ELECTRON_LOCK_FILE).exists());
+        assert!(electron().is_ok());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn reads_texts_of_the_registry() {
+        // Every Windows account has it.
+        let profile = win::user_registry_text("Volatile Environment", "USERPROFILE").unwrap();
+        assert!(profile.is_none_or(|folder| folder.contains(":\\")));
+        assert_eq!(
+            win::user_registry_text("Software\\PlayOut no such key", "x").unwrap(),
+            None
+        );
     }
 
     /// Asks the real system (read-only). By hand: `cargo test -p playout-core --lib host::os -- --ignored`.

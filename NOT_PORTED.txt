@@ -172,9 +172,9 @@ never been run at all.
 
 3.4  The installer program
      Original: electron-builder
-     Choice:   a plan exists that lets electron-builder wrap the Rust program's folder
-               (PACKAGING.md, section 3). It needs Node.js on the PC that builds it, and it has not
-               been tried.
+     Choice:   still used. "cargo xtask installer" lets it wrap the Rust program's folder
+               (PACKAGING.md, section 3). It needs Node.js on the PC that builds the installer, not
+               on the PC it is installed on.
 
 3.5  The Linux packages
      Original: electron-builder's AppImage, .deb and .tar.gz
@@ -271,10 +271,14 @@ What you have to know
      an update PlayOut then opens the release page, as the original's portable .exe did. Without that
      file it would download and start the installer.
 
+     The installer replaces an installed PlayOut, also the Electron version, and uses the same data.
+     The Electron version's installer puts that one back. So does an update, as long as the latest
+     release on GitHub is one of the Electron version.
+
 4.4  Store sign-ins. Your library, settings and accounts files are read as before. The browser
      sessions of the stores are not taken over from Electron, so a store that renews its sign-in
      from its browser session (Steam, Battle.net, EA) asks you to sign in once more. See 3.16.
-     This follows from the code; it was not tried with a real account.
+     This follows from the code.
 
 4.5  The in-game overlay needs a Windows that can capture a window (Windows 10 1903 or later). On
      others it opens as a normal window.
@@ -321,15 +325,15 @@ The same as before, but easy to mistake for a fault
 5. NOT VERIFIED
 ===============
 
-What was checked: all tests of the workspace (8,289 passed, 0 failed, 20 not run: three that would
+What was checked: all tests of the workspace (8,298 passed, 0 failed, 20 not run: three that would
 change or question the real PC or take long, the rest examples in comments). The release program was
 built and starts. Nearly every screen was opened with sample data and used with the keyboard.
 
 Never run, or not with real things:
 
-5.1  A normal start with your real library, settings and accounts. Every start so far used a
-     throw-away data folder, and all but one (22 seconds, by mistake) used sample data.
-5.2  A real controller. Only the keyboard was used.
+5.1  Long use with your real library, settings and accounts. The log shows one session of about 40
+     minutes, without errors. The automatic runs used throw-away data folders.
+5.2  A real controller, beyond that session: the log only shows that one was connected.
 5.3  Real sign-ins to the stores, and imports from a real account.
 5.4  Starting real games from the interface, and returning to PlayOut after them.
 5.5  The overlay inside a game, with the original DLL or the Rust one. The sample data cannot open
@@ -339,9 +343,9 @@ Never run, or not with real things:
 5.8  Real downloads: emulators, recompilations, VR mods, PlayOut updates.
 5.9  The three Rust helper programs as part of PlayOut. On test files the Xbox and PS5 helpers were
      compared with the originals (from the porting notes, not repeated for this list).
-5.10 The installer, the portable .zip and an update from the Electron version. PACKAGING.md warns:
-     do not publish a "latest.yml" that names an untested installer, or the update of every user
-     breaks.
+5.10 An update downloaded from a real release, and an installation for all users. The installer
+     itself was tested, also over the Electron version, but in Wine and, on Windows, as a copy under
+     another name (PACKAGING.md, section 3).
 5.11 Linux. The program was never built there.
 5.12 macOS. Never built there either.
 5.13 Android. The library was never built for a phone and no APK exists. Missing: changes in the

@@ -6,20 +6,23 @@ This branch holds PlayOut rewritten in Rust. The interface is drawn with [Dioxus
 Microsoft's WebView2; Electron and Node.js are not in the program. It is a port of PlayOut 0.9.137, whose source and
 user guide are on the [`main` branch](https://github.com/jeremybris/PlayOut/tree/main).
 
-**This is a preview.** The automatic tests pass and the screens were tried with sample data. It has not yet been tried
-with a real library, a controller, store sign-ins, streaming between PCs, or the overlay inside a game. Only Windows
-has a window; there is no usable Linux, macOS or Android app here yet.
-[NOT_PORTED.txt](NOT_PORTED.txt) lists what could not be ported, what works differently and what was not verified.
+The automatic tests pass, and it was used for a while with a real library. Store sign-ins, starting real games, streaming
+between PCs and the overlay inside a game were not tested one by one. Only Windows has a window; there is no usable Linux,
+macOS or Android app here yet. [NOT_PORTED.txt](NOT_PORTED.txt) lists what could not be ported, what works differently
+and what was not verified.
 
-## Try it
+## Get it
 
-You need 64-bit Windows 10 or 11 with WebView2 (Windows normally has it). Windows 10 was not tested. Download
-`PlayOut-0.9.137-rust-portable.zip` from the
-[release](https://github.com/jeremybris/PlayOut/releases/tag/rust-v0.9.137), unpack the whole folder and start
-`PlayOut.exe`. It is not signed, so Windows may show a warning.
+You need 64-bit Windows 10 or 11 with WebView2 (Windows normally has it). Windows 10 was not tested. From the
+[release](https://github.com/jeremybris/PlayOut/releases/tag/v0.9.137-rust), take one of:
 
-It uses the same data folder as an installed PlayOut (`%APPDATA%\playout`). Close the installed one first, and give the
-preview a copy of the folder:
+- `PlayOut-0.9.137-rust-setup.exe`, the installer. It **replaces an installed PlayOut**, the Electron version too, and
+  keeps its library, settings and downloaded emulators. To go back, run the Electron version's
+  [installer](https://github.com/jeremybris/PlayOut/releases/tag/v0.9.137) again.
+- `PlayOut-0.9.137-rust-portable.zip`, without installation: unpack the whole folder and start `PlayOut.exe`.
+
+Neither is signed, so Windows may show a warning. Both use the data folder of an installed PlayOut
+(`%APPDATA%\playout`). To try the portable version without touching it, give it a copy of the folder:
 
 ```powershell
 robocopy "$env:APPDATA\playout" "C:\PlayOut-test-data" /E
@@ -39,6 +42,9 @@ cargo run -p playout -- --mock --windowed "--user-data-dir=C:\PlayOut-test-data"
 # Write dist/win-unpacked and the portable .zip
 cargo xtask dist --archive
 ```
+
+`cargo xtask installer --archive` also makes the installer, `dist/PlayOut-<version>-setup.exe`. It needs Node.js 22.12 or
+later. The installer replaces an installed PlayOut, the Electron version too, and uses the same data.
 
 `cargo test --workspace` runs the tests. Some compare with the original's files: they need Node.js and a checkout of
 `main` in the folder `upstream` (`git worktree add upstream main`).

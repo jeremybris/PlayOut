@@ -40,7 +40,8 @@
     "nonePublished": "Aún no se publicó ninguna actualización.",
     "installedOnly": "Las actualizaciones funcionan en las versiones instaladas de PlayOut.",
     "checkFailed": "No se pudo buscar actualizaciones: {error}",
-    "downloadFailed": "No se pudo descargar la actualización: {error}"
+    "downloadFailed": "No se pudo descargar la actualización: {error}",
+    "installFailed": "No se pudo instalar la actualización: {error}"
   },
   "combo": {
     "pressOne": "Pulsa al menos un botón.",

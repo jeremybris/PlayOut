@@ -64,7 +64,20 @@ fn main() {
     // The sender lives in the host, which lives as long as the program: this ends with the first window, dialog or
     // tray icon, or never (the run ends the process itself).
     match ui_wanted.recv() {
-        Ok(()) => win::ui::run(host),
+        Ok(()) => {
+            // Electron brought its own browser; without WebView2 there is no page to show the reason in.
+            if let Err(err) = dioxus::desktop::wry::webview_version() {
+                playout_core::logger::log::error!("no WebView2 on this PC: {err}");
+                playout_core::host::os::show_error_box(
+                    "PlayOut",
+                    "PlayOut needs the Microsoft Edge WebView2 Runtime, and this PC does not have it.\n\nInstall it \
+                     from https://developer.microsoft.com/microsoft-edge/webview2/consumer, close this message and start \
+                     PlayOut again.",
+                );
+                std::process::exit(1);
+            }
+            win::ui::run(host)
+        }
         Err(_) => std::process::exit(0),
     }
 }

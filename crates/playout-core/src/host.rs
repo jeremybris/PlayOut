@@ -1831,7 +1831,18 @@ pub trait AppHost: Send + Sync {
             },
         );
         match lock {
-            Some(lock) => {
+            Some(mut lock) => {
+                if !lock.hold_electron_lock(&self.user_data_dir()) {
+                    // Released before the message: PlayOut may be started again while it is still open.
+                    drop(lock);
+                    drop(held);
+                    os::show_error_box(
+                        "PlayOut",
+                        "The earlier version of PlayOut is still running, perhaps only as an icon beside the clock. \
+                         Both use the same library.\n\nQuit it, then start PlayOut again.",
+                    );
+                    return false;
+                }
                 *held = Some(lock);
                 true
             }

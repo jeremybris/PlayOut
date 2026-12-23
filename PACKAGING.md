@@ -1,8 +1,8 @@
 # Packaging PlayOut (Rust)
 
 The Electron build was packaged by electron-builder (`electron-builder.yml`, `scripts/after-pack.cjs`,
-`build/installer.nsh`). The Rust build is packaged by `cargo xtask dist` and, for the Windows installer, by the
-NSIS route described below. All tooling is the crate `crates/xtask`; `cargo xtask help` lists every command.
+`build/installer.nsh`). The Rust build is packaged by `cargo xtask dist` and, for the Windows installer, by
+`cargo xtask installer`. All tooling is the crate `crates/xtask`; `cargo xtask help` lists every command.
 
 `cargo xtask` is an alias (`.cargo/config.toml`) for `cargo run --quiet --package xtask --`. xtask depends on no
 other crate of the workspace, so it builds and runs even while the app's crates do not.
@@ -37,7 +37,8 @@ cargo xtask dist [--target <triple>] [--out <folder>] [--no-build] [--no-stamp] 
 
 1. Runs `cargo build --release -p playout` (with `--target <triple>` when given). `--no-build` skips it and takes
    the program already in `target/[<triple>/]release` (`CARGO_TARGET_DIR` is honoured). The build replaces the
-   builder's home and workspace folders in the paths the program holds, so that it does not carry a user name.
+   builder's home and workspace folders in the paths the program holds, so that it does not carry a user name. On
+   Windows it links the Visual C++ runtime into the program: Windows does not come with it.
 2. Empties `dist/win-unpacked` (or `dist/linux-unpacked`; `--out` replaces `dist`) and copies into it the program
    under its packaged name, `LICENSE` and `resources/`. A Linux package leaves out `resources/xbox`,
    `resources/ps5pkg` and `resources/ingame`. It also writes `LICENSES-THIRD-PARTY.txt`: `docs/LICENSES.md` and
@@ -46,11 +47,12 @@ cargo xtask dist [--target <triple>] [--out <folder>] [--no-build] [--no-stamp] 
    version, copyright) into `PlayOut.exe`, as electron-builder did. This uses the Windows resource-update
    functions, so a Windows package must be made on Windows; `--no-stamp` leaves the program as built.
 4. Checks the folder: the program, the licence, the emulator definitions, the VR catalogue and, on Windows, the
-   three helpers must be there. A missing file is printed and the command exits with 1.
+   three helpers must be there, and `PlayOut.exe` must not need the Visual C++ runtime. What is wrong is printed and
+   the command exits with 1.
 5. `--archive` writes the portable package beside the folder: `PlayOut-<version>-portable.zip` on Windows,
    `PlayOut-<version>-linux-<arch>.tar.gz` on Linux, each with one top folder `PlayOut-<version>`.
 6. `--installer-project` (Windows) writes `package.json` and `electron-builder.yml` into the output folder for
-   the installer route of section 3.
+   section 3. `cargo xtask installer` passes it by itself.
 
 The version is the workspace's (`[workspace.package] version` in `Cargo.toml`).
 
@@ -72,30 +74,50 @@ are the arguments of electron-builder's NSIS installer, and `build/installer.nsh
 `${isUpdated}`, `un.atomicRMDir`, `un.restoreFiles`): on uninstall and on every update it removes the install
 folder except `Emulators`, `Emulation`, `Recompilations`, `VR Mods` and `Upgrades`.
 
-So the installer stays electron-builder's NSIS installer, wrapped around the folder `cargo xtask dist` gathered.
-electron-builder packs an already built folder with `--prepackaged`:
+So the installer stays electron-builder's NSIS installer, wrapped around the folder `cargo xtask dist` gathers:
 
 ```text
-cargo xtask dist --installer-project
-npx electron-builder --projectDir dist --prepackaged dist/win-unpacked --win nsis --publish never
-cargo xtask latest-yml dist/PlayOut-<version>-setup.exe      (only if electron-builder wrote no latest.yml)
+cargo xtask installer [--out <folder>] [--archive]
 ```
 
-`--installer-project` writes `dist/package.json` (name, version) and `dist/electron-builder.yml`: the `appId`,
-`productName`, `nsis` and `publish` settings of the Electron build's configuration, with `nsis.include` pointing
-at the kept `installer.nsh`. The result is `dist/PlayOut-<version>-setup.exe`. This needs Node and downloads
-electron-builder and its NSIS; nothing of Electron itself goes into the package.
+1. Installs electron-builder into `target/installer-tool` with `npm ci`, in the version its lock file pins
+   (`crates/xtask/assets/installer-tool`); later runs use what is there. This needs Node.js 22.12 or later. The first
+   run downloads NSIS and 7-Zip too. Nothing of Electron goes into the package.
+2. Removes this version's packages of an earlier run, then runs `cargo xtask dist --installer-project`, with
+   `--archive` for the portable .zip as well. The program is always built.
+3. Lets electron-builder wrap `dist/win-unpacked` (`--prepackaged`) into `dist/PlayOut-<version>-setup.exe`.
+4. Writes `dist/latest.yml`, as `cargo xtask latest-yml <installer>` does, in the exact shape the updater reads
+   (`version`, `files[url, sha512, size]`, `path`, `sha512`, `releaseDate`).
 
-`cargo xtask latest-yml <installer>` writes `latest.yml` beside an installer in the exact shape the updater
-reads (`version`, `files[url, sha512, size]`, `path`, `sha512`, `releaseDate`).
+The settings (`dist/electron-builder.yml`) are the Electron build's: the same `appId`, so the same uninstall entry and
+folder. **It therefore replaces an installed PlayOut, the Electron version too**, and uses the same data. Running the
+Electron version's installer again goes back. Different are `packElevateHelper: false` (the Rust updater does not use
+`elevate.exe`), `electronVersion` (electron-builder does not start without one) and `nsis.include`: it names
+`crates/xtask/assets/build/installer-rust.nsh`, which includes the kept `installer.nsh` and adds:
 
-**Not verified here:** `cargo xtask dist` and `cargo xtask latest-yml` were run in this port (against a stand-in
-program, since `crates/playout` did not build yet); the `electron-builder --prepackaged` step was not run. If
-electron-builder refuses a folder without an Electron program, the fallback is a stand-alone NSIS script, which
-must then re-implement what the updater and the existing installs rely on: the `--updated`, `/S` and
-`--force-run` arguments, the same install folder and uninstall registry key (`appId` `com.playout.app`), and
-`installer.nsh`'s keep-list. Until one of the two has been run end to end on a release build, publish the
-portable zip only: a `latest.yml` that names an untested installer breaks every user's update.
+- its own check for a running PlayOut. electron-builder's counts processes in a way that fails when there is exactly
+  one, and the Rust version is one process. On an update it waits up to 70 seconds for PlayOut to save and close; run
+  by hand it asks first (it closes PlayOut without asking when installing for all users or into another folder).
+  Emulators and games running from the folders it keeps are left alone;
+- the removal of `resources/portable.txt`, for an installation over an unpacked portable copy;
+- a question whether to open Microsoft's download page when WebView2 is missing.
+
+The installer is not signed, so Windows may show a warning.
+
+**What was tested.** The real installer in Wine: a first installation, uninstalling and reinstalling, over Electron
+0.9.137 (by hand and as an update), over itself, back to Electron, over a portable copy, with the registered folder
+gone or moved, and into a folder with spaces and an accent. On Windows 11, a copy of it under another name with a small
+program inside: installation, an update while it runs, uninstalling while it runs, a folder with an apostrophe, and a
+file another program holds open (the old version is put back whole and a message says so). Not tested: an installation
+for all users, Windows 10, and an update downloaded from a real release.
+
+As long as releases of the Electron version are published as the latest one, an installed Rust version offers the next
+of them as its update, which puts the Electron version back.
+
+Say explicitly whether a release is the latest one (`gh release create --latest=false`): GitHub decides by itself
+otherwise, and every installed PlayOut reads `latest.yml` from that release. As the latest one, a release of the Rust
+version replaces older installed Electron versions through their update; without a `latest.yml` in it, every update
+check fails.
 
 Releases stay drafts until every file is uploaded (`latest.yml` last), as before: the updater reads the latest
 public release.
@@ -142,7 +164,7 @@ run in this port, so `resources/` still holds the original builds.
 ```text
 cargo xtask ci                      every generator with --check, i18n-check, the icon files
 cargo test --workspace              all unit tests (cargo test -p xtask: the tooling's own)
-cargo xtask dist --archive          the package; exits 1 when a file is missing
+cargo xtask installer --archive     the package, the installer and the portable .zip (Windows; elsewhere: dist --archive)
 ```
 
 Smoke test of a package, as the workflow did for the Linux one:

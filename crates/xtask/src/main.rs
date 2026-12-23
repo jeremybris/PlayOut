@@ -49,6 +49,11 @@ const COMMANDS: &[(&str, &str, &str)] = &[
         "electron-builder",
         "build the release program and gather it with resources/ into dist/ (PACKAGING.md)",
     ),
+    (
+        "installer [--out <folder>] [--no-build] [--archive]",
+        "electron-builder",
+        "build the package and the Windows installer around it, with its latest.yml (needs Node.js)",
+    ),
     ("latest-yml <installer.exe> [--version <v>]", "electron-builder", "write the update file beside an installer"),
     ("make-icon [--verify]", "scripts/make-icon.mjs", "draw the application icon files from the logo"),
     (
@@ -170,6 +175,7 @@ fn dispatch(command: &str, args: &[String]) -> Result<ExitCode> {
             }
         },
         "dist" => exit(xtask::dist::run(root, args)?),
+        "installer" => exit(xtask::installer::run(root, args)?),
         "latest-yml" => exit(xtask::dist::run_latest_yml(args)?),
         "make-icon" => exit(xtask::make_icon::run(root, args)?),
         "build-ingame-helper" => exit(xtask::build_helpers::run_ingame(root, args)?),
