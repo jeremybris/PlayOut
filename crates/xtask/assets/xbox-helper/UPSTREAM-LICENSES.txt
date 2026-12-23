@@ -1,0 +1,616 @@
+====================================================================================================
+XISOSharp 2.0.1 - LICENSE
+====================================================================================================
+
+MIT License
+
+XISOSharp — https://github.com/purelogiccode/XISOSharp
+
+Developed by PureLogicCode.com (https://purelogiccode.com).
+Lead developer: Peterson Fernandes.
+
+Copyright (c) PureLogicCode.com
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--------------------------------------------------------------------------------
+THIRD-PARTY NOTICES
+--------------------------------------------------------------------------------
+
+This project ports logic from the following open-source projects. Their
+licenses require the notices below to travel with source and binary
+distributions, so they are reproduced here verbatim.
+
+1) extract-xiso (https://github.com/XboxDev/extract-xiso)
+   The core XISO engine is a direct C-to-C# conversion of extract-xiso.
+   Licensed under a BSD-style license requiring attribution in source and
+   binary distributions, including the advertising acknowledgement:
+
+/*
+ * Copyright (c) 2003 in <in@fishtank.com>
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions
+ * are met:
+ *
+ * 1. Redistributions of source code must retain the above copyright
+ *    notice, this list of conditions and the following disclaimer.
+ *
+ * 2. Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer in the
+ *    documentation and/or other materials provided with the distribution.
+ *
+ * 3. All advertising materials mentioning features or use of this software
+ *    must display the following acknowledgement:
+ *
+ *    This product includes software developed by in <in@fishtank.com>.
+ *
+ * 4. Neither the name of "in" nor the email address "in@fishtank.com"
+ *    may be used to endorse or promote products derived from this software
+ *    without specific prior written permission.
+ *
+ * THIS SOFTWARE IS PROVIDED `AS IS' AND ANY EXPRESS OR IMPLIED WARRANTIES
+ * INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND
+ * FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL THE
+ * AUTHOR OR ANY CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+ * SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+ * PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS;
+ * OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+ * WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR
+ * OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
+ * ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ */
+
+2) xdvdfs (https://github.com/antangelo/xdvdfs)
+   The build-image remapping, CISO, and checksum logic is ported from xdvdfs.
+   MIT License, Copyright 2023 antangelo:
+
+   Permission is hereby granted, free of charge, to any person obtaining a copy
+   of this software and associated documentation files (the "Software"), to deal
+   in the Software without restriction, including without limitation the rights
+   to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+   copies of the Software, and to permit persons to whom the Software is
+   furnished to do so, subject to the following conditions:
+
+   The above copyright notice and this permission notice shall be included in all
+   copies or substantial portions of the Software.
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+   SOFTWARE.
+
+3) XboxKit (https://github.com/Deterous/XboxKit)
+   The Redump archival logic (video/filler/seed/wipe/trim/petrify/update/zar/
+   rebuild) is ported from XboxKit. No license text file ships with that
+   project, but its own package metadata declares MIT with
+   Copyright (c) Deterous 2024-2026, so it is attributed here under those terms:
+
+   MIT License, Copyright (c) Deterous 2024-2026.
+
+   Permission is hereby granted, free of charge, to any person obtaining a copy
+   of this software and associated documentation files (the "Software"), to deal
+   in the Software without restriction, including without limitation the rights
+   to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+   copies of the Software, and to permit persons to whom the Software is
+   furnished to do so, subject to the following conditions:
+
+   The above copyright notice and this permission notice shall be included in all
+   copies or substantial portions of the Software.
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+   SOFTWARE.
+
+4) ZArchiveSharp (https://github.com/purelogiccode/CSharp_ZArchiveSharp,
+   consumed as a NuGet dependency and bundled into the single-file binaries)
+   MIT License, Copyright (c) 2026 PureLogicCode.com; Lead developer: Peterson
+   Fernandes. All of ZArchiveSharp — including the `ZArchiveSharp.Pipeline`
+   pack/extract layer used here — is original MIT work as of v1.4.0; the terms
+   are the same as this project's own license above.
+
+====================================================================================================
+CCISharp 1.1.0 - LICENSE
+====================================================================================================
+
+MIT License
+
+CCISharp - https://github.com/purelogiccode/CCISharp
+
+Developed by PureLogicCode.com (https://purelogiccode.com).
+Lead developer: Peterson Fernandes.
+
+Copyright (c) PureLogicCode.com
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--------------------------------------------------------------------------------
+THIRD-PARTY NOTICES
+--------------------------------------------------------------------------------
+
+See THIRD-PARTY-NOTICES.md for the notices that travel with this project.
+
+====================================================================================================
+CCISharp 1.1.0 - THIRD-PARTY-NOTICES.md
+====================================================================================================
+
+# Third-Party Notices
+
+CCISharp is an independent, clean-room MIT implementation of the CCI
+("CCIM") container format. It does not include or link any GPL code.
+
+## CCI format specification and reference implementation
+
+- **Team-Resurgent/libCCI** — <https://github.com/Team-Resurgent/libCCI>
+- `FORMAT.md` (the normative CCI format description) and the reference
+  `cci_encode` / `cci_extract` tools were used to implement and verify this
+  library. libCCI is licensed **GPL-2.0-or-later**.
+- No libCCI source code is copied into CCISharp. The reference tools are used
+  only as an external interoperability oracle.
+- Format derived by Team Resurgent / Team Cerbios for original-Xbox CCI images.
+
+## LZ4 block codec
+
+- The LZ4 block encoder/decoder in `CCISharp/Lz4.cs` is a port of
+  **lz4_flex 0.11.3** (<https://github.com/PSeitz/lz4_flex>), MIT License,
+  Copyright (c) 2019 Pascal Seitz. It is byte-compatible with `lz4_flex`
+  block compression and decodes any conforming LZ4 block.
+- `CCISharp/Lz4Hc.cs` is an independent managed high-compression encoder
+  implemented from the public LZ4 block format specification. It is not a port
+  of liblz4 and does not include liblz4 source code; HC output is best-effort
+  byte parity, not a guarantee.
+- The CCI container itself uses raw LZ4 blocks; no frame format is involved.
+- `libCCI` bundles LZ4 under the **BSD-2-Clause** license; that code is not
+  included here.
+
+## Test-only reference binaries
+
+`CCISharp.Tests/references/libCCI` contains the unmodified `cci_encode.exe`,
+`cci_extract.exe` and `cci_info.exe` built from Team-Resurgent/libCCI at commit
+`1b0087e` (**GPL-2.0-or-later**). They are used only as an external
+interoperability oracle by the Windows test job; they are not linked into
+CCISharp and are not part of the NuGet package. Source for this exact build:
+<https://github.com/Team-Resurgent/libCCI/tree/1b0087e>.
+
+## xdvdfs
+
+- **antangelo/xdvdfs** (<https://github.com/antangelo/xdvdfs>) is MIT licensed.
+  Its open CCI pull request (#185) and CISO implementation were consulted as
+  secondary format references. No xdvdfs code is copied into CCISharp.
+
+====================================================================================================
+ZArchiveSharp 1.4.0 - LICENSE
+====================================================================================================
+
+MIT License
+
+Copyright (c) 2026 purelogiccode
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+====================================================================================================
+ZArchiveSharp 1.4.0 - THIRD-PARTY-NOTICES.md
+====================================================================================================
+
+# Third-Party Notices
+
+ZArchiveSharp is distributed under the [MIT License](LICENSE). It incorporates
+material from the permissively licensed projects listed here; their notices are
+reproduced as required by their licenses.
+
+| Component | Reference | License | How it is used |
+|-----------|-----------|---------|----------------|
+| ZArchive container | [ZArchive 0.1.2](https://github.com/Exzap/ZArchive) | MIT No Attribution (MIT-0) | Container format and reader/writer port |
+| zstd codec | [Zstandard 1.5.7](https://github.com/facebook/zstd) (`libzstd`) | BSD 3-Clause | RFC 8878 encoder/decoder port and frozen byte-parity reference |
+| Seekable framing | [zeekstd 0.4.5](https://github.com/rorosen/zeekstd) | BSD 2-Clause | Seekable zstd framing and CLI behavior reference |
+| Seekable format | [seekable-zstd 0.1.2](https://github.com/3leaps/seekable-zstd) | MIT | Seekable format reference and parity oracle |
+| Benchmark baseline | [ZstdSharp.Port 0.8.8](https://github.com/oleg-st/ZstdSharp) | MIT | Benchmark comparison only (not distributed with the library or CLI) |
+
+The following reference was consulted but is **not incorporated** in this
+repository; it is relevant only to the separate XISOSharp project, which
+consumes it (directly or through its own ports). XGDTool is GPL-3.0, so any
+derived code must be distributed under GPL-3.0-compatible terms:
+
+| Reference | License | Status |
+|-----------|---------|--------|
+| [XGDTool 1.0.0](https://github.com/wiredopposite/XGDTool) | GNU GPL-3.0 | Not used in ZArchiveSharp; XISOSharp (`--iso` runtime dependency) is a separate project and needs its own review |
+
+---
+
+## ZArchive 0.1.2 — MIT No Attribution
+
+```text
+MIT No Attribution
+
+Copyright 2022 Exzap
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this
+software and associated documentation files (the "Software"), to deal in the Software
+without restriction, including without limitation the rights to use, copy, modify,
+merge, publish, distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+## Zstandard (libzstd) 1.5.7 — BSD 3-Clause
+
+The `zstd` command-line programs are additionally available under GPLv2 (see the
+upstream `COPYING`); this project only ports the `libzstd` library, which is
+BSD 3-Clause licensed.
+
+```text
+BSD License
+
+For Zstandard software
+
+Copyright (c) Meta Platforms, Inc. and affiliates. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+ * Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+ * Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+ * Neither the name Facebook, nor Meta, nor the names of its contributors may
+   be used to endorse or promote products derived from this software without
+   specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+## zeekstd 0.4.5 — BSD 2-Clause
+
+```text
+BSD 2-Clause License
+
+Copyright (c) 2025 rorosen
+
+Redistribution and use in source and binary forms, with or without modification, are permitted
+provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions
+and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice, this list of
+conditions and the following disclaimer in the documentation and/or other materials provided with
+the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS “AS IS” AND ANY EXPRESS OR
+IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND
+FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER
+IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
+OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+## seekable-zstd 0.1.2 — MIT
+
+```text
+MIT License
+
+Copyright (c) 2025 3 Leaps, LLC
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## ZstdSharp.Port 0.8.8 — MIT (benchmark only)
+
+```text
+MIT License
+
+Copyright (c) 2021 Oleg Stepanischev
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+====================================================================================================
+StfsSharp 1.0.0 - LICENSE
+====================================================================================================
+
+MIT License
+
+StfsSharp - https://github.com/purelogiccode/STFSSharp
+
+Developed by PureLogicCode.com (https://purelogiccode.com).
+Lead developer: Peterson Fernandes.
+
+Copyright (c) PureLogicCode.com
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+====================================================================================================
+StfsSharp 1.0.0 - THIRD-PARTY-NOTICES.md
+====================================================================================================
+
+# Third-Party Notices
+
+StfsSharp is an independent, clean-room MIT implementation of the Xbox 360
+STFS and GOD/SVOD on-disk structures. It does not include or link any GPL code.
+
+## XISOSharp
+
+StfsSharp's initial reader implementation was extracted from
+[XISOSharp](https://github.com/purelogiccode/XISOSharp), also MIT licensed and
+maintained by the same author. The extracted code was reorganized behind a
+standalone public API; no third-party code was introduced.
+
+## Behaviour references
+
+These projects were used as documentation/behaviour references only. No source
+code is copied, ported or transliterated into StfsSharp.
+
+- **XboxToolkit** (<https://github.com/XboxDev/XboxToolkit>) — GPL-3.0-only.
+  Used as a behaviour reference for GOD/STFS reads. No code included.
+- **Xbox360Convert** (<https://github.com/XboxDev/Xbox360Convert>) — no license
+  file; links GPL code. Used only to understand GOD container layout and
+  fragment naming. No code included.
+- **xenia** (<https://github.com/xenia-project/xenia>) — used only as a layout
+  reference for the SVOD hash-table interleave and fragment roll-over. No code
+  included.
+- **XeCrypt** (<https://github.com/emoose/XeCrypt>) — MIT. Used only to
+  cross-check the STFS hash-tree structure. The implementation here is
+  independent and was already present in XISOSharp.
+
+## Format facts
+
+The layout constants and algorithms were derived from observed on-disk
+structures and the public format descriptions. The test suite uses only
+synthetic fixtures generated by the repository's own fixture builder.
+
+====================================================================================================
+CHDSharp 1.7.0 - LICENSE.txt
+====================================================================================================
+
+MIT License
+
+Copyright (c) 2026 Peterson Fernandes and Gordon Jefferyes
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+ATTRIBUTION REQUIREMENT:
+Any use of this software, whether in commercial or open source projects,
+must include the following attribution in a visible location (such as
+documentation, about dialog, or credits page):
+- Original developers: Peterson Fernandes (@purelogiccode) and
+  Gordon Jefferyes (@gjefferyes)
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+================================================================================
+COMBINED-WORK / THIRD-PARTY LICENSE NOTICE
+================================================================================
+
+CHDSharp is a combined work. The project code above is distributed under the
+MIT License. Several compression codecs are vendored in-repo (pure C#, no
+native dependencies) and retain their own licenses, listed below. Each
+vendored component's license terms apply to that component and must be
+preserved in copies and distributions.
+
+--------------------------------------------------------------------------------
+### VendoredZLib  ->  zlib license  (permissive, BSD-style)
+Pure C# zlib (deflate/inflate) implementation.
+- Managed C#/.NET code: Copyright (c) 2022-2024 Magnus Montin.
+- Original zlib: Copyright (c) 1995-2024 Jean-loup Gailly and Mark Adler.
+- Source: https://github.com/dotnet/runtime (ported from https://zlib.net/)
+
+  This software is provided 'as-is', without any express or implied warranty.
+  In no event will the authors be held liable for any damages arising from the
+  use of this software. Permission is granted to anyone to use this software
+  for any purpose, including commercial applications, and to alter it and
+  redistribute it freely, subject to the following restrictions:
+    1. The origin of this software must not be misrepresented; you must not
+       claim that you wrote the original software. If you use this software in
+       a product, an acknowledgment in the product documentation would be
+       appreciated but is not required.
+    2. Altered source versions must be plainly marked as such, and must not be
+       misrepresented as being the original software.
+    3. This notice may not be removed or altered from any source distribution.
+
+--------------------------------------------------------------------------------
+### VendoredLZMA  ->  Public Domain
+C# port of the LZMA SDK.
+- Copyright (c) 1999-2023 Igor Pavlov. Released into the public domain.
+- Source: https://www.7-zip.org/sdk.html
+  (The LZMA SDK is placed by its author in the public domain; you may use it
+  freely, including to develop closed-source software.)
+
+--------------------------------------------------------------------------------
+### VendoredFlac  ->  GNU Lesser General Public License v2.1 (LGPL-2.1)
+Pure C# FLAC encoder/decoder, derived from CUETools.Flake and libFLAC.
+- CUETools.Flake: Copyright (c) 2009-2023 Grigory Chudov.
+- Based on the Flake encoder (http://flake-enc.sourceforge.net/):
+  Copyright (c) 2006-2009 Justin Ruggles.
+- libFLAC encoder port: based on libFLAC 1.4.3 (BSD/GPL dual license,
+  used here under its BSD terms).
+
+  The VendoredFlac component is licensed under the GNU Lesser General Public
+  License v2.1 or (at your option) any later version. The full text of the
+  LGPL 2.1 is available at:
+  https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
+
+  LGPL 2.1 summary of obligations for this component:
+  - You may use, redistribute, and/or modify VendoredFlac under the LGPL.
+  - Modified versions of VendoredFlac must remain under the LGPL and carry the
+    LGPL notice.
+  - If you distribute a binary that statically links VendoredFlac into another
+    work (as CHDSharp does), the LGPL permits this provided the recipient can
+    relink or reverse-engineer to relink with a modified VendoredFlac. Because
+    CHDSharp is distributed with complete corresponding source, recipients may
+    rebuild the assembly with a modified VendoredFlac to satisfy this.
+  - The complete corresponding source for VendoredFlac is included in this
+    repository under the VendoredFlac/ directory.
+
+--------------------------------------------------------------------------------
+### VendoredZSTD  ->  MIT License  (based on Facebook zstd, BSD-3-Clause)
+Pure C# port of the zstd 1.5.5 source tree (the version MAME 0.288 bundles),
+carried as the ZstdSharp 0.7.6 source tree.
+- ZstdSharp (C# port): Copyright (c) 2021 Oleg Stepanischev. MIT License.
+  Source: https://github.com/oleg-st/ZstdSharp
+- Underlying Facebook zstd: Copyright (c) Meta Platforms, Inc. and affiliates.
+  BSD-3-Clause. Source: https://github.com/facebook/zstd
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+  The above copyright notice and this permission notice shall be included in
+  all copies or substantial portions of the Software.
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+
+================================================================================
+ACKNOWLEDGMENTS (non-license references)
+================================================================================
+- MAME (https://www.mamedev.org/) - CHD format specification and the chdman
+  reference implementation (used as a format reference; no MAME code is bundled).
+- libchdr 0.3.0 (Romain Tisseraud, BSD-3-Clause) - C reference library used as
+  a format reference.
+- RomVault/CHDSharp (Gordon Jefferyes) - original C# CHDSharp implementation
+  from which this project is forked.
+

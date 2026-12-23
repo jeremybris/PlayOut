@@ -1,0 +1,11 @@
+[package]
+name = "playout-ingame-common"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[lib]
+name = "playout_ingame_common"
+
+[dependencies]

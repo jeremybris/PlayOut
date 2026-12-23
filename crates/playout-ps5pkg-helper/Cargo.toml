@@ -1,0 +1,28 @@
+# PlayOut's PS5 package helper: the Rust port of upstream/ps5pkg-helper (PlayOutPs5Pkg, C#).
+# A separate program under the GPL-3.0-or-later (see LICENSE and README.md): PlayOut only runs it as a child process,
+# nothing in the workspace links to it.
+[package]
+name = "playout-ps5pkg-helper"
+# The original csproj's <Version> (what `--version` prints), not the workspace version.
+version = "1.0.0"
+edition.workspace = true
+license = "GPL-3.0-or-later"
+authors.workspace = true
+description = "Unpacks fake/debug PS5 packages into game folders for PlayOut (a port of PS5PKGTool's extraction)."
+
+# Same file name as the original, so PlayOut finds it as resources\ps5pkg\PlayOutPs5Pkg.exe.
+[[bin]]
+name = "PlayOutPs5Pkg"
+path = "src/main.rs"
+
+[dependencies]
+aes.workspace = true
+hmac.workspace = true
+sha2.workspace = true
+sha3.workspace = true
+uuid.workspace = true
+# General categories, for the JSON string escaping System.Text.Json's relaxed encoder does.
+unicode-properties = "0.1"
+
+[dev-dependencies]
+tempfile.workspace = true

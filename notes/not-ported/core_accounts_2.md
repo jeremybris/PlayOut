@@ -1,0 +1,6 @@
+## Electron safeStorage on Linux and macOS (token encryption)
+
+- Original: src/main/accounts/token-store.ts (`safeStorage.isEncryptionAvailable / encryptString / decryptString`)
+- What it does: Encrypts the stored account tokens with the operating system's secret store through Electron: DPAPI on Windows, the login keyring (libsecret / kwallet) on Linux, the Keychain on macOS.
+- Why it cannot be Rust: It is not a Rust API but Electron's (Chromium's OSCrypt), and the Host seam has no equivalent. The Windows format is reproduced in Rust; the Linux and macOS formats derive their key from a secret Chromium keeps in the desktop keyring / Keychain under its own application name, which needs a keyring client this workspace does not have.
+- What the Rust port does instead: `accounts/token_store.rs` has its own `SafeStorage` (trait `TokenCrypto`). On Windows it reads and writes Chromium's format byte for byte ("v10" + 12-byte nonce + AES-256-GCM, key in `<userData>/Local State` protected with DPAPI), so an existing accounts.json keeps working. On Linux and macOS it reports encryption as unavailable, and the token store takes the fallback the TS already had for that case: tokens in plain JSON, with its one-time warning in the log. Tokens an Electron build encrypted on those systems do not decrypt and count as signed out (the user signs in again).

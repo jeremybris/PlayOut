@@ -1,0 +1,36 @@
+/*
+ * Corrections of the port, read after every stylesheet of the original (those are byte-for-byte copies and are not
+ * edited). Each rule says what was wrong with the original's look.
+ */
+
+/* A dialog with more buttons than fit side by side ("Emulator not found": Close, Download, Emulator settings) pushed the
+   first one out of the dialog, cut in half. They go on a second line. */
+.modal__footer {
+  flex-wrap: wrap;
+}
+
+/* The details of a failed start are one fact per line; the line breaks were drawn as spaces. */
+.dialog__detail {
+  white-space: pre-line;
+}
+
+/* A menu row that cannot be used looked like the others: .menu__item comes later in components.css than
+   .control--disabled and gave it its own colour back. */
+.menu__item.control--disabled {
+  color: var(--color-text-disabled);
+}
+
+/* First start: the buttons had no styles at all and touched the text above them (and each other, with two hosts). */
+.first-start__hosts {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1.2rem;
+  margin-top: 2rem;
+}
+
+/* The overlay's panel squeezed the button at its end ("Open PlayOut") to half its height when the rest did not fit,
+   instead of scrolling. */
+.ov-panel__body > .btn {
+  flex-shrink: 0;
+}

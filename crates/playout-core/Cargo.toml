@@ -1,0 +1,77 @@
+[package]
+name = "playout-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+playout-shared.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_repr.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+async-trait.workspace = true
+regex.workspace = true
+once_cell.workspace = true
+indexmap.workspace = true
+chrono.workspace = true
+tracing.workspace = true
+futures.workspace = true
+parking_lot.workspace = true
+include_dir.workspace = true
+unicode-normalization.workspace = true
+# The type of the collators playout_shared::collation makes.
+icu_collator.workspace = true
+url.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+percent-encoding.workspace = true
+base64.workspace = true
+hex.workspace = true
+sha1.workspace = true
+sha2.workspace = true
+md-5.workspace = true
+hmac.workspace = true
+crc32fast.workspace = true
+rand.workspace = true
+uuid.workspace = true
+flate2.workspace = true
+zip.workspace = true
+tar.workspace = true
+quick-xml.workspace = true
+reqwest.workspace = true
+bytes.workspace = true
+rustls.workspace = true
+ring.workspace = true
+# streaming: the host service (host_server.rs) and its client (host_client.rs) over pinned TLS.
+tokio-rustls.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+http-body-util.workspace = true
+# The host's RSA key and self-signed certificate (streaming/tls.rs); ring cannot make RSA keys.
+rsa.workspace = true
+# The host service listens on IPv6 and IPv4 with one socket (host_server/connection.rs).
+socket2.workspace = true
+walkdir.workspace = true
+dirs.workspace = true
+rusqlite.workspace = true
+prost.workspace = true
+aes-gcm.workspace = true
+aes.workspace = true
+num-bigint.workspace = true
+# Buffer.indexOf over whole DLLs (upgrades/dlls.rs).
+memchr.workspace = true
+
+# fs.statfs (free room on a drive) off Windows: emulation/emulation_move_service.rs.
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio.workspace = true
+# metadata_cloud/repo_template_tests.rs and relay_limits_tests.rs: PlayOut's own parsers against the metadata
+# repository's checks (xtask) and the relay's (playout-relay). Neither depends on playout-core.
+xtask = { path = "../xtask" }
+playout-relay = { path = "../playout-relay" }

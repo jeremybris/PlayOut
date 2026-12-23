@@ -1,0 +1,90 @@
+//! The anti-cheat drivers, modules and programs that block injection. Port of C++ `common/anticheat_names.h`
+//! (generated from `common/anticheat_names.json`). Lower-case base names, matched case-insensitively by
+//! [`crate::names`]; a name ending in `*` matches every base name starting with the rest.
+//!
+//! Kept byte-compatible with the JSON so PlayOut's TypeScript side (and its Rust port) tests parity with its own lists.
+
+/// Kernel drivers: any of these loaded on the system means never inject.
+pub const DRIVERS: &[&str] = &[
+    "easyanticheat.sys",
+    "easyanticheat_eos.sys",
+    "easyanticheat_eossys.sys",
+    "bedaisy.sys",
+    "vgk.sys",
+    "atvi-randgrid*",
+    "randgrid.sys",
+    "pnkbstrk.sys",
+    "npggnt.sys",
+    "npptnt2.sys",
+    "dump_wmimmc.sys",
+    "xhunter1.sys",
+    "ace-base.sys",
+    "ace-guard.sys",
+    "ace-core.sys",
+    "faceit.sys",
+    "mhyprot.sys",
+    "mhyprot2.sys",
+    "mhyprot3.sys",
+    "hoyokprotect.sys",
+    "eaanticheat.sys",
+    "denuvo-anticheat.sys",
+    "neacsafe64.sys",
+    "neacsafe64_ex.sys",
+    "blackcat64.sys",
+    "equ8*",
+];
+
+/// Modules (DLLs, or the game's own exe) loaded in the target process.
+pub const MODULES: &[&str] = &[
+    "easyanticheat.dll",
+    "easyanticheat_x64.dll",
+    "easyanticheat_eos.dll",
+    "eac_server64.dll",
+    "start_protected_game.exe",
+    "beclient.dll",
+    "beclient_x64.dll",
+    "eaanticheat.gameservicelauncher.dll",
+    "valorant.exe",
+    "valorant-win64-shipping.exe",
+    "league of legends.exe",
+    "npggnt.des",
+    "npggnt64.des",
+    "gamemon.des",
+    "gamemon64.des",
+    "x3.xem",
+    "pbcl.dll",
+    "pbag.dll",
+    "pbsv.dll",
+    "sguard64.dll",
+    "ace-base64.dll",
+    "mhypbase.dll",
+    "nep2.dll",
+    "anybrainsdk.dll",
+    "cerebro.dll",
+    "robloxplayerbeta.exe",
+    "robloxplayerbeta.dll",
+    "hshield.dll",
+    "ehsvc.dll",
+];
+
+/// Anti-cheat services and programs running on the system.
+pub const PROCESSES: &[&str] = &[
+    "easyanticheat.exe",
+    "easyanticheat_eos.exe",
+    "beservice.exe",
+    "beservice_x64.exe",
+    "vgc.exe",
+    "faceitservice.exe",
+    "faceit.exe",
+    "eaanticheat.gameservice.exe",
+    "eaanticheat.gameservicelauncher.exe",
+    "pnkbstra.exe",
+    "pnkbstrb.exe",
+    "xigncode.exe",
+    "gameguard.exe",
+    "gamemon.exe",
+    "gamemon64.exe",
+    "ricochet.exe",
+    "sguard64.exe",
+    "tp3helper.exe",
+];

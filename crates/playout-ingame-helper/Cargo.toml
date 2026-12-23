@@ -1,0 +1,30 @@
+[package]
+name = "playout-ingame-helper"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+# PlayOutIngame64.exe: probe / inject / watch a game process (runs beside PlayOut, never inside a game).
+[[bin]]
+name = "PlayOutIngame64"
+path = "src/main.rs"
+
+[dependencies]
+playout-ingame-common.workspace = true
+
+[target.'cfg(windows)'.dependencies.windows]
+workspace = true
+features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Threading",
+    "Win32_System_Memory",
+    "Win32_System_LibraryLoader",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Services",
+    "Win32_System_SystemInformation",
+    "Win32_Storage_FileSystem",
+]

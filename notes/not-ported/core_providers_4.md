@@ -1,0 +1,5 @@
+## Xbox package enumeration scripts (PowerShell)
+- Original: upstream/src/main/providers/xbox.ts (`SHLWAPI_TYPE`, `RESOLVE_LOGO`, `ENUMERATE_SCRIPT`, `CLIENT_SCRIPT`)
+- What it does: one PowerShell process lists the installed Appx packages (`Get-AppxPackage`), reads each AppxManifest.xml and MicrosoftGame.config, resolves `ms-resource:` names through `SHLoadIndirectString` (an inline C# P/Invoke added with `Add-Type`) and picks the largest logo file; a second script finds the Xbox app or the Microsoft Store.
+- Why it cannot be Rust: it is PowerShell run by Windows (PORTING.md keeps embedded PowerShell / C# snippets verbatim); `Get-AppxPackage` is the supported way to list packages for the current user.
+- What the Rust port does instead: kept as-is. The script text is unchanged in crates/playout-core/src/providers/xbox.rs and is run through `system::powershell::run_powershell_json`; everything around it (record parsing, game mapping, launch options, MicrosoftGame.config reading) is Rust.

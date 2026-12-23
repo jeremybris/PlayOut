@@ -1,0 +1,32 @@
+[package]
+name = "playout-android"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "PlayOut for Android: the Android backend (port of android/web) over a native bridge"
+
+[dependencies]
+playout-shared.workspace = true
+playout-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+async-trait.workspace = true
+regex.workspace = true
+once_cell.workspace = true
+indexmap.workspace = true
+chrono.workspace = true
+tracing.workspace = true
+futures.workspace = true
+parking_lot.workspace = true
+tokio.workspace = true
+base64.workspace = true
+percent-encoding.workspace = true
+reqwest.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio.workspace = true

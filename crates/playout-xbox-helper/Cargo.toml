@@ -1,0 +1,34 @@
+# PlayOut's Xbox / Xbox 360 disc image helper: the Rust port of upstream/xbox-helper (a C# console program on
+# XISOSharp / CHDSharp). Same command line, same JSON lines on stdout, same exit codes; the binary keeps the
+# original's name so it is a drop-in for resources/xbox/PlayOutXbox.exe.
+[package]
+name = "playout-xbox-helper"
+version = "1.3.0"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Xbox / Xbox 360 disc image conversions for PlayOut (XISO, CSO, CCI, ZAR, CHD)."
+
+[[bin]]
+name = "PlayOutXbox"
+path = "src/main.rs"
+
+[dependencies]
+# CHD v1-v5 reading and CHD v5 writing (lzma, zlib, huff, flac), pure Rust.
+chd.workspace = true
+# ZArchive blocks.
+zstd.workspace = true
+# CSO (v2) and CCI sectors are raw LZ4 blocks.
+lz4_flex.workspace = true
+# CSO (v1) sectors and the XSRC title resource are deflate / gzip / zlib.
+flate2.workspace = true
+# The XSRC title resource is XML.
+quick-xml.workspace = true
+sha1.workspace = true
+sha2.workspace = true
+md-5.workspace = true
+base64.workspace = true
+ctrlc.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

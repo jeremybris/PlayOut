@@ -1,0 +1,32 @@
+[package]
+name = "playout-shared"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+serde_repr.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+async-trait.workspace = true
+regex.workspace = true
+once_cell.workspace = true
+indexmap.workspace = true
+chrono.workspace = true
+tracing.workspace = true
+futures.workspace = true
+parking_lot.workspace = true
+include_dir.workspace = true
+unicode-normalization.workspace = true
+# localeCompare and Intl.Collator (collation.rs).
+icu_collator.workspace = true
+icu_locale_core.workspace = true
+url.workspace = true
+sys-locale.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio.workspace = true

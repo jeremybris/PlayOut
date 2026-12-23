@@ -1,0 +1,65 @@
+[package]
+name = "playout"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+playout-shared.workspace = true
+playout-core.workspace = true
+playout-ui.workspace = true
+anyhow.workspace = true
+async-trait.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+dioxus.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+base64.workspace = true
+futures.workspace = true
+indexmap.workspace = true
+parking_lot.workspace = true
+serde_json.workspace = true
+# The window host (src/win) works on the web view that Dioxus and wry made: these are the versions those two use.
+raw-window-handle = "0.6"
+rfd = { version = "0.17", default-features = false }
+tray-icon = { version = "0.21", default-features = false }
+image = { version = "0.25", default-features = false, features = ["png"] }
+webview2-com = "0.38"
+
+[target.'cfg(windows)'.dependencies.windows]
+version = "0.61"
+features = [
+    "Foundation",
+    "Graphics",
+    "Graphics_Capture",
+    "Graphics_DirectX",
+    "Graphics_DirectX_Direct3D11",
+    "Win32_Foundation",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Graphics_Gdi",
+    "Win32_System_Com",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Power",
+    "Win32_System_ProcessStatus",
+    "Win32_System_RemoteDesktop",
+    "Win32_System_Threading",
+    "Win32_System_WinRT",
+    "Win32_System_WinRT_Direct3D11",
+    "Win32_System_WinRT_Graphics_Capture",
+    "Win32_UI_Controls",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+    "Win32_UI_WindowsAndMessaging",
+]
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio.workspace = true

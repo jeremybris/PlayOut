@@ -1,0 +1,5 @@
+## Executable inspection script (PowerShell with embedded C#)
+- Original: upstream/src/main/providers/manual.ts (`ICON_CSHARP`, `inspectScript`)
+- What it does: for each executable the user adds or a folder scan picks, reads the PE version strings (FileDescription, ProductName) and saves the largest image of the first icon group as a PNG. The C# class reads the icon resources through kernel32; PowerShell compiles it with Add-Type and converts icon frames with System.Drawing.
+- Why it cannot be Rust: it is script text that Windows PowerShell 5.1 runs (PORTING.md: embedded PowerShell / C# is kept verbatim); the icon decoding relies on .NET's System.Drawing and the shell's ExtractAssociatedIcon.
+- What the Rust port does instead: kept as-is. `crates/playout-core/src/providers/manual.rs` holds the two texts character for character (`ICON_CSHARP`, `INSPECT_SCRIPT_*`) and runs them through `system::powershell::run_power_shell_json`, with the same request file and the same reading of the rows. Off Windows nothing is run, as in the original.

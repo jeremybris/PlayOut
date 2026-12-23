@@ -1,0 +1,404 @@
+WHAT COULD NOT BE PORTED TO RUST
+PlayOut 0.9.137, Rust version. Written 22 December 2026.
+
+
+1. SUMMARY
+==========
+
+The Rust version is PlayOut's backend, its interface and its tooling rewritten in Rust. The
+interface is drawn with Dioxus in Microsoft's WebView2 (the web engine of Edge that Windows 10 and
+11 carry) instead of Electron's own Chromium. It has PlayOut's original style sheets and page
+structure. Node.js and Electron are not in the program. Only the Windows version has a window: on
+Linux, macOS and Android there is Rust code for the parts behind it, but no app that can be used
+yet (sections 3 and 5).
+
+What cannot be Rust, in short:
+
+  - the style sheets, and the small JavaScript that measures and moves things inside the page
+  - the Java shell of the Android app, its manifest and its build files
+  - the shader that draws the overlay inside a game
+  - the Windows installer script, the GitHub workflow files, and the JavaScript entry of the
+    Cloudflare Worker
+  - the programs of other people that PlayOut downloads or starts (Sunshine, emulators, ...)
+  - one safety feature of the in-game overlay DLL: catching a crash inside the game's process, which
+    needs a few lines of C or assembly
+
+A larger group could be Rust but is not: mainly the C# and PowerShell texts that PlayOut hands to
+Windows PowerShell, the installer, and the calls into Android. Section 3 lists them as what they
+are, a choice.
+
+How to read this list. "Original" is the file in the TypeScript project (upstream/). The entries
+were checked against the Rust code as it is now. Section 4 was mostly read from the code and the
+porting notes; not every difference in it was tried in the running program. Section 5 says what has
+never been run at all.
+
+
+2. CANNOT BE PORTED TO RUST
+===========================
+
+2.1  The style sheets (CSS), the page's HTML and SVG
+     Original: the .css files of src/renderer; android/web/index.html and android.css
+     Why:      a web view reads only these languages for the look of a page.
+     Instead:  the original style sheets are used unchanged, byte for byte. One new file,
+               crates/playout-ui/assets/port.css, corrects five faults of the original's look
+               (see 4.13). The two Android files are kept but not in use yet.
+
+2.2  The JavaScript that touches the page
+     Original: spread over the React components (focus, scrolling, measuring, media playback)
+     Why:      a page's elements belong to the web view, and what runs inside a page is JavaScript.
+               WebView2's debugging interface could read a position or set the focus from outside,
+               but not several things in one step of the page, which these scripts need.
+     Instead:  one bridge file (crates/playout-ui/src/dom_bridge.js, 442 lines) and nine short
+               scripts for stick scrolling, menu music, cover size and arrow-key navigation. They
+               measure, scroll, focus and play. The decisions are made in Rust.
+
+2.3  Scripts that run in web pages of others
+     Original: src/main/accounts/steam.ts, epic.ts and api.ts, src/main/web-viewer/viewer.ts
+     Why:      as 2.2: reading the signed-in Steam page, reading a store's answer that is shown as a
+               page, or scrolling a guide in the web viewer needs a script in that page.
+     Instead:  the same few lines of JavaScript, sent from Rust. One was added: it reports mouse
+               buttons and typed letters in the web viewer, because WebView2 does not (see 4.7).
+
+2.4  Features of Electron that WebView2 does not have
+     Original: src/main/overlay/ingame/frame-pump.ts, web-viewer/viewer.ts
+     Why:      they are parts of Electron's Chromium, not PlayOut code. WebView2 cannot hand over
+               the pictures of a page that has no window, and does not tell its host about typed
+               letters. It does not tell it about mouse buttons either, in the way PlayOut shows its
+               pages.
+     Instead:  the overlay's page is shown in a window outside every display and that window is
+               captured (Windows.Graphics.Capture). For letters and mouse buttons see 4.7.
+
+2.5  The JavaScript memory clean-up
+     Original: src/main/full-gc.ts and the memory figures in src/main/memory-log.ts
+     Why:      there is no JavaScript engine in the backend any more.
+     Instead:  nothing is needed. The memory lines in the log show 0 for those figures.
+
+2.6  The Android app's Java shell
+     Original: android/app/src/main/java/com/playout/app/MainActivity.java, PlayOutBridge.java and
+               PadReader.java
+     Why:      Android starts an app by creating a Java class named in the manifest and calling its
+               methods. Pickers, battery and package messages, shared files and controller events
+               arrive the same way. Rust can call Java methods but cannot be such a class.
+     Instead:  the three files are kept, unchanged. Their logic (files, downloads, the controller
+               mapping) and the Android backend are Rust, in crates/playout-android and
+               crates/playout-android-jni.
+
+2.7  The Android manifest, resources and Gradle files
+     Original: android/app/src/main/AndroidManifest.xml, android/app/src/main/res, *.gradle
+     Why:      Android's build tools read these formats and no others.
+     Instead:  kept unchanged. The step that would build the Rust library into the APK is missing.
+
+2.8  The overlay's shader
+     Original: ingame-helper/hook/overlay.hlsl (23 lines)
+     Why:      it is written in HLSL, the language of Direct3D, which Windows compiles for the
+               graphics card. No Rust compiler makes shaders for Direct3D 11.
+     Instead:  kept unchanged. The original compiled it when PlayOut was built; the Rust DLL lets
+               Windows compile it when the overlay starts.
+
+2.9  Catching a crash inside a game
+     Original: ingame-helper/hook (the __try / __except blocks of dllmain, present, input and pipe)
+     Why:      Rust has no such block: it cannot catch a memory access error raised by Windows. It
+               takes a few lines of C or assembly around the hooks.
+     Instead:  the Rust DLL switches itself off after an error Rust can catch; a wrong memory access
+               in one of its hooks would close the game, where the C++ DLL switched itself off.
+               Those few lines were not written. It does not matter today: the package still ships
+               the C++ DLL (3.2).
+
+2.10 The installer script
+     Original: build/installer.nsh
+     Why:      the language of NSIS, the program that makes the installer.
+     Instead:  kept, byte for byte (crates/xtask/assets/build/installer.nsh). See also 3.4.
+
+2.11 The GitHub workflow files
+     Original: .github/workflows/linux-android.yml, metadata-repo/.github/workflows
+     Why:      GitHub reads only YAML.
+     Instead:  the two files of the metadata repository are kept. linux-android.yml was not taken
+               over; "cargo xtask ci" and "cargo xtask dist" do its checks and its Linux package.
+               Without a new workflow file nothing runs on GitHub by itself.
+
+2.12 The JavaScript entry of the Cloudflare Worker
+     Original: metadata-relay
+     Why:      Cloudflare starts a Worker from a JavaScript module and publishes it with its own
+               tool, wrangler, which needs Node.js.
+     Instead:  the relay is Rust (crates/playout-relay). A Rust tool, worker-build, writes the small
+               JavaScript entry; wrangler and its settings file stay.
+
+2.13 The programs of other people
+     Original: downloaded or started by src/main (streaming, performance, upgrades, convert,
+               peerparty, emulator-setup, launcher)
+     Why:      they are finished programs of others: Sunshine, Moonlight, PresentMon, PawnIO,
+               RivaTuner, OptiScaler, SCSKiller, DLSS-AiO-Swapper, PeerParty, 7-Zip, the converter
+               used in Settings > Convert, the emulators and their SDL2.dll.
+     Instead:  downloaded and started as before. For the tools of Windows itself see 3.17.
+
+2.14 Parts that exist only because of Node.js and Electron
+     Original: src/preload, android/web/shims, and Electron's switches for a page (sandbox,
+               contextIsolation, nodeIntegration, ...)
+     Why:      the first passes calls between Electron's two processes, the second imitates Node.js
+               inside an Android page, the switches keep Node.js out of a page. The Rust version has
+               none of this, so nothing is left to port.
+     Instead:  the interface calls the backend directly. Pages of others get no access to it.
+
+
+3. COULD BE RUST, BUT WAS KEPT OR REPLACED
+==========================================
+
+3.1  The C# and PowerShell texts
+     Original: src/main/native-host, touch-swipe/script.ts, performance (native, memory, helper),
+               intel/intel-cs.ts, system (volume, brightness, Bluetooth, battery, power mode,
+               drives, registry, network, ...), launcher, providers (program icons, Xbox games),
+               upgrades (compression), streaming/firewall, sleep, controller-wake, emulator-setup
+     What:     PlayOut starts Windows PowerShell and hands it these texts, some with C# inside that
+               Windows compiles on the spot. They read controllers, change the volume and
+               brightness, set power limits, pause games, find processes, and so on.
+     Choice:   Rust could call the same Windows functions directly. The texts were kept word for
+               word so that they behave as in the original. This is the largest piece of work left
+               for a version without them, and PlayOut still needs Windows PowerShell 5.1.
+
+3.2  The three helper programs in the package are still the original ones
+     Original: ingame-helper (C++), xbox-helper and ps5pkg-helper (C#)
+     Choice:   all three were rewritten in Rust, but the "resources" folder still holds the original
+               programs, and those are what PlayOut starts. "cargo xtask build-ingame-helper",
+               "build-xbox-helper" and "build-ps5pkg-helper" replace them. None was run, because the
+               Rust overlay has not been tried in a real game. The Rust programs still lack the
+               version information of the originals (file properties in Windows), and where Windows
+               reports an error, the Xbox helper words it differently from the C# one.
+
+3.3  The window on Linux and macOS
+     Original: Electron's windows, tray and dialogs
+     Choice:   only the Windows window code was written. Elsewhere the program starts without a
+               window, and only "--stream-launch" is of use. A Linux version needs its own window
+               code; the place for it is prepared.
+
+3.4  The installer program
+     Original: electron-builder
+     Choice:   a plan exists that lets electron-builder wrap the Rust program's folder
+               (PACKAGING.md, section 3). It needs Node.js on the PC that builds it, and it has not
+               been tried.
+
+3.5  The Linux packages
+     Original: electron-builder's AppImage, .deb and .tar.gz
+     Choice:   only the .tar.gz is written. PACKAGING.md describes the other two.
+
+3.6  Updates that download only what changed
+     Original: electron-updater
+     Choice:   left out. The whole installer is downloaded.
+
+3.7  Safe storage of sign-ins on Linux and macOS
+     Original: Electron's safeStorage
+     Choice:   without the system's password store, sign-ins there would be saved as plain text, as
+               the original did when it found no such store. On Windows they are encrypted.
+
+3.8  The scripts that make the console, genre, era and difficulty pictures
+     Original: scripts/build-*-icons.ps1, scripts/prepare-console-icon-extras.ps1
+     Choice:   five PowerShell scripts, kept. They are needed only to draw the pictures again.
+
+3.9  The scripts of the metadata repository
+     Original: metadata-repo/scripts/validate.mjs, build-all.mjs, check.mjs
+     Choice:   kept, because they run on GitHub in that repository. The same checks also exist in
+               Rust ("cargo xtask metadata-repo").
+
+3.10 Date and time formats
+     Original: the Intl functions of JavaScript
+     Choice:   Rust has none, so the formats of all languages were written to tables once, with
+               Node.js. Four small Node scripts in "tools" make these tables and the icon list
+               again; one Python script writes repeated Android code.
+
+3.11 The development tools
+     Original: Vite, ESLint, Prettier, TypeScript, the npm scripts
+     Choice:   replaced by cargo. A change in the interface needs a new build: there is no window
+               that updates while you type. The interface in a normal browser is gone too;
+               "playout --mock" shows it with sample data. Three small Node scripts in "tools" help
+               to start that, to run the tests and to list errors. The build files of the C++ and C#
+               helpers (CMake, .csproj, build.mjs) became cargo xtask commands. The manuals (docs,
+               README, ingame-helper/PROTOCOL.md) and the VS Code settings were not taken over.
+
+3.12 Four small parts of the original page
+     Original: src/renderer
+     Choice:   the content security policy of the page (it would block the scripts Dioxus needs; the
+               page itself loads nothing from the internet as code), the drawing that shows the
+               navigation for developers, React's strict mode, and the memory of the sample data:
+               settings changed with "--mock" are forgotten when the window closes.
+
+3.13 Functions of the converter libraries that PlayOut never called
+     Original: the C# libraries inside xbox-helper and ps5pkg-helper
+     Choice:   left out. One example: reading a "Games on Demand" container as a disc image. Making
+               PS5 packages is left out too: it needs keys that must not be shipped, and the C#
+               helper could not do it either. PlayOut only reads them.
+
+3.14 Calls into Android
+     Original: PlayOutBridge.java (installed apps and icons, starting apps, volume, battery,
+               network, storage, clipboard)
+     Choice:   kept in Java, behind a Rust interface. Android offers these only through its Java
+               interface. Rust could call each by name through JNI, but that is the same Java call
+               without the compiler's checks.
+
+3.15 The scroll script apart from the page's own scripts
+     Original: src/main/web-viewer/viewer.ts
+     Choice:   Electron ran it where the page's scripts cannot reach it. Rust runs it among them.
+               The debugging interface of WebView2, through which PlayOut runs it, can also run it
+               apart (Page.createIsolatedWorld); this was not done. A page could at most stop the
+               scrolling.
+
+3.16 The browser sessions of the stores
+     Original: Electron's folder "Partitions" in PlayOut's data folder
+     Choice:   not taken over (see 4.4). WebView2 cannot use Electron's folder, but Rust could read
+               the cookies from it and hand them to WebView2. This was not tried.
+
+3.17 The tools of Windows
+     Original: started by src/main: compact, powercfg, reg, sc, shutdown, tar, taskkill, tasklist,
+               ...
+     Choice:   started as before. Rust could call the Windows functions behind most of them.
+
+3.18 CHD files with the same bytes
+     Original: the C# library CHDSharp, used by xbox-helper
+     Choice:   the Rust helper packs with other compression code. Its files hold the same disc image
+               but differ by some tens of bytes. The same bytes would need that library's
+               compression code rewritten in Rust.
+
+
+4. WORKS DIFFERENTLY FROM THE ELECTRON VERSION
+==============================================
+
+What you have to know
+
+4.1  WebView2 is required. Windows 10 and 11 normally have it. Electron brought its own browser.
+
+4.2  The program is a folder, not one file. PlayOut.exe needs the "resources" folder beside it. The
+     folder is 199 MB, PlayOut.exe 136 MB of it. The portable version is a .zip to unpack once.
+
+4.3  The portable version knows that it is portable by a file in the .zip, resources/portable.txt. For
+     an update PlayOut then opens the release page, as the original's portable .exe did. Without that
+     file it would download and start the installer.
+
+4.4  Store sign-ins. Your library, settings and accounts files are read as before. The browser
+     sessions of the stores are not taken over from Electron, so a store that renews its sign-in
+     from its browser session (Steam, Battle.net, EA) asks you to sign in once more. See 3.16.
+     This follows from the code; it was not tried with a real account.
+
+4.5  The in-game overlay needs a Windows that can capture a window (Windows 10 1903 or later). On
+     others it opens as a normal window.
+
+4.6  Updates download the whole installer every time (3.6).
+
+4.7  Web viewer. A script in the page tells PlayOut of typed letters and mouse buttons; PlayOut
+     cannot hold them back from the page. The original could but never did, so you see no
+     difference. Escape and Alt with an arrow key are still held back. For the scroll script see
+     3.15.
+
+4.8  Every window that stays on top is above the taskbar. Electron had finer levels.
+
+4.9  Moving the focus takes a few milliseconds more, because Rust asks the page for its layout.
+
+What works better than in the original
+
+4.10 Sleep. The original could report that the PC went to sleep while it stayed awake.
+
+4.11 Files. Games and emulators in OneDrive folders are listed like others. A settings or library
+     file with a damaged character is still read. Windows asks before it deletes something for good
+     that does not fit in the Recycle Bin.
+
+4.12 Focus with the arrow keys or a controller. The Upgrades menu starts on a row. "Create a filter"
+     keeps the focus. Left in a Settings page goes to that page's own section, not to Library. The
+     direction button in Settings > Convert can be reached. Only the top window shows its key hints.
+
+4.13 Look. In an error window the Close button is no longer cut in half and the details stand on
+     separate lines. The buttons of the first start no longer touch the text. "Open PlayOut" in the
+     overlay has its full height. Menu rows that cannot be used are dimmed.
+
+4.14 Texts. Names of Xbox games with special signs are shown correctly. The "Steam is busy" case of
+     the Guide button setting is recognised in every language, not only in English.
+
+The same as before, but easy to mistake for a fault
+
+4.15 PlayOut makes the folder "Recompilations" beside its .exe when it may write there, and puts
+     emulators in "Emulators" beside it. A run with "--mock" makes "Recompilations" too.
+
+4.16 The + button of the cover size (Settings > Library) cannot be reached with the arrow keys.
+     Left and Right on the slider beside it do the same. The original's code works the same way.
+
+
+5. NOT VERIFIED
+===============
+
+What was checked: all tests of the workspace (8,289 passed, 0 failed, 20 not run: three that would
+change or question the real PC or take long, the rest examples in comments). The release program was
+built and starts. Nearly every screen was opened with sample data and used with the keyboard.
+
+Never run, or not with real things:
+
+5.1  A normal start with your real library, settings and accounts. Every start so far used a
+     throw-away data folder, and all but one (22 seconds, by mistake) used sample data.
+5.2  A real controller. Only the keyboard was used.
+5.3  Real sign-ins to the stores, and imports from a real account.
+5.4  Starting real games from the interface, and returning to PlayOut after them.
+5.5  The overlay inside a game, with the original DLL or the Rust one. The sample data cannot open
+     that mode.
+5.6  Streaming between two PCs, and syncing saves between them.
+5.7  The power helper: its installation, power limits, frame rate figures, HDR.
+5.8  Real downloads: emulators, recompilations, VR mods, PlayOut updates.
+5.9  The three Rust helper programs as part of PlayOut. On test files the Xbox and PS5 helpers were
+     compared with the originals (from the porting notes, not repeated for this list).
+5.10 The installer, the portable .zip and an update from the Electron version. PACKAGING.md warns:
+     do not publish a "latest.yml" that names an untested installer, or the update of every user
+     breaks.
+5.11 Linux. The program was never built there.
+5.12 macOS. Never built there either.
+5.13 Android. The library was never built for a phone and no APK exists. Missing: changes in the
+     three Java files, a start of the interface on Android, the build step for the library.
+5.14 The Cloudflare Worker. Its tests pass on this PC; it was never built for Cloudflare or
+     published.
+5.15 Windows 10. Everything ran on one Windows 11 PC.
+5.16 The dimmed menu rows (4.13): the rule was added, the result was not looked at again.
+5.17 The five picture scripts (3.8) and the drawing of the app icon were not run.
+5.18 Speed and memory. One rough run each: the page of the release program was ready after 0.58 s,
+     and PlayOut used 112 MB itself and 808 MB with its 13 child processes (mostly the web view).
+     It was not compared with the Electron version.
+
+
+6. TESTS OF THE ORIGINAL WITH NO RUST COUNTERPART
+=================================================
+
+The original has 543 test files with 7,365 tests, counted in the source; a test that repeats itself
+for several values counts once. Each was searched for by name in the Rust code. All were found
+but 10: those of 6.1 and 6.2.
+
+6.1  Contents of the Electron package: 7 tests (15 checks when run)
+     scripts/packaging.test.mjs. They check package.json and what goes into app.asar. Neither
+     exists any more; the Rust package has its own checks. The other tests of the file were ported.
+
+6.2  Electron's changed file functions: 3 tests
+     src/main/util/real-fs.test.ts. Electron treats .asar files as folders; Rust does not.
+
+6.3  The second run inside Electron: 1 script, no tests of its own
+     scripts/test-electron.mjs runs three test files again inside Electron. The tests themselves
+     were ported.
+
+Ported, but with a part of the check left out:
+
+6.4  Inputs of the wrong JavaScript type (NaN, text instead of a number, null, an object that fails
+     when it is read, ...), in the tests of the messages between interface and backend and some
+     others. Rust does not compile such a call. Not counted.
+
+6.5  Details of Node and Electron: whether child.unref() was called (3 tests), BigInt (1 test), the
+     cipher list of Electron (1 file; it now only checks the original's source).
+
+6.6  Icon names against the simple-icons npm package: half of 1 test.
+
+6.7  The page in the tests has no layout: the place of the web viewer (1 test), taking the focus
+     from a text field (1 test), finding the cards beside a cover's menu (1 test), and the stick
+     scrolling tests, which are given their measurements. Not counted as a whole.
+
+Ported, but they do nothing unless asked:
+
+6.8  18 tests need an environment variable, real files or the internet: GOG and Steam (7), the real
+     converter (5), PS4 and PS5 packages (2), real emulator downloads (2), cover speed (2). One more
+     starts the real PowerShell. This is as in the original. No run with them is known.
+
+Ported, but they need something that is not in the Rust crates:
+
+6.9  The original and Node.js. Tests of four files read the original's files and fail without the
+     folder upstream/ (installer_keep_tests, overlay/ingame/protocol_tests,
+     scrapers/platform_ids_tests, updates/index_tests). Two more look at nothing then
+     (electron_crypto_tests, and one test of i18n/locales_tests). Those of emulator_setup/run_tests
+     and upgrades/scskiller_tests start Node.js.

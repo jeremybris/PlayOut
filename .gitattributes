@@ -1,10 +1,2 @@
-* text=auto eol=lf
-*.png binary
-*.jpg binary
-*.ico binary
-*.icns binary
-*.webp binary
-*.gif binary
-*.woff binary
-*.woff2 binary
-*.chd binary
+# Every file is stored exactly as it is: the ported style sheets and helper texts must keep their bytes.
+* -text

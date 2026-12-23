@@ -1,0 +1,4 @@
+src/preload/index.d.ts
+src/preload/index.ts
+src/renderer/index.html
+src/renderer/src/env.d.ts
