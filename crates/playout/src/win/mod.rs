@@ -7,11 +7,13 @@
 //! * [`page`]: what a window shows: PlayOut's own UI (a Dioxus window, child of the shell) or an address (a wry web
 //!   view in the shell). A window can go from one to the other and back (window_park.rs) and stays the same window.
 //! * [`com`]: what is asked of WebView2 directly.
+//! * [`freeze`]: notes what the UI thread was doing when it stops answering.
 //! * [`offscreen`]: the frames of a page that is never on screen (the in-game overlay).
 
 pub mod com;
 pub mod dialogs;
 pub mod displays;
+pub mod freeze;
 pub mod host;
 pub mod offscreen;
 pub mod page;

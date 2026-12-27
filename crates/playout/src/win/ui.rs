@@ -48,7 +48,7 @@ use super::page::{self, AppPageOptions, Page, WebPageOptions};
 use super::shared::{Shared, WindowInfo, WM_RUN_QUEUE};
 use super::shell::Shell;
 use super::tray::{self, TrayPicture};
-use super::{displays, processes};
+use super::{displays, freeze, processes};
 
 /// The timer that looks whether the pages of closed windows are gone.
 const BURY_TIMER: usize = 1;
@@ -236,6 +236,10 @@ unsafe extern "system" fn control_procedure(
             with_ui(Ui::run_queue);
             return LRESULT(0);
         }
+        freeze::WM_ALIVE => {
+            freeze::answered(wparam);
+            return LRESULT(0);
+        }
         WM_TIMER if wparam.0 == BURY_TIMER => {
             with_ui(Ui::bury);
             return LRESULT(0);
@@ -274,6 +278,7 @@ impl Ui {
         *self.root.borrow_mut() = Some(context);
         self.shared.set_control(self.control);
         self.shared.ready.send_replace(true);
+        freeze::watch(self.control);
     }
 
     /// Suspend the empty first page: it keeps a process that has nothing to do.

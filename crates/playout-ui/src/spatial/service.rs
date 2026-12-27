@@ -1231,8 +1231,14 @@ impl SpatialNavigationService {
     /// to focus".
     async fn get_next_focus_key(self: &Rc<Self>, target_focus_key: String) -> String {
         let mut target_focus_key = target_focus_key;
-        // Each round is one level down (the original recursed).
+        // Each round is one level down (the original recursed). Two components that name each other as last focused would
+        // never end: no tree is deeper than the registry.
+        let mut steps = self.state.borrow().focusable_components.len() + 1;
         loop {
+            if steps == 0 {
+                return target_focus_key;
+            }
+            steps -= 1;
             enum Next {
                 Done,
                 Go(String),

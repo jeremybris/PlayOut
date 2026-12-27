@@ -1,9 +1,10 @@
 [workspace]
 resolver = "2"
 members = ["crates/playout-xbox-helper","crates/playout-ps5pkg-helper","crates/playout-android", "crates/playout-android-jni", "crates/playout-shared","crates/playout-core", "crates/playout-ui", "crates/playout", "crates/playout-ingame-common", "crates/playout-ingame-hook", "crates/playout-ingame-helper", "crates/playout-ingame-testapp", "crates/xtask", "crates/playout-relay"]
+exclude = ["vendor"]
 
 [workspace.package]
-version = "0.9.138"
+version = "0.9.139"
 edition = "2021"
 license = "SEE LICENSE IN LICENSE"
 authors = ["Jeremy Bristol"]
@@ -92,3 +93,7 @@ memchr = "2"
 debug = "line-tables-only"
 [profile.dev.package."*"]
 opt-level = 1
+
+# One fix: the window hung when a task that was due next was cancelled (vendor/dioxus-core/PLAYOUT.md).
+[patch.crates-io]
+dioxus-core = { path = "vendor/dioxus-core" }

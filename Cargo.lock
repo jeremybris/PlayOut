@@ -1115,8 +1115,6 @@ checksum = "20de015bc89c20f4ffc7b4f849943420308365fa66f991250b5c075261990a21"
 [[package]]
 name = "dioxus-core"
 version = "0.7.10"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1b232228ada232c0adc151e41ebd9ef70cc04683db097fa0dc6015979fa01722"
 dependencies = [
  "anyhow",
  "const_format",
@@ -4208,11 +4206,12 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "playout"
-version = "0.9.138"
+version = "0.9.139"
 dependencies = [
  "anyhow",
  "async-trait",
  "base64 0.22.1",
+ "chrono",
  "dioxus",
  "futures",
  "image",
@@ -4234,7 +4233,7 @@ dependencies = [
 
 [[package]]
 name = "playout-android"
-version = "0.9.138"
+version = "0.9.139"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4260,7 +4259,7 @@ dependencies = [
 
 [[package]]
 name = "playout-android-jni"
-version = "0.9.138"
+version = "0.9.139"
 dependencies = [
  "jni 0.21.1",
  "parking_lot",
@@ -4271,7 +4270,7 @@ dependencies = [
 
 [[package]]
 name = "playout-core"
-version = "0.9.138"
+version = "0.9.139"
 dependencies = [
  "aes",
  "aes-gcm",
@@ -4333,11 +4332,11 @@ dependencies = [
 
 [[package]]
 name = "playout-ingame-common"
-version = "0.9.138"
+version = "0.9.139"
 
 [[package]]
 name = "playout-ingame-helper"
-version = "0.9.138"
+version = "0.9.139"
 dependencies = [
  "playout-ingame-common",
  "windows 0.62.2",
@@ -4345,7 +4344,7 @@ dependencies = [
 
 [[package]]
 name = "playout-ingame-hook"
-version = "0.9.138"
+version = "0.9.139"
 dependencies = [
  "playout-ingame-common",
  "windows 0.62.2",
@@ -4354,7 +4353,7 @@ dependencies = [
 
 [[package]]
 name = "playout-ingame-testapp"
-version = "0.9.138"
+version = "0.9.139"
 dependencies = [
  "windows 0.62.2",
 ]
@@ -4374,7 +4373,7 @@ dependencies = [
 
 [[package]]
 name = "playout-relay"
-version = "0.9.138"
+version = "0.9.139"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4402,7 +4401,7 @@ dependencies = [
 
 [[package]]
 name = "playout-shared"
-version = "0.9.138"
+version = "0.9.139"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4429,7 +4428,7 @@ dependencies = [
 
 [[package]]
 name = "playout-ui"
-version = "0.9.138"
+version = "0.9.139"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -7631,7 +7630,7 @@ checksum = "b9cc00251562a284751c9973bace760d86c0276c471b4be569fe6b068ee97a56"
 
 [[package]]
 name = "xtask"
-version = "0.9.138"
+version = "0.9.139"
 dependencies = [
  "anyhow",
  "base64 0.22.1",

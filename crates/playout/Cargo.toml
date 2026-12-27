@@ -17,6 +17,7 @@ dioxus.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 base64.workspace = true
+chrono.workspace = true
 futures.workspace = true
 indexmap.workspace = true
 parking_lot.workspace = true
@@ -44,7 +45,10 @@ features = [
     "Win32_Graphics_Dxgi_Common",
     "Win32_Graphics_Gdi",
     "Win32_System_Com",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_Kernel",
     "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
     "Win32_System_Power",
     "Win32_System_ProcessStatus",
     "Win32_System_RemoteDesktop",

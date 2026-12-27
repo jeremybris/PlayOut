@@ -389,6 +389,84 @@ mod tests {
         });
     }
 
+    /// Run a test that never returned before its fix: the loop is inside Dioxus, so only another thread can tell.
+    fn must_return(test: fn()) {
+        let (done, returned) = std::sync::mpsc::channel();
+        let run = std::thread::spawn(move || {
+            test();
+            let _ = done.send(());
+        });
+        match returned.recv_timeout(Duration::from_secs(10)) {
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                panic!("the window's thread hangs: its work never ends")
+            }
+            // Done, or it panicked: shown here.
+            _ => run.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
+        }
+    }
+
+    // vendor/dioxus-core: a cancelled task that was due next left an empty entry, on which Dioxus looped for ever.
+    #[test]
+    fn a_timer_may_clear_one_that_is_due_with_it() {
+        must_return(|| {
+            ui_test(async {
+                let timers = Rc::new([Cell::new(None::<Timer>), Cell::new(None)]);
+                let fired = Rc::new(Cell::new(0));
+                for own in 0..2 {
+                    let (others, fired) = (timers.clone(), fired.clone());
+                    timers[own].set(Some(set_timeout(10, move || {
+                        fired.set(fired.get() + 1);
+                        clear_timeout(others[1 - own].get());
+                    })));
+                }
+                sleep_ms(50).await;
+                assert_eq!(fired.get(), 1);
+            });
+        });
+    }
+
+    /// What a page does when its game changes twice at once: the second change clears the zero timeout of the first.
+    #[test]
+    fn an_effect_may_cancel_a_task_that_an_effect_before_it_woke() {
+        static CANCEL: WindowLocal<Cell<Option<Task>>> = WindowLocal::new(|| Cell::new(None));
+        #[component]
+        fn Child() -> Element {
+            let mut go = use_signal(|| false);
+            use_hook(|| {
+                dioxus::prelude::spawn(async move {
+                    sleep_ms(10).await;
+                    go.set(true);
+                })
+            });
+            use_effect_with(go(), |go| {
+                if let Some(task) = CANCEL.get().filter(|_| *go) {
+                    task.cancel();
+                }
+            });
+            rsx! {}
+        }
+        fn root() -> Element {
+            use_hook(|| {
+                let (wake, woken) = oneshot::channel::<()>();
+                CANCEL.set(Some(spawn_detached(async move {
+                    let _ = woken.await;
+                })));
+                spawn_detached(async move {
+                    sleep_ms(10).await;
+                    in_root_scope(|| {
+                        dioxus::core::queue_effect(move || {
+                            let _ = wake.send(());
+                        });
+                    });
+                });
+            });
+            rsx! {
+                Child {}
+            }
+        }
+        must_return(|| ui_test_with_root(root, sleep_ms(50)));
+    }
+
     #[test]
     fn a_timeout_fires_once_and_can_be_cleared() {
         ui_test(async {
