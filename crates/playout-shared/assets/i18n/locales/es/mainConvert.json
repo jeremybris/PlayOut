@@ -27,6 +27,8 @@
     "xboxResultMissing": "el asistente de Xbox informó éxito pero no se encontró su resultado",
     "xboxHelperStopped": "el asistente de Xbox se detuvo (código de salida {code})",
     "packageKept": "el paquete se conserva",
+    "ps3Encrypted": "este disco de PS3 sigue cifrado: RPCS3 solo ejecuta un CHD creado a partir de una ISO descifrada",
+    "ps3InstalledKept": "original conservado: RPCS3 tiene instalado este juego",
     "unverifiedKept": "original conservado: el conversor no comprueba este resultado",
     "partlyKept": "original conservado: algunos resultados ya estaban allí",
     "combined": "combinado con el juego al que pertenece",

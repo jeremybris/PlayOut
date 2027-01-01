@@ -45,7 +45,7 @@
     },
     "emulation": {
       "label": "Emulation Folder",
-      "description": "Laid out the way ES-DE setups (EmuDeck) use it: bios, hdpacks, roms (one folder per system), saves, storage, texturepacks and tools. Convert finds your keys and BIOS files in its bios folder. PlayOut finds your ROMs in its roms folder, one subfolder per system named like ES-DE (snes, psx, n64, …). It also keeps your favourites list, so they come back if PlayOut is reinstalled. Default is Documents\\Emulation. Choosing another place moves the folder there; it can't be inside PlayOut's own folders, so uninstalling PlayOut never deletes it. Generate makes one inside the folder you choose.",
+      "description": "Laid out the way ES-DE setups (EmuDeck) use it: bios, hdpacks, roms (one folder per system), saves, storage, texturepacks and tools. Convert finds your keys and BIOS files in its bios folder. PlayOut finds your ROMs in its roms folder, one subfolder per system named like ES-DE (snes, psx, n64, …), and the PS3 games installed in RPCS3's hard drive (Updates and DLC\\PS3). It also keeps your favourites list, so they come back if PlayOut is reinstalled. Default is Documents\\Emulation. Choosing another place moves the folder there; it can't be inside PlayOut's own folders, so uninstalling PlayOut never deletes it. Generate makes one inside the folder you choose.",
       "placeholderPath": "Older default ({path})",
       "placeholder": "Default",
       "clear": "Default",

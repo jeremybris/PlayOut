@@ -77,6 +77,7 @@ async fn updates_melon_ds_and_flycast_keeping_their_settings() {
             }),
             log: create_logger("e2e"),
             on_installed: None,
+            on_ps3_games_moved: None,
             is_game_running: None,
             pcsx2_roms: None,
             catalog: Some(

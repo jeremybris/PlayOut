@@ -45,7 +45,7 @@
     },
     "emulation": {
       "label": "Carpeta Emulation",
-      "description": "Organizada como la usan las instalaciones de ES-DE (EmuDeck): bios, hdpacks, roms (una carpeta por sistema), saves, storage, texturepacks y tools. Convert encuentra tus claves y archivos de BIOS en su carpeta bios. PlayOut encuentra tus ROMs en su carpeta roms, una subcarpeta por sistema con el nombre de ES-DE (snes, psx, n64, …). También guarda tu lista de favoritos, para que vuelvan si reinstalas PlayOut. La predeterminada es Documentos\\Emulation. Al elegir otro lugar, la carpeta se mueve allí; no puede estar dentro de las carpetas de PlayOut, así que desinstalar PlayOut nunca la borra. Generar crea una dentro de la carpeta que elijas.",
+      "description": "Organizada como la usan las instalaciones de ES-DE (EmuDeck): bios, hdpacks, roms (una carpeta por sistema), saves, storage, texturepacks y tools. Convert encuentra tus claves y archivos de BIOS en su carpeta bios. PlayOut encuentra tus ROMs en su carpeta roms, una subcarpeta por sistema con el nombre de ES-DE (snes, psx, n64, …), y los juegos de PS3 instalados en el disco duro de RPCS3 (Updates and DLC\\PS3). También guarda tu lista de favoritos, para que vuelvan si reinstalas PlayOut. La predeterminada es Documentos\\Emulation. Al elegir otro lugar, la carpeta se mueve allí; no puede estar dentro de las carpetas de PlayOut, así que desinstalar PlayOut nunca la borra. Generar crea una dentro de la carpeta que elijas.",
       "placeholderPath": "Predeterminada antigua ({path})",
       "placeholder": "Predeterminada",
       "clear": "Predeterminada",

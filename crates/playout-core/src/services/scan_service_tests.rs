@@ -19,10 +19,10 @@ use tempfile::TempDir;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
-use super::library_service::LibraryService;
+use super::library_service::{LibraryService, MergeScanOptions};
 use super::scan_service::{
-    create_scan_service, games_on_missing_volumes, startup_scan_sources, IsDirectoryFn, ScanDeps,
-    ScanMetadata, ScanRunOptions, ScanRunReason, ScanService,
+    create_scan_service, games_on_missing_volumes, roms_kept_outside_root, startup_scan_sources,
+    IsDirectoryFn, ScanDeps, ScanMetadata, ScanRunOptions, ScanRunReason, ScanService,
 };
 use crate::emulation::emulation_dir::{
     ensure_default_emulation_dir, keep_roms_root_in_sync, EnsureEmulationDirDeps, RomsRootSyncDeps,
@@ -207,7 +207,10 @@ impl ManualProvider for NoManual {
 }
 
 /// Like the real ROM provider: fails on a missing ROM folder, else one game per file in each system folder.
-struct FolderRomProvider;
+#[derive(Default)]
+struct FolderRomProvider {
+    ps3_games_unlisted: bool,
+}
 
 fn folder_entries(dir: &Path) -> std::io::Result<Vec<(String, bool)>> {
     let mut out = Vec::new();
@@ -276,6 +279,9 @@ impl RomProvider for FolderRomProvider {
     fn last_unknown_folders(&self) -> Vec<String> {
         Vec::new()
     }
+    fn ps3_games_unlisted(&self) -> bool {
+        self.ps3_games_unlisted
+    }
 }
 
 type Enqueued = Arc<Mutex<Vec<(Vec<String>, EnqueueOptions)>>>;
@@ -338,7 +344,7 @@ impl Fixture {
             providers: Arc::new(ProviderRegistry::new(
                 vec![provider],
                 Arc::new(NoManual),
-                Arc::new(FolderRomProvider),
+                Arc::new(FolderRomProvider::default()),
             )),
             library: self.library.clone(),
             settings: self.settings.clone(),
@@ -368,7 +374,7 @@ impl Fixture {
     fn rom_scan(&self) -> ScanService {
         create_scan_service(ScanDeps {
             is_directory: None,
-            ..self.deps(Arc::new(FolderRomProvider))
+            ..self.deps(Arc::new(FolderRomProvider::default()))
         })
     }
 
@@ -936,4 +942,75 @@ async fn keeps_the_roms_in_a_system_folder_linked_to_a_drive_that_is_not_there_u
     std::fs::remove_file(drive.join("Zelda.sfc")).unwrap();
     scan(&f.rom_scan(), SourceId::Rom).await;
     assert_eq!(f.titles(), vec!["Mario.sfc"]);
+}
+
+#[tokio::test]
+async fn an_installed_ps3_game_outside_the_rom_folder_goes_with_its_folder_without_advice_to_move_it(
+) {
+    let f = fixture().await;
+    let folder = f.tmp.path().join("dev_hdd0").join("game").join("NPUA80088");
+    std::fs::create_dir_all(&folder).unwrap();
+    let game = |id: &str, extra: Value| {
+        card(json!({ "id": id, "source": "rom", "romPath": text(&folder), "extra": extra }))
+    };
+    // Its folder is there, but the scan did not list it: it is no game any more.
+    assert_eq!(
+        roms_kept_outside_root(
+            &[
+                game("hdd", json!({ "ps3Hdd": true })),
+                game("rom", json!({}))
+            ],
+            &text(f.tmp.path().join("roms"))
+        )
+        .await,
+        HashSet::from(["rom".to_string()])
+    );
+}
+
+#[tokio::test]
+async fn keeps_the_installed_ps3_games_when_their_folder_could_not_be_listed() {
+    let f = fixture().await;
+    f.old_install(&f.tmp.path().join("roms")).await;
+    let roms = f.library.games().len();
+    // Readable by its own path all the while: only the listing failed.
+    let folder = f.tmp.path().join("dev_hdd0").join("game").join("NPUA80088");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("PARAM.SFO"), "x").unwrap();
+    let cars: ScannedGame = serde_json::from_value(json!({
+        "source": "rom",
+        "externalId": "PS3 HDD/dev_hdd0/game/NPUA80088",
+        "platformId": "ps3",
+        "title": "Cars",
+        "romPath": text(&folder),
+        "launch": { "kind": "emulator", "systemId": "ps3", "romPath": text(&folder) },
+        "tracking": { "mode": "spawned" },
+        "extra": { "ps3Hdd": true }
+    }))
+    .unwrap();
+    f.library.merge_scan(
+        SourceId::Rom,
+        [cars],
+        MergeScanOptions {
+            mark_missing: Some(false),
+            ..Default::default()
+        },
+    );
+    for (ps3_games_unlisted, cards) in [(true, 1), (false, 0)] {
+        // The provider that scans is the registry's ROM provider too, as in the app.
+        let provider = Arc::new(FolderRomProvider { ps3_games_unlisted });
+        let service = create_scan_service(ScanDeps {
+            is_directory: None,
+            providers: Arc::new(ProviderRegistry::new(
+                vec![provider.clone()],
+                Arc::new(NoManual),
+                provider.clone(),
+            )),
+            ..f.deps(provider)
+        });
+        scan(&service, SourceId::Rom).await;
+        let games = f.library.games();
+        let found = games.iter().filter(|g| g.title == "Cars" && g.installed);
+        assert_eq!(found.count(), cards);
+        assert_eq!(games.len(), roms + cards);
+    }
 }

@@ -1230,7 +1230,8 @@ async fn downloads_a_rom_file_whole_and_from_an_offset_range() {
         Some(&RomFilesOptions {
             ps3_hdd: true,
             textures: true,
-            updates_dlc: true
+            updates_dlc: true,
+            ps3_installed: true
         })
     );
 

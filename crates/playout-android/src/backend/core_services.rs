@@ -121,6 +121,7 @@ impl core_emulation::EmulationService for AndroidEmulationService {
         let ctx = scan_context_of(ctx);
         let found = AndroidEmulationService::scan_roms(self, &ctx).await?;
         Ok(core_emulation::ScanRomsResult {
+            ps3_games_unlisted: false,
             games: found.games,
             unknown_folders: found.unknown_folders,
         })

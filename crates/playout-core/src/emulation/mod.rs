@@ -35,6 +35,9 @@ mod launch_command_tests;
 pub mod ps3_hdd;
 #[cfg(test)]
 mod ps3_hdd_tests;
+pub mod ps3_installed;
+#[cfg(test)]
+pub(crate) mod ps3_installed_tests;
 pub mod ps3_update_service;
 #[cfg(test)]
 mod ps3_update_service_tests;
@@ -64,8 +67,8 @@ use async_trait::async_trait;
 use indexmap::IndexMap;
 use playout_shared::translate_vars;
 use playout_shared::types::{
-    EmulatorStatus, Game, LaunchError, LaunchErrorKind, LaunchSpec, Platform, Settings,
-    SystemDefinition, SystemInfo,
+    EmulatorStatus, Game, LaunchError, LaunchErrorKind, LaunchSpec, Platform, ScannedGame,
+    Settings, SystemDefinition, SystemInfo,
 };
 
 use crate::emulator_setup::catalog::spec_of;
@@ -75,7 +78,10 @@ use crate::logger::Logger;
 use crate::providers::types::ScanContext;
 use crate::store::settings_store::SettingsStore;
 
+use self::emulation_dir::emulation_dir_of;
 use self::launch_command::{bare_command_available, LaunchCommandDeps};
+use self::ps3_hdd::active_ps3_hdd_dir;
+use self::ps3_installed::scan_installed_ps3_games;
 use self::rom_scanner::{RomScanOptions, RomScanProgress};
 use self::systems::emulator_ids_in_command;
 use self::types::{ImportEsdeResult, ScanRomsResult};
@@ -320,10 +326,48 @@ impl EmulationServiceWithCache {
             arcade_assets: Some(self.arcade_assets.clone()),
         })
         .await;
+        let mut games = result.games;
+        let installed = self.scan_installed_ps3(ctx, &games).await;
+        let ps3_games_unlisted = installed.is_none();
+        games.extend(installed.unwrap_or_default());
         ScanRomsResult {
-            games: result.games,
+            games,
+            ps3_games_unlisted,
             unknown_folders: result.unknown_folders,
         }
+    }
+
+    /// The PS3 games installed in RPCS3's hard drive, in the Emulation folder but outside its ROM folder. None
+    /// when they could not be listed (the scan then keeps the games it knew there).
+    async fn scan_installed_ps3(
+        &self,
+        ctx: &ScanContext,
+        roms: &[ScannedGame],
+    ) -> Option<Vec<ScannedGame>> {
+        let Some(system) = self.catalog.find_system("ps3") else {
+            return Some(Vec::new());
+        };
+        let emulation_dir = emulation_dir_of(&ctx.settings, &self.paths.user_data_dir);
+        let hdd = active_ps3_hdd_dir(emulation_dir).await;
+        let games = match scan_installed_ps3_games(system, &hdd, roms).await {
+            Ok(games) => games,
+            Err(err) => {
+                ctx.log.warn(format!(
+                    "the games installed in {} could not be listed: {err}",
+                    hdd.display()
+                ));
+                return None;
+            }
+        };
+        if !games.is_empty() {
+            ctx.log.info(format!(
+                "{} PS3 game(s) installed in {}",
+                games.len(),
+                hdd.display()
+            ));
+            (ctx.progress)(roms.len() + games.len(), None);
+        }
+        Some(games)
     }
 
     /// Expand the system's command template for this game into a spawnable command.

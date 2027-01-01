@@ -31,6 +31,8 @@ use super::held_files::{
 };
 use super::install_size::{folder_size, FolderSizeOptions};
 use crate::convert::sources::source_files;
+use crate::emulation::ps3_hdd::active_ps3_hdd_dir;
+use crate::emulation::ps3_installed::{is_installed_ps3_game, is_own_installed_folder};
 use crate::emulation::updates_dlc::{has_updates_dlc, updates_dlc_of, UpdatesDlcGame};
 use crate::emulator_setup::run::{run_elevated, RunElevatedOptions};
 use crate::host::host;
@@ -1035,6 +1037,14 @@ impl Inner {
         kept.then(|| with_path("mainDelete.rom.savesOrBios", path))
     }
 
+    async fn is_own_installed_folder(&self, path: &Path) -> bool {
+        let dir = self.deps.emulation_dir.as_ref().map(|dir| dir());
+        match dir.filter(|dir| !dir.as_os_str().is_empty()) {
+            Some(dir) => is_own_installed_folder(&active_ps3_hdd_dir(dir).await, path).await,
+            None => false,
+        }
+    }
+
     async fn rom_plan(&self, game: &Game) -> LocalDeletePlan {
         let id = &game.id;
         let Some(root) = (self.deps.roms_root)().filter(|root| !root.as_os_str().is_empty()) else {
@@ -1049,9 +1059,16 @@ impl Inner {
             Ok(paths) => paths,
             Err(err) => return remove_only(id, err.to_string()),
         };
+        let installed_ps3 = is_installed_ps3_game(game);
         for path in &paths {
             let is_dir = self.is_dir(path).await;
-            if let Some(why) = self.rom_path_refusal(path, &root, is_dir) {
+            // A game installed in RPCS3's hard drive is outside the ROM folder: its own folder there may go.
+            let refusal = if installed_ps3 && self.is_own_installed_folder(path).await {
+                None
+            } else {
+                self.rom_path_refusal(path, &root, is_dir)
+            };
+            if let Some(why) = refusal {
                 return remove_only(id, why);
             }
             // A recompilation's test run keeps a disc image aside in it (held_files.rs): it waits for the player's
@@ -1788,6 +1805,8 @@ impl Inner {
         if game.source != SourceId::Rom
             || game.rom_removed.is_some()
             || set(&game.rom_path).is_none()
+            // No disc image, and RPCS3 needs it where it is.
+            || is_installed_ps3_game(&game)
         {
             return Err(titled("mainDelete.image.none", &display_title(&game)));
         }

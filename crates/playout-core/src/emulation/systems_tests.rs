@@ -237,6 +237,8 @@ fn adds_sony_playstation_5_next_to_the_ps4_with_its_dump_formats_and_no_emulator
 
 #[test]
 fn treats_directories_as_games_where_es_de_conventions_say_so() {
+    // RPCS3 boots CHD images too, which ES-DE does not list. One is a file, never a folder.
+    assert!(find("ps3").extensions.contains(&".chd".to_string()));
     assert_eq!(
         find("ps3").dir_extensions,
         Some(strings(&[".ps3", ".ps3dir"]))

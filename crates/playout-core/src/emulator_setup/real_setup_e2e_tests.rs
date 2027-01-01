@@ -82,6 +82,7 @@ async fn installs_and_configures_every_emulator() {
         }),
         log: create_logger("emulator-setup-e2e"),
         on_installed: None,
+        on_ps3_games_moved: None,
         is_game_running: None,
         pcsx2_roms: None,
         catalog: None,

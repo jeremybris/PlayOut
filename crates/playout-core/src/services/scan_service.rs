@@ -17,6 +17,7 @@ use playout_shared::types::{
 };
 
 use super::library_service::{LibraryService, MergeScanOptions};
+use crate::emulation::ps3_installed::{is_installed_ps3_game, unreadable_installed_ps3_games};
 use crate::events::EventBus;
 use crate::logger::Logger;
 use crate::main_process::{catch_panic, catch_panic_async, spawn_awaited};
@@ -125,7 +126,8 @@ fn is_under(root: &str, path: &str) -> bool {
 /// folder, where the scan finds it as a new game).
 pub async fn roms_kept_outside_root(games: &[Game], roms_root: &str) -> HashSet<String> {
     let kept = games.iter().map(|g| async move {
-        if g.source != SourceId::Rom || !g.installed {
+        // A game installed in RPCS3's hard drive belongs outside it, and the scan looks there.
+        if g.source != SourceId::Rom || !g.installed || is_installed_ps3_game(g) {
             return None;
         }
         let rom_path = set(&g.rom_path).filter(|path| !is_under(roms_root, path))?;
@@ -445,6 +447,7 @@ impl Inner {
         let games = self.deps.library.games();
         let mut away_volumes = 0;
         let mut behind_links = 0;
+        let mut unreadable = 0;
         let keep: HashSet<String> = if is_rom {
             match set(&roms_root) {
                 Some(root) => {
@@ -452,6 +455,14 @@ impl Inner {
                     let outside = keep.len();
                     keep.extend(roms_behind_lost_links(&games).await);
                     behind_links = keep.len() - outside;
+                    if self.deps.providers.rom.ps3_games_unlisted() {
+                        let installed = games.iter().filter(|g| g.installed);
+                        let ps3 = installed.filter(|g| is_installed_ps3_game(g));
+                        keep.extend(ps3.map(|g| g.id.clone()));
+                    } else {
+                        keep.extend(unreadable_installed_ps3_games(&games).await);
+                    }
+                    unreadable = keep.len() - outside - behind_links;
                     keep
                 }
                 None => HashSet::new(),
@@ -489,7 +500,12 @@ impl Inner {
         }
         let root_text = roms_root.as_deref().unwrap_or_default();
         // Of a ROM scan: the rest are in the ROM folder, in a part of it that is out of reach.
-        let outside_root = kept - behind_links;
+        let outside_root = kept - behind_links - unreadable;
+        if unreadable > 0 && !confirm {
+            self.deps.log.warn(format!(
+                "rom: {unreadable} PS3 game(s) installed in RPCS3's hard drive could not be read; they stay as they are"
+            ));
+        }
         if behind_links > 0 && !confirm {
             self.deps.log.warn(format!(
                 "rom: {behind_links} ROM game(s) are in a folder linked to a place that is not there now; they stay as they are"

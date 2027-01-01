@@ -26,6 +26,7 @@ use unicode_normalization::UnicodeNormalization;
 
 use super::ps3_hdd::{active_ps3_hdd_dir, is_ps3_game_folder_of, ps3_title_ids, updates_dlc_dir};
 use crate::util::fs::{is_file, list_dir, Dirent, StatsExt};
+use crate::util::paths::resolve;
 
 /// A game as this needs it: its system and its ROM's path (file or folder).
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -538,6 +539,16 @@ fn size_of(path: PathBuf) -> BoxFuture<'static, Option<u64>> {
     })
 }
 
+/// Comparable form of a path (Windows paths compare without case).
+fn path_key(path: &Path) -> String {
+    let full = resolve(path).to_string_lossy().into_owned();
+    if cfg!(windows) {
+        full.to_lowercase()
+    } else {
+        full
+    }
+}
+
 /// The updates and DLC of `game` in `emulation_dir`\Updates and DLC (see the top of this file), for "Delete from
 /// this PC": exact matches only. `others`: the other library games, so an entry two games could claim goes to the
 /// closest one only, and an entry or a PS3 serial another game shares (a copy of this one) is left alone. Never
@@ -580,11 +591,21 @@ pub async fn updates_dlc_of(
             .await
             .join("dev_hdd0")
             .join("game");
+        let ps3_games: Vec<String> = others
+            .iter()
+            .chain([game])
+            .filter(|g| g.system_id == "ps3")
+            .map(|g| path_key(&g.rom_path))
+            .collect();
         for e in entries_of(&game_dir).await {
             if !e.is_directory() || e.is_symbolic_link() || !is_ps3_game_folder_of(&e.name, &own) {
                 continue;
             }
             let path = game_dir.join(&e.name);
+            // A game installed there is a game itself, not an update of one.
+            if ps3_games.contains(&path_key(&path)) {
+                continue;
+            }
             let bytes = size_of(path.clone()).await;
             out.push(UpdatesDlcItem { path, bytes });
         }

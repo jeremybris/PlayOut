@@ -2164,3 +2164,75 @@ async fn removes_the_game_even_when_an_update_cannot_be_binned_and_says_so() {
     assert_eq!(f.removed(), ["rom:ps3"]);
     assert!(f.library.get_game("rom:ps3").is_none());
 }
+
+// --- a PS3 game installed in RPCS3's hard drive ---
+
+/// An installed game with its DLC folder beside it; its folder.
+fn installed_ps3(f: &Fixture, category: &str) -> PathBuf {
+    let dir = ps3_game_dir(f).join("NPUA80088");
+    std::fs::create_dir_all(&dir).unwrap();
+    // A PARAM.SFO with this category alone.
+    let mut sfo = b"\0PSF\x01\x01\0\0".to_vec();
+    for number in [36u32, 45, 1] {
+        sfo.extend(number.to_le_bytes());
+    }
+    sfo.extend([0, 0, 4, 2, 3, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0]);
+    sfo.extend(b"CATEGORY\0");
+    sfo.extend(category.as_bytes());
+    sfo.push(0);
+    std::fs::write(dir.join("PARAM.SFO"), sfo).unwrap();
+    write_file(dir.join("USRDIR").join("EBOOT.BIN"), "SCE");
+    write_file(
+        ps3_game_dir(f).join("NPUA80088DLC").join("PARAM.SFO"),
+        "1234",
+    );
+    f.library.set(game(json!({
+        "id": "rom:hdd",
+        "source": "rom",
+        "platformId": "ps3",
+        "externalId": "PS3 HDD/dev_hdd0/game/NPUA80088",
+        "romPath": text(&dir),
+        "launch": { "kind": "emulator", "systemId": "ps3", "romPath": text(&dir) },
+        "extra": { "directory": true, "ps3Kind": "psn", "ps3Hdd": true }
+    })));
+    dir
+}
+
+#[tokio::test]
+async fn bins_an_installed_ps3_game_s_own_folder_and_its_dlc_only_when_asked() {
+    let f = Fixture::new();
+    let dir = installed_ps3(&f, "HG");
+    let (service, io) = emulating(&f, FakeIo::default());
+    let plan = service.plan("rom:hdd").await;
+    assert_eq!(plan.kind, LocalDeletePlanKind::Files, "{:?}", plan.reason);
+    assert_eq!(plan.paths, [text(&dir)]);
+    assert_eq!(
+        plan.updates_dlc.map(|extras| extras.paths),
+        Some(vec![text(ps3_game_dir(&f).join("NPUA80088DLC"))])
+    );
+    // It is no disc image a recompilation could do without.
+    assert!(matches!(
+        service.image_plan("rom:hdd", NOT_RUNNING).await,
+        Ok(ImagePlan::Refusal { .. })
+    ));
+    assert!(service.run("rom:hdd", None).await.ok);
+    assert_eq!(io.trashed(), [text(&dir)]);
+}
+
+#[tokio::test]
+async fn leaves_a_folder_of_the_hard_drive_that_is_no_game_any_more() {
+    let f = Fixture::new();
+    installed_ps3(&f, "GD");
+    let (service, io) = emulating(&f, FakeIo::default());
+    assert_eq!(
+        service.plan("rom:hdd").await.kind,
+        LocalDeletePlanKind::RemoveOnly
+    );
+    assert!(io.trashed().is_empty());
+    // Nor one when the Emulation folder is not known.
+    installed_ps3(&f, "HG");
+    assert_eq!(
+        f.plan("rom:hdd").await.kind,
+        LocalDeletePlanKind::RemoveOnly
+    );
+}

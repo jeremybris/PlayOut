@@ -1063,3 +1063,24 @@ async fn sends_the_modification_time_node_gives() {
         assert_eq!(files.iter().map(|f| f.mtime_ms).collect::<Vec<_>>(), [want]);
     }
 }
+
+#[tokio::test]
+async fn ps3_a_game_installed_there_is_not_an_update_of_itself_nor_of_another() {
+    let fx = Fixture::new();
+    let dev0 = ps3_dev0_dir(&fx.emu);
+    hdd(&dev0).await;
+    let folder = dev0.join("game").join("BLUS30443");
+    let installed = UpdatesDlcGame {
+        id: "rom:installed".to_string(),
+        system_id: "ps3".to_string(),
+        rom_path: folder,
+        titles: None,
+        ids: None,
+    };
+    put_data(installed.rom_path.join("PARAM.SFO"), b"no serial in it").await;
+    let items = updates_dlc_of(&installed, &fx.emu, &[]).await;
+    assert_eq!(
+        sorted(&items),
+        strings(&["BLUS30443DATA", "blus30443GAMEDATA"])
+    );
+}

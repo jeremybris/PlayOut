@@ -144,8 +144,11 @@ use super::upnp::{
 use crate::achievements::achievements_service::{AchievementsService, SteamRead, SteamReads};
 use crate::emulation::disc_id::{create_game_id_reader, ids_from_name, ChdReader, GameIdReader};
 use crate::emulation::ps3_hdd::{
-    active_ps3_hdd_dir, is_ps3_hdd_transfer_path, ps3_hdd_files, ps3_title_ids, updates_dlc_dir,
-    PS3_HDD_AREA,
+    active_ps3_hdd_dir, is_ps3_hdd_transfer_path, ps3_hdd_files_with, ps3_title_ids,
+    updates_dlc_dir, MAX_HDD_FILES, PS3_HDD_AREA,
+};
+use crate::emulation::ps3_installed::{
+    game_standing_for, installed_ps3_folder, is_installed_ps3_game,
 };
 use crate::emulation::updates_dlc::{
     is_updates_dlc_transfer_path, updates_dlc_files, UpdatesDlcGame, UPDATES_DLC_AREA,

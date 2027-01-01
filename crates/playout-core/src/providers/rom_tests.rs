@@ -12,7 +12,7 @@ use playout_shared::types::{
 };
 
 use super::rom::{create_rom_provider, RomGameProvider, RomProviderDeps};
-use super::types::ScanContext;
+use super::types::{RomProvider, ScanContext};
 use crate::emulation::types::{
     EmulationService, ImportEsdeResult, LaunchResolution, ScanRomsResult,
 };
@@ -58,6 +58,7 @@ impl EmulationService for FakeEmulation {
     async fn scan_roms(&self, _ctx: &ScanContext) -> anyhow::Result<ScanRomsResult> {
         self.scan_roms_calls.fetch_add(1, Ordering::SeqCst);
         Ok(ScanRomsResult {
+            ps3_games_unlisted: true,
             games: Vec::new(),
             unknown_folders: vec!["junk".to_string()],
         })
@@ -103,6 +104,7 @@ async fn rom_provider_scans_an_existing_rom_folder() {
     assert_eq!(games, Vec::<ScannedGame>::new());
     assert_eq!(emulation.scan_roms_calls.load(Ordering::SeqCst), 1);
     assert_eq!(provider.last_unknown_folders(), vec!["junk".to_string()]);
+    assert!(RomProvider::ps3_games_unlisted(&provider));
 }
 
 #[tokio::test]

@@ -16,7 +16,8 @@ use regex::{NoExpand, Regex};
 use serde_json::{json, Map, Value};
 
 use crate::build_systems_tables::{
-    ALIASES, DIR_EXTENSIONS, DOWNLOAD_URLS, EMULATOR_NAMES, KNOWN_SYSTEMS, PLATFORM_KEYS, VARIABLES,
+    ALIASES, DIR_EXTENSIONS, DOWNLOAD_URLS, EMULATOR_NAMES, EXTRA_EXTENSIONS, KNOWN_SYSTEMS,
+    PLATFORM_KEYS, VARIABLES,
 };
 use crate::js::{
     cmp_utf16, is_nullish, js_string, js_string_or, js_trim, js_truthy, lf, stringify, utf16_len,
@@ -385,7 +386,12 @@ pub fn build_systems(esde_systems: &Value, sorting: Option<&Value>) -> Result<Va
                 .and_then(Value::as_array)
                 .ok_or_else(|| anyhow!("System {id} has no extensions list"))?
                 .iter()
-                .filter_map(normalize_extension),
+                .filter_map(normalize_extension)
+                .chain(
+                    lookup_list(EXTRA_EXTENSIONS, &id)
+                        .iter()
+                        .map(|ext| ext.to_string()),
+                ),
         );
         if extensions.is_empty() {
             bail!("System {id} has no extensions");

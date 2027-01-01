@@ -26,6 +26,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::launch_command::js_trim;
 use super::ps3_hdd::{active_ps3_hdd_dir, ps3_title_ids};
+use super::ps3_installed::{is_installed_ps3_game, same_folder};
 use super::ps3_updates::{
     compare_versions, download_package, fetch_update_list, installed_version, pending_packages,
     rpcs3_dev0, DownloadPackageOptions, FileFetch, Ps3UpdatePackage, TextGet,
@@ -332,6 +333,19 @@ impl Inner {
                 .await
                 .join("dev_hdd0"),
         };
+        // An installed game's update goes into its own folder: in another hard drive it would be half a game.
+        if is_installed_ps3_game(game)
+            && !same_folder(rom_path.parent().unwrap_or(&rom_path), &dev0.join("game")).await
+        {
+            let why = t_main(
+                "mainEmulation.ps3.otherHardDrive",
+                Some(&translate_vars! { "title" => &title }),
+            );
+            if manual {
+                self.report(base.progress(Ps3UpdateProgressPhase::Failed, None, Some(why.clone())));
+            }
+            return failed(None, why);
+        }
         let game_folder: Option<PathBuf> = tokio::fs::metadata(&rom_path)
             .await
             .is_ok_and(|st| st.is_dir())

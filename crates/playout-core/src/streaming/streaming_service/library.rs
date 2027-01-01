@@ -1,7 +1,7 @@
 //! The hosts' games on this PC: the remote library, what is copied over from the hosts (metadata, art, missing updates
 //! and DLC), and the Emulation folder sync with them.
 
-use super::host::{emulator_system, is_updates_entry};
+use super::host::{emulator_system, in_area, is_updates_entry};
 use super::*;
 
 /// The catch-up fetch in progress: its game, and how to stop it (`drop_parts`: its .part files go too).
@@ -800,9 +800,24 @@ impl Inner {
             let known = memory.and_then(|m| m.known.get(&run.game_id));
             known.into_iter().flatten().cloned().collect()
         };
+        // The game itself, where this PC or the host has it installed in the PS3 HDD, is no update of it: it is
+        // downloaded when asked for.
+        let here = self
+            .deps
+            .library
+            .get_game(&run.game_id)
+            .map(|g| g.external_id);
+        let there = self
+            .host_game_of(&h.id, host_game_id)
+            .map(|g| g.external_id);
+        let whole_games: Vec<String> = [here, there]
+            .into_iter()
+            .flatten()
+            .filter(|id| installed_ps3_folder(id).is_some())
+            .collect();
         let mut want: Vec<RomFile> = Vec::new();
         for f in listed_files(list) {
-            if !is_updates_entry(&f.path) {
+            if !is_updates_entry(&f.path) || whole_games.iter().any(|own| in_area(&f.path, own)) {
                 continue;
             }
             let Some(target) = rom_target(roms_root, &f.path, &areas) else {

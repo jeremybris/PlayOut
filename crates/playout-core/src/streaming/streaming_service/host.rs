@@ -15,7 +15,24 @@ fn set_of(files: Vec<RomFile>) -> RomFileSet {
     RomFileSet { files, total_bytes }
 }
 
-fn in_area(path: &str, area: &str) -> bool {
+/// Fails unless `set` holds the installed PS3 game itself: its folder may not be in the hard drive in use, or hold more
+/// files than are listed.
+fn whole_installed_game(game: &Game, set: &RomFileSet) -> anyhow::Result<()> {
+    if set.files.len() >= MAX_HDD_FILES {
+        return Err(anyhow!(tr!("mainStreaming.rom.tooManyFiles")));
+    }
+    let program = format!("{}/USRDIR/EBOOT.BIN", game.external_id);
+    if !set
+        .files
+        .iter()
+        .any(|f| f.path.eq_ignore_ascii_case(&program))
+    {
+        return Err(anyhow!(tr!("mainStreaming.rom.noFiles")));
+    }
+    Ok(())
+}
+
+pub(super) fn in_area(path: &str, area: &str) -> bool {
     path.to_lowercase()
         .starts_with(&format!("{}/", area.to_lowercase()))
 }
@@ -311,8 +328,17 @@ impl Inner {
         hdd: Option<PathBuf>,
         cached: Option<CachedRomSet>,
     ) -> anyhow::Result<Arc<RomFileSet>> {
-        let own = rom_file_set(game, roms_root, RomFileSetOptions::default()).await?;
+        // A game installed in RPCS3's hard drive is outside the ROM folder: all of it is in the PS3 HDD's part.
+        let installed = is_installed_ps3_game(game);
+        let own = if installed {
+            set_of(Vec::new())
+        } else {
+            rom_file_set(game, roms_root, RomFileSetOptions::default()).await?
+        };
         let set = self.with_ps3_hdd(game, roms_root, own).await;
+        if installed {
+            whole_installed_game(game, &set)?;
+        }
         let set = self.with_updates_dlc(game, roms_root, set).await;
         let built = self.with_texture_packs(game, roms_root, set).await;
         let mut set = built.set;
@@ -542,14 +568,17 @@ impl Inner {
             return set;
         };
         let ids = ps3_title_ids(rom_game_path(game, roms_root), None).await;
-        if ids.is_empty() {
+        let own_folder = Some(game)
+            .filter(|game| is_installed_ps3_game(game))
+            .and_then(|game| installed_ps3_folder(&game.external_id));
+        if ids.is_empty() && own_folder.is_none() {
             self.log.info(format!(
                 "PS3 HDD: no serial found for {}; its updates and DLC are not offered",
                 game.title
             ));
             return set;
         }
-        let extra = ps3_hdd_files(active_ps3_hdd_dir(&root).await, &ids).await;
+        let extra = ps3_hdd_files_with(active_ps3_hdd_dir(&root).await, &ids, own_folder).await;
         let out = with_area_files(
             &set,
             PS3_HDD_AREA,

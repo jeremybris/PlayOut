@@ -10,19 +10,21 @@
 //! Port of `src/main/emulation/ps3-hdd.ts`.
 
 use std::collections::{HashMap, HashSet};
-use std::io::SeekFrom;
 use std::path::{Component, Path, PathBuf, Prefix};
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, OnceLock};
 
 use futures::future::BoxFuture;
 use futures::FutureExt;
+use parking_lot::Mutex;
 use playout_shared::translate_vars;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
-use tokio::io::{AsyncReadExt, AsyncSeekExt};
+use tokio::io::AsyncReadExt;
 
+use super::disc_id::{chd_file_reader, file_reader, ChdReader, ReadAt};
 use super::launch_command::{is_js_whitespace, rpcs3_target, ReadShortcut, Rpcs3Target};
 use super::sfo::read_small;
+use crate::convert::sources::source_files;
 use crate::emulator_setup::junction::merge_folder_into;
 use crate::i18n::t_main;
 use crate::logger::Logger;
@@ -479,14 +481,6 @@ async fn sfo_file(path: &Path) -> Option<String> {
 
 const SECTOR: u64 = 2048;
 
-/// Up to `length` bytes of the file from `offset` (fewer at its end).
-async fn read_at(file: &mut tokio::fs::File, offset: u64, length: u64) -> std::io::Result<Vec<u8>> {
-    file.seek(SeekFrom::Start(offset)).await?;
-    let mut buf = Vec::new();
-    file.take(length).read_to_end(&mut buf).await?;
-    Ok(buf)
-}
-
 fn u32_le(data: &[u8], at: usize) -> u32 {
     data.get(at..at + 4)
         .map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
@@ -494,17 +488,12 @@ fn u32_le(data: &[u8], at: usize) -> u32 {
 
 /// Entries of a directory extent: name (without ;1, upper case), extent and size.
 async fn iso_list(
-    file: &mut tokio::fs::File,
+    read: &ReadAt,
     lba: u32,
     size: u32,
 ) -> std::io::Result<HashMap<String, (u32, u32)>> {
     let mut out = HashMap::new();
-    let data = read_at(
-        file,
-        u64::from(lba) * SECTOR,
-        u64::from(size).min(1024 * 1024),
-    )
-    .await?;
+    let data = read(u64::from(lba) * SECTOR, size.min(1024 * 1024) as usize).await?;
     let sector = SECTOR as usize;
     let mut at = 0usize;
     while at < data.len() {
@@ -539,25 +528,32 @@ async fn iso_list(
     Ok(out)
 }
 
-async fn iso_title_id_of(path: &Path) -> std::io::Result<Option<String>> {
-    let mut file = tokio::fs::File::open(path).await?;
-    let pvd = read_at(&mut file, 16 * SECTOR, SECTOR).await?;
-    if pvd.len() == SECTOR as usize && pvd[0] == 1 && &pvd[1..6] == b"CD001" {
-        let root = iso_list(&mut file, u32_le(&pvd, 156 + 2), u32_le(&pvd, 156 + 10)).await?;
-        if let Some(&(lba, size)) = root.get("PS3_GAME") {
-            let sfo = iso_list(&mut file, lba, size)
-                .await?
-                .get("PARAM.SFO")
-                .copied();
-            if let Some((lba, size)) = sfo.filter(|(_, size)| *size <= 64 * 1024) {
-                let data = read_at(&mut file, u64::from(lba) * SECTOR, u64::from(size)).await?;
-                if let Some(id) = sfo_title_id(&data) {
-                    return Ok(Some(id));
-                }
-            }
+/// Where a file of a disc image is (`path`: upper-case names, outermost first): its extent and size. None when the image
+/// has no such file, or no ISO 9660 file system.
+async fn iso_find(read: &ReadAt, path: &[&str]) -> std::io::Result<Option<(u32, u32)>> {
+    let pvd = read(16 * SECTOR, SECTOR as usize).await?;
+    if pvd.len() != SECTOR as usize || pvd[0] != 1 || &pvd[1..6] != b"CD001" {
+        return Ok(None);
+    }
+    let mut at = (u32_le(&pvd, 156 + 2), u32_le(&pvd, 156 + 10));
+    for name in path {
+        match iso_list(read, at.0, at.1).await?.get(*name) {
+            Some(found) => at = *found,
+            None => return Ok(None),
         }
     }
-    let header = read_at(&mut file, SECTOR, 64).await?;
+    Ok(Some(at))
+}
+
+async fn iso_title_id_of(read: &ReadAt) -> std::io::Result<Option<String>> {
+    let sfo = iso_find(read, &["PS3_GAME", "PARAM.SFO"]).await?;
+    if let Some((lba, size)) = sfo.filter(|(_, size)| *size <= 64 * 1024) {
+        let data = read(u64::from(lba) * SECTOR, size as usize).await?;
+        if let Some(id) = sfo_title_id(&data) {
+            return Ok(Some(id));
+        }
+    }
+    let header = read(SECTOR, 64).await?;
     if header.get(..12) == Some(b"PlayStation3".as_slice()) {
         let product = latin1(&header[16.min(header.len())..48.min(header.len())]);
         return Ok(serial_of(Some(&product)));
@@ -568,7 +564,92 @@ async fn iso_title_id_of(path: &Path) -> std::io::Result<Option<String>> {
 /// TITLE_ID of a PS3 disc image: PS3_GAME\PARAM.SFO through its ISO 9660 file system, else the serial in the
 /// disc header (sector 1: "PlayStation3", then the product code such as BLUS-30443).
 pub async fn iso_title_id(path: impl AsRef<Path>) -> Option<String> {
-    iso_title_id_of(path.as_ref()).await.ok().flatten()
+    let read = file_reader(path.as_ref()).await.ok()?;
+    iso_title_id_of(&read).await.ok().flatten()
+}
+
+/// Whether a PS3 disc image (`read`) is still encrypted, as a disc is dumped: its program is not one a PS3 file starts
+/// like (a signed "SCE", or a plain ELF). None when it is no PS3 disc image, or has no program.
+async fn ps3_image_encrypted(read: &ReadAt) -> Option<bool> {
+    let (lba, size) = iso_find(read, &["PS3_GAME", "USRDIR", "EBOOT.BIN"])
+        .await
+        .ok()??;
+    let start = read(u64::from(lba) * SECTOR, size.min(4) as usize)
+        .await
+        .ok()?;
+    (start.len() == 4).then(|| start != b"SCE\0" && start != b"\x7fELF")
+}
+
+/// Whether the disc image Convert is about to turn into a CHD (an ISO, or the first part of a split one) is a PS3 disc
+/// that is still encrypted. RPCS3 cannot decrypt a disc kept as a CHD, so the game would not start from it.
+pub(crate) async fn ps3_disc_encrypted(path: &str) -> bool {
+    let Ok(mut sources) = source_files(path).await else {
+        return false;
+    };
+    // The parts of a split image come as the folder lists them (.10 before .2): in the order of their numbers.
+    sources.sort_by_key(|part| {
+        let number = part.extension().and_then(|ext| ext.to_str());
+        number.and_then(|ext| ext.parse::<u64>().ok())
+    });
+    let Ok(read) = parts_reader(&sources).await else {
+        return false;
+    };
+    ps3_image_encrypted(&read).await == Some(true)
+}
+
+/// Several files read as the one file they were split from.
+async fn parts_reader(paths: &[PathBuf]) -> std::io::Result<ReadAt> {
+    let mut parts: Vec<(u64, ReadAt)> = Vec::new();
+    for path in paths {
+        let size = tokio::fs::metadata(path).await?.len();
+        parts.push((size, file_reader(path).await?));
+    }
+    let parts = Arc::new(parts);
+    Ok(Arc::new(move |offset: u64, length: usize| {
+        let parts = parts.clone();
+        async move {
+            let mut out = Vec::new();
+            let mut start = 0u64;
+            for (size, read) in parts.iter() {
+                let end = start + size;
+                let at = offset + out.len() as u64;
+                if out.len() < length && at >= start && at < end {
+                    let want = (length - out.len()).min((end - at) as usize);
+                    out.extend(read(at - start, want).await?);
+                }
+                start = end;
+            }
+            Ok(out)
+        }
+        .boxed()
+    }))
+}
+
+/// Reads CHD images (the Xbox helper's `read`); none until main_process.rs gives it.
+static CHD_READER: OnceLock<ChdReader> = OnceLock::new();
+
+/// What PS3 games' CHD images are read through from now on (the first one given stays).
+pub fn set_ps3_chd_reader(reader: ChdReader) {
+    let _ = CHD_READER.set(reader);
+}
+
+/// A CHD file as it was when its serial was read.
+type ChdKey = (PathBuf, u64, i64);
+
+/// The serials read from CHD images: each read starts the helper a few times, and a game's serial is asked for often.
+static CHD_TITLE_IDS: LazyLock<Mutex<HashMap<ChdKey, String>>> = LazyLock::new(Default::default);
+
+/// TITLE_ID of a PS3 disc image kept as a CHD, as iso_title_id reads an ISO's; None when it cannot be read.
+pub(crate) async fn chd_title_id(path: &Path, read_chd: Option<ChdReader>) -> Option<String> {
+    let st = tokio::fs::metadata(path).await.ok()?;
+    let key = (path.to_path_buf(), st.len(), st.mtime_ms().floor() as i64);
+    if let Some(id) = CHD_TITLE_IDS.lock().get(&key) {
+        return Some(id.clone());
+    }
+    let read = chd_file_reader(path, read_chd?);
+    let id = iso_title_id_of(&read).await.ok().flatten()?;
+    CHD_TITLE_IDS.lock().insert(key, id.clone());
+    Some(id)
 }
 
 static RPCS3_GAMEID_VALUE: LazyLock<Regex> =
@@ -621,6 +702,11 @@ fn ps3_title_ids_boxed(
                 .unwrap_or_default();
             if ext == ".iso" {
                 add(&mut ids, iso_title_id(&rom_path).await);
+            } else if ext == ".chd" {
+                add(
+                    &mut ids,
+                    chd_title_id(&rom_path, CHD_READER.get().cloned()).await,
+                );
             } else if ext == ".ps3" || ext == ".lnk" {
                 let rom_text = rom_path.to_string_lossy().into_owned();
                 let target = rpcs3_target(&rom_text, false, read_shortcut).await;
@@ -667,6 +753,11 @@ pub fn is_ps3_hdd_transfer_path<S: AsRef<str>>(segments: &[S]) -> bool {
 
 static PLAYOUT_COPY: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)\.playout-(new|old(-[0-9]+)?)$").expect("a valid pattern"));
+
+/// Whether a dev_hdd0\game folder is PlayOut's own copy in progress or one it set aside, by its name.
+pub(crate) fn is_playout_copy(name: &str) -> bool {
+    PLAYOUT_COPY.is_match(name)
+}
 
 /// Whether a dev_hdd0\game folder belongs to the games `ids` (upper-case serials): named after a serial (BLUS30443,
 /// an update or PSN install), or starting with one not followed by another digit (BLUS30443DATA,
@@ -717,7 +808,7 @@ pub struct Ps3HddFile {
 }
 
 /// More than any game's updates and DLC hold; past it the rest is left out.
-const MAX_HDD_FILES: usize = 50_000;
+pub const MAX_HDD_FILES: usize = 50_000;
 
 /// What ps3_hdd_files gathers while it walks.
 #[derive(Default)]
@@ -778,13 +869,22 @@ pub async fn ps3_hdd_files<S: AsRef<str>>(
     hdd_dir: impl AsRef<Path>,
     title_ids: &[S],
 ) -> Vec<Ps3HddFile> {
+    ps3_hdd_files_with(hdd_dir, title_ids, None).await
+}
+
+/// ps3_hdd_files, and everything in dev_hdd0\game\<own_folder>: an installed game's own folder, whatever its name.
+pub async fn ps3_hdd_files_with<S: AsRef<str>>(
+    hdd_dir: impl AsRef<Path>,
+    title_ids: &[S],
+    own_folder: Option<&str>,
+) -> Vec<Ps3HddFile> {
     let mut listing = HddListing::default();
     let ids: Vec<String> = title_ids
         .iter()
         .map(|id| id.as_ref().to_uppercase())
         .filter(|id| SERIAL.is_match(id))
         .collect();
-    if ids.is_empty() {
+    if ids.is_empty() && own_folder.is_none() {
         return listing.files;
     }
     let dev0 = hdd_dir.as_ref().join("dev_hdd0");
@@ -794,7 +894,8 @@ pub async fn ps3_hdd_files<S: AsRef<str>>(
     for entry in list_dir(dev0.join("game")).await {
         if entry.is_directory()
             && !entry.is_symbolic_link()
-            && is_ps3_game_folder_of(&entry.name, &ids)
+            && (is_ps3_game_folder_of(&entry.name, &ids)
+                || own_folder.is_some_and(|own| own.eq_ignore_ascii_case(&entry.name)))
         {
             listing
                 .add_tree(

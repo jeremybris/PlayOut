@@ -27,6 +27,8 @@
     "xboxResultMissing": "the Xbox helper reported success but its result was not found",
     "xboxHelperStopped": "the Xbox helper stopped (exit code {code})",
     "packageKept": "the package is kept",
+    "ps3Encrypted": "this PS3 disc is still encrypted: RPCS3 plays a CHD only when it was made from a decrypted ISO",
+    "ps3InstalledKept": "original kept: RPCS3 has this game installed",
     "unverifiedKept": "original kept: the converter does not check this result",
     "partlyKept": "original kept: some results were already there",
     "combined": "combined with the game it belongs to",

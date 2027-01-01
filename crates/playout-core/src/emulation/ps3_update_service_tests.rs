@@ -1073,3 +1073,34 @@ async fn is_up_to_date_when_the_exes_dev_hdd0_already_holds_the_update() {
     assert!(env.run_calls().is_empty());
     env.settled().await;
 }
+
+/// A game installed in `dev0`, as the ROM scan lists it.
+fn installed_game(env: &Env, dev0: &Path) {
+    let folder = dev0.join("game").join(SERIAL);
+    put(
+        folder.join("PARAM.SFO"),
+        sfo(&[("TITLE_ID", SERIAL), ("APP_VER", "01.00")]),
+    );
+    let mut game = game_json("rom:hdd", "Installed", "ps3", &text(&folder));
+    game["extra"] = serde_json::json!({ "directory": true, "ps3Hdd": true });
+    let game = game_of(game);
+    env.state.games.lock().insert(game.id.clone(), game);
+}
+
+#[tokio::test]
+async fn updates_an_installed_game_only_in_the_hard_drive_rpcs3_uses() {
+    let env = Env::new();
+    let dev0 = env.state.install_dev0.lock().clone();
+    installed_game(&env, &dev0);
+    let result = env.make(|_| {}).update_ps3_game("rom:hdd").await;
+    assert_eq!(result.outcome, Ps3UpdateResultOutcome::Installed);
+    env.settled().await;
+
+    let env = Env::new();
+    installed_game(&env, &env.dir().join("other").join("dev_hdd0"));
+    let result = env.make(|_| {}).update_ps3_game("rom:hdd").await;
+    assert_eq!(result.outcome, Ps3UpdateResultOutcome::Failed);
+    assert!(result.message.contains("hard drive"), "{}", result.message);
+    assert_eq!(env.get_calls(), Vec::<String>::new());
+    assert!(env.run_calls().is_empty());
+}

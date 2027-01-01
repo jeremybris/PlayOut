@@ -94,6 +94,12 @@ const PS3_HDD: RomFilesOptions = RomFilesOptions {
     ps3_hdd: true,
     textures: false,
     updates_dlc: false,
+    ps3_installed: false,
+};
+
+const PS3_INSTALLED: RomFilesOptions = RomFilesOptions {
+    ps3_installed: true,
+    ..PS3_HDD
 };
 
 #[test]
@@ -312,6 +318,7 @@ fn the_host_offers_the_game_its_updates_and_dlc_by_title_id_or_a_similar_name_to
                     ps3_hdd: true,
                     textures: true,
                     updates_dlc: true,
+                    ps3_installed: true,
                 },
             )
             .await;
@@ -336,6 +343,7 @@ fn the_host_offers_the_game_its_updates_and_dlc_by_title_id_or_a_similar_name_to
                     ps3_hdd: true,
                     textures: true,
                     updates_dlc: false,
+                    ps3_installed: true,
                 },
             )
             .await;
@@ -890,5 +898,133 @@ fn an_update_that_cannot_be_fetched_never_fails_the_game_s_download() {
         progress.settled().await;
         assert_has(progress.last().unwrap(), json!({ "state": "done" }));
         assert_eq!(read(under(&c.roms_root, "switch/TotK.xci")), "game");
+    });
+}
+
+const CARS: &str = "PS3 HDD/dev_hdd0/game/NPUA80088";
+
+/// A PS3 game installed in the hard drive of `emu`, as the ROM scan lists it.
+fn installed_game(emu: &Path) -> Game {
+    let folder = under(emu, "Updates and DLC/PS3/dev_hdd0/game/NPUA80088");
+    game(json!({
+        "id": "rom:ps3:cars",
+        "source": "rom",
+        "title": "Cars",
+        "externalId": CARS,
+        "platformId": "ps3",
+        "romPath": text(&folder),
+        "extra": { "directory": true, "ps3Kind": "psn", "ps3Hdd": true },
+        "launch": { "kind": "emulator", "systemId": "ps3", "romPath": text(&folder) }
+    }))
+}
+
+#[test]
+fn the_host_offers_an_installed_ps3_game_with_its_dlc_and_never_half_of_it() {
+    run(async {
+        let emu = temp_dir();
+        let roms = emu.join("roms");
+        std::fs::create_dir_all(&roms).unwrap();
+        let dir = under(&emu, "Updates and DLC/PS3/dev_hdd0/game");
+        write(under(&dir, "NPUA80088/USRDIR/EBOOT.BIN"), "program");
+        write(under(&dir, "NPUA80088DLC/a.edat"), "dlc");
+        let first = host(&emu, &roms, vec![installed_game(&emu)], None).await;
+        let set = first.files("rom:ps3:cars", PS3_INSTALLED).await;
+        let mut listed = paths(&set.files);
+        listed.sort();
+        assert_eq!(
+            listed,
+            [
+                "PS3 HDD/dev_hdd0/game/NPUA80088/USRDIR/EBOOT.BIN",
+                "PS3 HDD/dev_hdd0/game/NPUA80088DLC/a.edat"
+            ]
+        );
+        assert!(first
+            .file("rom:ps3:cars", &format!("{CARS}/USRDIR/EBOOT.BIN"))
+            .await
+            .is_some());
+        // A client too old to list it once it has it is told so, before it downloads all of it.
+        let by = laptop();
+        let older = first.handlers.rom_files(&by, "rom:ps3:cars", PS3_HDD);
+        let refused = older.await.unwrap_err().to_string();
+        assert!(refused.contains("Update PlayOut"), "{refused}");
+        // Its program gone: what is left is not the game.
+        std::fs::remove_file(under(&dir, "NPUA80088/USRDIR/EBOOT.BIN")).unwrap();
+        let second = host(&emu, &roms, vec![installed_game(&emu)], None).await;
+        let answer = second
+            .handlers
+            .rom_files(&laptop(), "rom:ps3:cars", PS3_INSTALLED)
+            .await;
+        assert!(answer.is_err());
+    });
+}
+
+#[test]
+fn a_catch_up_brings_an_installed_ps3_game_s_dlc_and_not_the_game_again() {
+    const DLC: &str = "PS3 HDD/dev_hdd0/game/NPUA80088DLC/a.edat";
+    run(async {
+        let dir = temp_dir();
+        let emu = dir.join("Emulation");
+        let roms = emu.join("roms");
+        let c = client(ClientOptions {
+            offer: vec![offered_game("rom:ps3:cars", "Cars", CARS, "ps3", 1)],
+            files: vec![
+                ("PS3 HDD/dev_hdd0/game/NPUA80088/USRDIR/NEW.BIN", "newer"),
+                (DLC, "dlc"),
+            ],
+            local: vec![installed_game(&emu)],
+            folders: Some((dir, emu, roms)),
+            ..Default::default()
+        })
+        .await;
+        c.s.refreshed().await;
+        until(|| !c.fetched.list().is_empty()).await;
+        later(50).await;
+        assert_eq!(c.fetched.list(), [DLC]);
+    });
+}
+
+#[test]
+fn the_host_offers_an_installed_game_whose_name_is_no_serial() {
+    run(async {
+        let emu = temp_dir();
+        let roms = emu.join("roms");
+        std::fs::create_dir_all(&roms).unwrap();
+        let folder = under(&emu, "Updates and DLC/PS3/dev_hdd0/game/HOMEBREW1X");
+        write(under(&folder, "USRDIR/EBOOT.BIN"), "program");
+        let mut homebrew = installed_game(&emu);
+        homebrew.external_id = "PS3 HDD/dev_hdd0/game/HOMEBREW1X".to_string();
+        homebrew.rom_path = Some(text(&folder));
+        let host = host(&emu, &roms, vec![homebrew], None).await;
+        let set = host.files("rom:ps3:cars", PS3_INSTALLED).await;
+        assert_eq!(
+            paths(&set.files),
+            ["PS3 HDD/dev_hdd0/game/HOMEBREW1X/USRDIR/EBOOT.BIN"]
+        );
+    });
+}
+
+#[test]
+fn a_catch_up_of_a_rom_folder_game_does_not_bring_the_host_s_installed_one() {
+    const DLC: &str = "PS3 HDD/dev_hdd0/game/NPUA80088DLC/a.edat";
+    run(async {
+        let dir = temp_dir();
+        let emu = dir.join("Emulation");
+        let roms = emu.join("roms");
+        let local = rom_game("rom:ps3:mine", "ps3", "NPUA80088.ps3", "Cars", &roms);
+        let c = client(ClientOptions {
+            offer: vec![offered_game("rom:ps3:cars", "Cars", CARS, "ps3", 1)],
+            files: vec![
+                ("PS3 HDD/dev_hdd0/game/NPUA80088/USRDIR/EBOOT.BIN", "game"),
+                (DLC, "dlc"),
+            ],
+            local: vec![local],
+            folders: Some((dir, emu, roms)),
+            ..Default::default()
+        })
+        .await;
+        c.s.refreshed().await;
+        until(|| !c.fetched.list().is_empty()).await;
+        later(50).await;
+        assert_eq!(c.fetched.list(), [DLC]);
     });
 }

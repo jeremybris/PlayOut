@@ -27,6 +27,7 @@ pub type CreateRomProviderOptions = RomProviderDeps;
 #[derive(Default)]
 struct LastScan {
     unknown_folders: Vec<String>,
+    ps3_games_unlisted: bool,
     platforms: Vec<Platform>,
 }
 
@@ -99,7 +100,11 @@ impl RomGameProvider {
             .into_iter()
             .collect();
         // The unknown folders are kept before the platforms are asked for, as in TS (a failure there leaves them).
-        self.last.lock().unknown_folders = result.unknown_folders;
+        {
+            let mut last = self.last.lock();
+            last.unknown_folders = result.unknown_folders;
+            last.ps3_games_unlisted = result.ps3_games_unlisted;
+        }
         let platforms = self.emulation.platforms_for_systems(&system_ids);
         self.last.lock().platforms = platforms;
         Ok(result.games)
@@ -137,5 +142,9 @@ impl GameProvider for RomGameProvider {
 impl RomProvider for RomGameProvider {
     fn last_unknown_folders(&self) -> Vec<String> {
         RomGameProvider::last_unknown_folders(self)
+    }
+
+    fn ps3_games_unlisted(&self) -> bool {
+        self.last.lock().ps3_games_unlisted
     }
 }

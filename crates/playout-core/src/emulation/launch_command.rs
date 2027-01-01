@@ -1024,7 +1024,7 @@ fn rpcs3_target_boxed(
                 reason: "serial file".to_string(),
             };
         }
-        let reason = if ext == ".iso" {
+        let reason = if ext == ".iso" || ext == ".chd" {
             "disc image"
         } else {
             "game file"
@@ -1043,7 +1043,7 @@ static RPCS3_GAMEID_ARG: LazyLock<Regex> =
     LazyLock::new(|| re(r"(?i)%RPCS3_GAMEID%:([A-Z]{4}[0-9]{5})"));
 /// Files RPCS3 boots directly.
 static RPCS3_BOOT_FILE: LazyLock<Regex> =
-    LazyLock::new(|| re(r"(?i)(^eboot\.bin|\.iso|\.self|\.elf)$"));
+    LazyLock::new(|| re(r"(?i)(^eboot\.bin|\.iso|\.chd|\.self|\.elf)$"));
 
 /// The serial of the first `%RPCS3_GAMEID%:<serial>` not followed by another digit.
 fn rpcs3_game_id_arg(args: &str) -> Option<String> {

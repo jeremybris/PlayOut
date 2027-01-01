@@ -375,7 +375,7 @@ fn out_of_range() -> io::Error {
 }
 
 /// The file's ReadAt. The file closes when the last copy of it is dropped.
-async fn file_reader(path: &Path) -> io::Result<ReadAt> {
+pub(crate) async fn file_reader(path: &Path) -> io::Result<ReadAt> {
     let handle = Arc::new(tokio::sync::Mutex::new(tokio::fs::File::open(path).await?));
     let reader: ReadAt = Arc::new(
         move |offset: u64, length: usize| -> BoxFuture<'static, io::Result<Vec<u8>>> {
@@ -834,6 +834,11 @@ impl ChdImage {
             },
         )
     }
+}
+
+/// A CHD's decompressed image as a plain ReadAt, read through `read_chd`. What cannot be read comes back empty.
+pub(crate) fn chd_file_reader(path: &Path, read_chd: ChdReader) -> ReadAt {
+    ChdImage::new(path, read_chd, ReadState::default()).read_at()
 }
 
 static DREAMCAST_ID: LazyLock<Regex> =

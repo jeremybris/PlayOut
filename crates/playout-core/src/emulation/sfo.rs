@@ -21,8 +21,8 @@ fn is_js_whitespace(c: char) -> bool {
     c == '\u{FEFF}' || (c.is_whitespace() && c != '\u{0085}')
 }
 
-/// A text value of a PARAM.SFO (the PS3's game info file) by key (TITLE_ID, APP_VER, ...); None when absent.
-pub fn sfo_string(data: &[u8], key: &str) -> Option<String> {
+/// The bytes of a PARAM.SFO's (the PS3's game info file) value of `key`; None when absent.
+fn sfo_value<'a>(data: &'a [u8], key: &str) -> Option<&'a [u8]> {
     if data.len() < 20 || data[..4] != [0x00, 0x50, 0x53, 0x46] {
         return None;
     }
@@ -47,14 +47,32 @@ pub fn sfo_string(data: &[u8], key: &str) -> Option<String> {
         if end > data.len() {
             return None;
         }
-        let text = latin1(&data[start..end]);
-        return Some(
-            text.trim_end_matches('\0')
-                .trim_matches(is_js_whitespace)
-                .to_string(),
-        );
+        return Some(&data[start..end]);
     }
     None
+}
+
+/// A text value of a PARAM.SFO by key (TITLE_ID, APP_VER, ...); None when absent.
+pub fn sfo_string(data: &[u8], key: &str) -> Option<String> {
+    let text = latin1(sfo_value(data, key)?);
+    Some(
+        text.trim_end_matches('\0')
+            .trim_matches(is_js_whitespace)
+            .to_string(),
+    )
+}
+
+/// The game's name in a PARAM.SFO (TITLE, which is UTF-8 and may be on several lines), on one line; None when it has
+/// none.
+pub fn sfo_title(data: &[u8]) -> Option<String> {
+    let value = sfo_value(data, "TITLE")?;
+    let text = value.split(|b| *b == 0).next().unwrap_or_default();
+    let title = String::from_utf8_lossy(text)
+        .split(|c: char| is_js_whitespace(c) || c.is_control())
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    (!title.is_empty()).then_some(title)
 }
 
 /// A PARAM.SFO file's value of `key` (64 KB at most); None when unreadable or absent.

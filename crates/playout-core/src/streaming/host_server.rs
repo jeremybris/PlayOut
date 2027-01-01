@@ -248,6 +248,9 @@ pub struct RomFilesOptions {
     /// The client takes a Switch / Xbox 360 game's updates and DLC ('Updates and DLC/Switch/...',
     /// `?with=updates-dlc`, PlayOut 0.9.98 and later); an older client would put them inside its ROM folder too.
     pub updates_dlc: bool,
+    /// The client lists the PS3 games installed in its PS3 HDD (`?with=ps3-installed`, PlayOut 0.9.141 and later): it can
+    /// take a whole one. An older client would download it and never show it.
+    pub ps3_installed: bool,
 }
 
 /// The answer of [`HostHandlers::review_scores`].

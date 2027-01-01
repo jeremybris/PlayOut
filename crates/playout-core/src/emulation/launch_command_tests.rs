@@ -1183,7 +1183,8 @@ async fn passes_an_iso_an_eboot_bin_and_a_large_ps3_file_as_the_file() {
     let iso = touch(&f.rom(&["ps3", "Game (USA).iso"]), "x");
     let eboot = touch(&f.rom(&["ps3", "Game", "USRDIR", "EBOOT.BIN"]), "x");
     let big = touch(&f.rom(&["ps3", "Big.ps3"]), &"x".repeat(5000));
-    for file in [&iso, &eboot, &big] {
+    let chd = touch(&f.rom(&["ps3", "Game (USA).chd"]), "x");
+    for file in [&iso, &chd, &eboot, &big] {
         let (result, _) = run_ps3(&f, file, None).await;
         assert_eq!(resolved(result).args, no_gui(file));
     }

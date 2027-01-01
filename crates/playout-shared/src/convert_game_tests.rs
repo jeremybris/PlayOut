@@ -194,6 +194,9 @@ fn a_ps3_disc_folder_becomes_an_iso_a_psn_folder_a_package_and_an_unknown_folder
     assert!(!folder(Some("disc")).iter().any(|l| l.ends_with("->PKG")));
     assert!(!folder(Some("psn")).iter().any(|l| l.ends_with("->ISO")));
     assert!(folder(None).is_empty());
+    // One installed in RPCS3's hard drive stays as it is.
+    let installed = json!({ "directory": true, "ps3Kind": "psn", "ps3Hdd": true });
+    assert!(labels(&rom("ps3", "D:/dev_hdd0/game/NPUA80088", Some(installed))).is_empty());
 }
 
 #[test]

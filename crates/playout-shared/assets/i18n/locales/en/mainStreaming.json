@@ -128,6 +128,7 @@
     "gone": "This ROM is no longer on this PC",
     "tooManyFiles": "This ROM folder holds too many files to download",
     "noFiles": "This ROM has no files that can be downloaded",
+    "updateClient": "Update PlayOut on the PC you are downloading to: its version cannot list {title} once it is installed",
     "fileGone": "This ROM file is no longer on this PC"
   },
   "client": {

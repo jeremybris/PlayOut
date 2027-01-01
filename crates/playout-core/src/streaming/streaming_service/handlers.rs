@@ -282,6 +282,11 @@ impl HostHandlers for Handlers {
         let Some((game, roms_root)) = inner.sendable_rom(ctx, game_id) else {
             return Ok(None);
         };
+        // An older client would download all of it, and then not list it.
+        if is_installed_ps3_game(&game) && !options.ps3_installed {
+            let text = tr!("mainStreaming.rom.updateClient", "title" => display_title(&game));
+            return Err(SyncRefused::new(404, FILES_GONE, Some(text)).into());
+        }
         // Before the list kept from a moment ago is used: its files may be out of reach by now.
         inner.files_in_reach(&game, &roms_root).await?;
         match inner.rom_set(&game, &roms_root).await {

@@ -69,6 +69,8 @@ pub struct EsdeImportUpdate {
 pub struct ScanRomsResult {
     pub games: Vec<ScannedGame>,
     pub unknown_folders: Vec<String>,
+    /// The games installed in RPCS3's hard drive could not be listed: none of them is in `games`, none of them is gone.
+    pub ps3_games_unlisted: bool,
 }
 
 /// What `EmulationService::import_esde` answers (inline in TS).

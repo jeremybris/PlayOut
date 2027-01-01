@@ -13,6 +13,7 @@ const TEXTURES: RomFilesOptions = RomFilesOptions {
     ps3_hdd: false,
     textures: true,
     updates_dlc: false,
+    ps3_installed: false,
 };
 
 // --- the host ----------------------------------------------------------------------------------------------------------

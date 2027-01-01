@@ -92,6 +92,10 @@ pub trait ManualProvider: GameProvider {
 pub trait RomProvider: GameProvider {
     /// ROM-root subfolders that matched no known system in the last scan.
     fn last_unknown_folders(&self) -> Vec<String>;
+    /// The last scan could not list the games installed in RPCS3's hard drive: they are not missing.
+    fn ps3_games_unlisted(&self) -> bool {
+        false
+    }
 }
 
 /// Every provider of the app, and the two that have more than the common contract.

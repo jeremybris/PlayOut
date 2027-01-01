@@ -49,6 +49,12 @@ pub fn game_folder_of(game: &Game) -> Option<String> {
     if game.source == SourceId::Rom {
         let removed = || game.rom_removed.as_ref().map(|r| r.rom_path.as_str());
         let mut folder = game.rom_path.as_deref().or_else(removed)?;
+        // A game installed in RPCS3's hard drive: dev_hdd0's game folder.
+        let installed = game.extra.as_ref().and_then(|extra| extra.get("ps3Hdd"));
+        if installed == Some(&serde_json::Value::Bool(true)) {
+            let parent = parent_of(folder);
+            return (!parent.is_empty()).then(|| parent.to_string());
+        }
         // external_id is the path below the ROMs folder ("xbox360/Halo/default.xex"): its first part is the system's
         // folder.
         let depth = game

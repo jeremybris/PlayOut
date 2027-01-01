@@ -3056,3 +3056,51 @@ fn is_under_compares_resolved_paths_case_insensitively() {
         &["C:\\Program Files", "C:\\Program Files (x86)"]
     ));
 }
+
+#[tokio::test]
+async fn says_when_configuring_rpcs3_brought_or_moved_installed_games_and_only_then() {
+    use crate::emulation::ps3_hdd::ps3_hdd_dir;
+    use crate::emulation::ps3_installed::ps3_game_dir;
+    use crate::emulation::ps3_installed_tests::install;
+    let fx = Fx::new();
+    let rpcs3 = put_exe(&fx.root(), "RPCS3", "rpcs3.exe");
+    fx.write_manifest(
+        json!({
+            "completed": true,
+            "configuredFor": text(fx.data_dir()),
+            "installed": { "RPCS3": installed("1.0", &rpcs3) }
+        }),
+        &fx.root(),
+    );
+    let moved = Arc::new(AtomicUsize::new(0));
+    // Each start has a newer configurator; only the first one's run finds a game to bring in.
+    for version in [2, 3] {
+        let (mut modules, _) = fake_modules(None);
+        modules.configure_emulator = Some(Arc::new(|_id: String, ctx| {
+            install(
+                &ps3_game_dir(ps3_hdd_dir(&ctx.data_dir)),
+                "NPUA80088",
+                "HG",
+                "Cars",
+            );
+            async { Ok(()) }.boxed()
+        }));
+        let made = fx.make(modules, FakeSettings::new(), |d| {
+            let source = fixed("https://example.test/rpcs3.zip", "1.0", "x", "rpcs3.zip");
+            d.catalog = Some(vec![spec("RPCS3", "RPCS3", "rpcs3.exe", source)]);
+            d.configure_version_of = Some(Arc::new(move |_: &str| version));
+            d.run = Some(tasklist_runner(Arc::default()));
+            let moved = moved.clone();
+            d.on_ps3_games_moved = Some(Arc::new(move || {
+                moved.fetch_add(1, Ordering::SeqCst);
+            }));
+        });
+        made.service.startup().await;
+        drop(made.service.dispose());
+        assert_eq!(
+            fx.read_manifest().await["configured"]["RPCS3"],
+            json!(version)
+        );
+        assert_eq!(moved.load(Ordering::SeqCst), 1);
+    }
+}

@@ -337,6 +337,10 @@ pub(crate) const ALIASES: &[(&str, &[&str])] = &[
     ("zxspectrum", &["spectrum", "zx-spectrum", "speccy"]),
 ];
 
+/// Extensions a system's emulator plays that ES-DE does not list for it, added after ES-DE's own. RPCS3 boots CHD
+/// images since December 2026.
+pub(crate) const EXTRA_EXTENSIONS: &[(&str, &[&str])] = &[("ps3", &[".chd"])];
+
 /// Extensions for which ES-DE users conventionally model a game as a directory ("directories interpreted as files").
 /// This table documents those conventions for the UI and the launcher; it is not the only directory rule. Like
 /// ES-DE's populateFolder, the ROM scanner treats any directory whose name ends in one of the system's extensions

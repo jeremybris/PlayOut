@@ -75,6 +75,7 @@ use super::types::{
     Runner, RunnerOptions, RuntimeId, SetupManifest, SourceSpec,
 };
 use crate::emulation::emulation_dir::emulation_dir_of;
+use crate::emulation::ps3_installed::installed_ps3_paths;
 use crate::i18n::t_main;
 use crate::logger::Logger;
 use crate::store::settings_store::SettingsStore;
@@ -313,6 +314,8 @@ pub struct EmulatorSetupDeps {
     pub log: Logger,
     /// Called after a run installed at least one emulator (the emulator resolver drops its cache).
     pub on_installed: Option<Arc<dyn Fn() + Send + Sync>>,
+    /// Called after configuring RPCS3 moved its hard drive or brought games into it (the library lists them by path).
+    pub on_ps3_games_moved: Option<Arc<dyn Fn() + Send + Sync>>,
     /// The emulators to set up (tests); defaults to EMULATOR_CATALOG.
     pub catalog: Option<Vec<EmulatorSpec>>,
     pub fetch: Option<Fetch>,
@@ -375,6 +378,7 @@ impl EmulatorSetupDeps {
             emit,
             log,
             on_installed: None,
+            on_ps3_games_moved: None,
             catalog: None,
             fetch: None,
             run: None,
@@ -1212,6 +1216,7 @@ struct Inner {
     emit_fn: Arc<dyn Fn(EmulatorSetupProgress) + Send + Sync>,
     log: Logger,
     on_installed: Option<Arc<dyn Fn() + Send + Sync>>,
+    on_ps3_games_moved: Option<Arc<dyn Fn() + Send + Sync>>,
     catalog: Catalog,
     /// id -> its place in the catalog.
     spec_index: HashMap<String, usize>,
@@ -3398,7 +3403,17 @@ impl Inner {
             st.configuring.insert(id.to_string(), (token, running));
             token
         };
+        let on_moved = self.on_ps3_games_moved.as_ref().filter(|_| id == "RPCS3");
+        let before = match on_moved {
+            Some(_) => installed_ps3_paths(&ctx.data_dir).await,
+            None => Vec::new(),
+        };
         let configured = self.m.configure_emulator(id, ctx).await;
+        if let Some(on_moved) = on_moved {
+            if installed_ps3_paths(&ctx.data_dir).await != before {
+                on_moved();
+            }
+        }
         let version = (self.version_of)(id);
         {
             let mut st = self.st();
@@ -4114,6 +4129,7 @@ pub fn create_emulator_setup_service(deps: EmulatorSetupDeps) -> EmulatorSetupSe
         emit_fn: deps.emit,
         log,
         on_installed: deps.on_installed,
+        on_ps3_games_moved: deps.on_ps3_games_moved,
         catalog,
         spec_index,
         m: deps.modules.unwrap_or_default(),

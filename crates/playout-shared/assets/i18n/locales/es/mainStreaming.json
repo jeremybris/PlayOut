@@ -128,6 +128,7 @@
     "gone": "Esta ROM ya no está en este PC",
     "tooManyFiles": "Esta carpeta de ROM tiene demasiados archivos para descargar",
     "noFiles": "Esta ROM no tiene archivos que se puedan descargar",
+    "updateClient": "Actualiza PlayOut en el PC al que lo descargas: su versión no puede mostrar {title} una vez instalado",
     "fileGone": "Este archivo de ROM ya no está en este PC"
   },
   "client": {

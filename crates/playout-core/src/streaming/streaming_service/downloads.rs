@@ -606,6 +606,13 @@ impl Inner {
             self.deps.scan.run(Some(vec![SourceId::Rom])).await?;
             local = find();
         }
+        // An installed PS3 game gets no card of its own where a game of the ROM folder (a .ps3 file) starts it.
+        if local.is_none() {
+            if let Some(root) = self.emulation_root() {
+                let hdd = active_ps3_hdd_dir(&root).await;
+                local = game_standing_for(&job.external_id, &hdd, &library.games()).await;
+            }
+        }
         let Some(local) = local else {
             let text = tr!("mainStreaming.download.notScanned", "title" => &job.title);
             self.report_download(

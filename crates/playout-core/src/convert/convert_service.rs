@@ -49,6 +49,7 @@ use super::requirements::{
 };
 use super::sources::{m3u_files, source_files};
 use super::xbox_helper::{helper_output, helper_present, spawn_helper, HelperRun, PARTIAL_MARKER};
+use crate::emulation::ps3_hdd::ps3_disc_encrypted;
 
 // ---------------------------------------------------------------------------------------------------------------
 // The dependencies
@@ -1144,7 +1145,16 @@ impl Inner {
         if direction.god_package == Some(true) {
             return self.god_one(item, direction, to, args, exe, signal).await;
         }
-        let final_dir = dirname(&item.lock().path);
+        let path = item.lock().path.clone();
+        if to.exts.iter().any(|ext| ext == ".chd") && ps3_disc_encrypted(&path).await {
+            settle(
+                item,
+                ConvertItemState::Failed,
+                Some(t("mainConvert.detail.ps3Encrypted")),
+            );
+            return Ok(None);
+        }
+        let final_dir = dirname(&path);
         self.steps_one(item, direction, to, args, exe, signal, &final_dir)
             .await
     }
@@ -1905,7 +1915,9 @@ impl Inner {
             .keep_original
             .get(&item_key(item))
             .cloned();
-        let keep = kept_original.or_else(|| self.keep_reason(direction, detail.as_deref()));
+        let keep = kept_original
+            .or_else(|| self.keep_reason(direction, detail.as_deref()))
+            .or_else(|| in_dev_hdd0(&path).then(|| t("mainConvert.detail.ps3InstalledKept")));
         if let Some(keep) = keep {
             item.lock().detail = Some(
                 format!("{} ({keep})", detail.unwrap_or_default())
@@ -2243,6 +2255,12 @@ impl Inner {
         }
         self.emit();
     }
+}
+
+/// A path in a PS3 hard drive: RPCS3's own, where what it installed must stay.
+fn in_dev_hdd0(path: &str) -> bool {
+    path.split(['\\', '/'])
+        .any(|part| part.eq_ignore_ascii_case("dev_hdd0"))
 }
 
 /// Settings › Convert's runs (see the module's comment).

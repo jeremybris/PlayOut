@@ -24,6 +24,7 @@
     "serverUnreachable": "Sony's update server could not be reached ({error})",
     "noUpdatesForGame": "Sony lists no updates for this game",
     "rpcs3Open": "RPCS3 is open: close it to install the update",
+    "otherHardDrive": "{title} is not in the hard drive folder RPCS3 uses, so its updates cannot be installed",
     "rpcs3Missing": "RPCS3 is not installed (Settings › Emulators)",
     "rpcs3Opened": "RPCS3 was opened meanwhile",
     "installFailed": "The update {version} of {title} could not be installed: {error}",

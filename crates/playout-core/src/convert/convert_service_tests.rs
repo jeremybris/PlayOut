@@ -987,3 +987,61 @@ async fn a_path_with_forward_slashes_gets_a_normalized_result() {
     assert_eq!(done.items[0].state, ConvertItemState::Done);
     assert_eq!(done.items[0].output, Some(out));
 }
+
+#[tokio::test]
+async fn a_ps3_disc_becomes_a_chd_only_once_it_is_decrypted() {
+    use crate::emulation::ps3_installed_tests::iso_with_program;
+    for (program, state) in [
+        (b"\x91\x02\x7a\x5e".as_slice(), ConvertItemState::Failed),
+        (b"SCE\0".as_slice(), ConvertItemState::Done),
+    ] {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        let iso = join(tmp.path(), &["Game.iso"]);
+        std::fs::write(&iso, iso_with_program(program)).expect("write");
+        let fake = ok_converter();
+        let h = Harness::new(
+            tmp.path(),
+            Options {
+                run: Some(fake.run),
+                ..Default::default()
+            },
+        );
+        h.service
+            .start(request("ps3", "ps3-iso-chd", false, &[&iso]))
+            .await
+            .expect("started");
+        let status = h.finished().await;
+        assert_eq!(status.items[0].state, state);
+        let done = state == ConvertItemState::Done;
+        // Refused: the disc stays, and no converter ran.
+        assert_eq!(h.trashed.lock().len(), usize::from(done));
+        assert_eq!(fake.calls.lock().len(), usize::from(done));
+        if !done {
+            let detail = status.items[0].detail.clone().unwrap_or_default();
+            assert!(detail.contains("encrypted"), "{detail}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn keeps_the_original_in_rpcs3s_hard_drive() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let game = tmp.path().join("dev_hdd0").join("game").join("NPUA80088");
+    std::fs::create_dir_all(game.join("USRDIR")).expect("mkdir");
+    let iso = join(&game, &["Extra.iso"]);
+    std::fs::write(&iso, "x").expect("write");
+    let h = Harness::new(
+        tmp.path(),
+        Options {
+            run: Some(ok_converter().run),
+            ..Default::default()
+        },
+    );
+    h.service
+        .start(request("ps3", "ps3-iso-chd", false, &[&iso]))
+        .await
+        .expect("started");
+    let status = h.finished().await;
+    assert_eq!(status.items[0].state, ConvertItemState::Done);
+    assert!(h.trashed.lock().is_empty());
+}

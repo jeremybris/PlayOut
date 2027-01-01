@@ -26,6 +26,7 @@ use serde_json::Value;
 use tracing::error;
 
 use crate::convert::god::locale_compare;
+use crate::emulation::ps3_installed::PS3_HDD_EXTRA;
 use crate::events::EventBus;
 use crate::game_database::files::date_parse_ms;
 use crate::i18n::t_main;
@@ -1370,7 +1371,7 @@ impl LibraryService {
             // Convert would still offer folder conversions. The rescan that follows a conversion sets them again for a
             // result that is a folder (it merges what it finds into the record).
             if let Some(extra) = moved.extra.as_mut() {
-                for key in ["directory", "ps3Kind", "gameFolder"] {
+                for key in ["directory", "ps3Kind", PS3_HDD_EXTRA, "gameFolder"] {
                     extra.shift_remove(key);
                 }
             }

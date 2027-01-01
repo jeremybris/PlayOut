@@ -1349,11 +1349,11 @@ impl HostConnection for PinnedHostConnection {
     }
 
     async fn rom_files(&self, game_id: &str) -> anyhow::Result<RomFileList> {
-        // ?with=ps3-hdd,textures,updates-dlc: this PlayOut puts a PS3 game's updates and DLC in its own PS3 HDD, a
+        // ?with=ps3-hdd,textures,updates-dlc,ps3-installed: this PlayOut puts a PS3 game's updates and DLC in its own PS3 HDD, a
         // game's texture packs in its own texturepacks, and a Switch / Xbox 360 game's updates and DLC in its own
-        // Updates and DLC (an older host ignores what it does not know).
+        // Updates and DLC, and lists the PS3 games installed in its PS3 HDD (an older host ignores what it does not know).
         let path = format!(
-            "/v1/rom/{}/files?with=ps3-hdd,textures,updates-dlc",
+            "/v1/rom/{}/files?with=ps3-hdd,textures,updates-dlc,ps3-installed",
             id(game_id)
         );
         typed(self.get(&path).await?)

@@ -6522,7 +6522,8 @@
         ".iso",
         ".lnk",
         ".ps3",
-        ".ps3dir"
+        ".ps3dir",
+        ".chd"
       ],
       "platformKey": "ps3",
       "manufacturer": "Sony",

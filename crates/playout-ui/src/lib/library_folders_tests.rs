@@ -49,6 +49,17 @@ fn is_a_store_games_library_folder_a_roms_system_folder() {
         .as_deref(),
         Some("C:\\Program Files (x86)\\Steam\\steamapps\\common")
     );
+    // A PS3 game installed in RPCS3's hard drive: the folder that holds such games.
+    assert_eq!(
+        folder(json!({
+            "source": "rom",
+            "externalId": "PS3 HDD/dev_hdd0/game/NPUA80088",
+            "romPath": "D:\\Emulation\\Updates and DLC\\PS3\\dev_hdd0\\game\\NPUA80088",
+            "extra": { "ps3Hdd": true }
+        }))
+        .as_deref(),
+        Some("D:\\Emulation\\Updates and DLC\\PS3\\dev_hdd0\\game")
+    );
     // An Xbox app game: <Game>\Content; its library is XboxGames.
     assert_eq!(
         folder(json!({ "source": "xbox", "installDir": "C:\\XboxGames\\Forza\\Content" }))

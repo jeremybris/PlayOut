@@ -79,7 +79,7 @@ use crate::convert::auto_trim::{
 use crate::convert::convert_service::{create_convert_service, ConvertService, ConvertServiceDeps};
 use crate::convert::xbox_helper::{chd_read, sweep_partials, HELPER_EXE};
 use crate::diag_log::{create_diag_log, DiagLog};
-use crate::emulation::disc_id::ChdSlice;
+use crate::emulation::disc_id::{ChdReader, ChdSlice};
 use crate::emulation::emulation_dir::{
     emulation_dir_of, ensure_default_emulation_dir, keep_roms_root_in_sync,
     set_documents_on_first_start, EnsureEmulationDirDeps, RomsRootSyncDeps,
@@ -94,6 +94,7 @@ use crate::emulation::emulation_move_service::{
 };
 use crate::emulation::generated_folders::{generate_folders_at, GeneratedFolderKind};
 use crate::emulation::launch_command::launches_with;
+use crate::emulation::ps3_hdd::set_ps3_chd_reader;
 use crate::emulation::ps3_update_service::{
     create_ps3_update_service, Ps3UpdateService, Ps3UpdateServiceDeps,
 };
@@ -1555,6 +1556,7 @@ pub async fn start(cli: CliOptions) -> anyhow::Result<Option<Arc<App>>> {
     }
     let previous_exe_dirs = install_move.rebase_from.clone();
     let emulation_late: Late<Arc<EmulationServiceWithCache>> = Late::new();
+    let scan_late: Late<Arc<ScanService>> = Late::new();
     let launcher_ref: Late<Arc<Launcher>> = Late::new();
     let emulator_setup = Arc::new(create_emulator_setup_service(EmulatorSetupDeps {
         settings: settings.clone(),
@@ -1569,6 +1571,17 @@ pub async fn start(cli: CliOptions) -> anyhow::Result<Option<Arc<App>>> {
             if let Some(emulation) = emulation_late.get() {
                 emulation.invalidate_emulators();
             }
+        }))),
+        on_ps3_games_moved: Some(cl!(scan_late => Arc::new(move || {
+            let Some(scan) = scan_late.get() else {
+                return;
+            };
+            detach(async move {
+                // The first run may join a scan that looked before the games were moved.
+                for _ in 0..2 {
+                    let _ = scan.run(Some(vec![SourceId::Rom]), None).await;
+                }
+            });
         }))),
         // The PCSX2 game list pre-warm: the library's PS2 games that start in PCSX2 (standalone), never while a
         // game runs.
@@ -1967,6 +1980,7 @@ pub async fn start(cli: CliOptions) -> anyhow::Result<Option<Arc<App>>> {
         log: create_logger("scan"),
         is_directory: None,
     }));
+    scan_late.set(scan.clone());
     let system = Arc::new(create_system_service(SystemServiceOptions::new(
         create_logger("system"),
     )));
@@ -2586,6 +2600,18 @@ pub async fn start(cli: CliOptions) -> anyhow::Result<Option<Arc<App>>> {
     // Set once the favourites list's service exists (further down); the streaming service only calls it later.
     let favorites_backup_ref: Late<Arc<FavoritesBackup>> = Late::new();
     let exe_text = text(&host.exe_path());
+    // CHD images are read through the Xbox helper's `read`: a game's serial, for its texture packs and a PS3 game's
+    // updates and DLC.
+    let read_chd: ChdReader = cl!(xbox_helper => Arc::new(move |path: PathBuf, offset: u64, length: u64| {
+        let xbox_helper = xbox_helper.clone();
+        async move {
+            Ok(chd_read(&xbox_helper, &path, offset, length, None, None)
+                .await
+                .map(ChdSlice::from))
+        }
+        .boxed()
+    }));
+    set_ps3_chd_reader(read_chd.clone());
     let streaming = Arc::new(create_streaming_service(StreamingServiceDeps {
         settings: settings.clone(),
         library: library.clone(),
@@ -2737,18 +2763,7 @@ pub async fn start(cli: CliOptions) -> anyhow::Result<Option<Arc<App>>> {
                 }
             }
         ))),
-        // A CHD game's serial (for its texture packs) is read through the Xbox helper's `read`.
-        read_chd: Some(
-            cl!(xbox_helper => Arc::new(move |path: PathBuf, offset: u64, length: u64| {
-                let xbox_helper = xbox_helper.clone();
-                async move {
-                    Ok(chd_read(&xbox_helper, &path, offset, length, None, None)
-                        .await
-                        .map(ChdSlice::from))
-                }
-                .boxed()
-            })),
-        ),
+        read_chd: Some(read_chd),
         // A game this PC shares with a host gets what it lacks from the host's copy: no internet lookup for it.
         import_from_host: Some(cl!(library, image_cache => Arc::new(
             move |game_id: &str, update: ImportFromHostUpdate| {

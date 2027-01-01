@@ -1086,7 +1086,7 @@ pub struct GameConversionGame {
     pub rom_removed: bool,
     /// A paired host's game (Game.remote is set).
     pub remote: bool,
-    /// Provider-specific extras (`gameFolder`, `directory`, `ps3Kind` are read).
+    /// Provider-specific extras (`gameFolder`, `directory`, `ps3Kind`, `ps3Hdd` are read).
     pub extra: Option<IndexMap<String, Value>>,
 }
 
@@ -1190,6 +1190,10 @@ pub fn conversions_for_game(
         .map(|e| e.to_lowercase())
         .collect();
     let extra = |key: &str| game.extra.as_ref().and_then(|extra| extra.get(key));
+    // A game installed in RPCS3's hard drive: RPCS3 plays it from there, and only from there.
+    if extra("ps3Hdd") == Some(&Value::Bool(true)) {
+        return Vec::new();
+    }
     let game_folder: Option<&str> = extra("gameFolder").and_then(Value::as_str);
     // `!!gameFolder`: an empty string does not make the game a folder (it is still the path, as `??` keeps it).
     let is_folder = game_folder.is_some_and(|folder| !folder.is_empty())

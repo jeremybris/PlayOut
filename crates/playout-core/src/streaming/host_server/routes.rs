@@ -340,6 +340,7 @@ impl Call<'_> {
                     ps3_hdd: takes("ps3-hdd"),
                     textures: takes("textures"),
                     updates_dlc: takes("updates-dlc"),
+                    ps3_installed: takes("ps3-installed"),
                 };
                 match handlers.rom_files(ctx, game_id, options).await? {
                     Some(list) => self.json(200, &list),

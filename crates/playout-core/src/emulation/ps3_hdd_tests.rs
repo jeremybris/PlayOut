@@ -77,14 +77,14 @@ fn latin1(text: &str) -> Vec<u8> {
 }
 
 /// A PARAM.SFO with these string entries (format 0x0204, utf8 with a trailing null).
-fn sfo(entries: &[(&str, &str)]) -> Vec<u8> {
+pub(super) fn sfo(entries: &[(&str, &str)]) -> Vec<u8> {
     let key_table: Vec<u8> = entries
         .iter()
         .flat_map(|(k, _)| latin1(&format!("{k}\0")))
         .collect();
     let values: Vec<Vec<u8>> = entries
         .iter()
-        .map(|(_, v)| latin1(&format!("{v}\0")))
+        .map(|(_, v)| format!("{v}\0").into_bytes())
         .collect();
     let index_size = 16 * entries.len();
     let key_start = 20 + index_size;
@@ -134,7 +134,7 @@ fn record(img: &mut [u8], at: usize, name: &str, lba: u32, size: u32, dir_flag: 
 }
 
 /// An ISO 9660 image holding PS3_GAME/PARAM.SFO (and the PS3 disc header when `header` is given).
-fn iso(param: Option<&[u8]>, header: Option<&str>) -> Vec<u8> {
+pub(super) fn iso(param: Option<&[u8]>, header: Option<&str>) -> Vec<u8> {
     let mut img = vec![0u8; S * 24];
     if let Some(header) = header {
         img[S..S + 12].copy_from_slice(b"PlayStation3");
