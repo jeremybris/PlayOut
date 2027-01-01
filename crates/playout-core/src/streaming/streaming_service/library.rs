@@ -26,6 +26,8 @@ pub(super) struct UpdatesMemory {
 enum UpdatesOutcome {
     Done,
     Failed,
+    /// The host cannot reach its games' files yet: nothing is recorded, a later refresh looks again.
+    NotReady,
     Stopped,
 }
 
@@ -599,7 +601,10 @@ impl Inner {
         }
         let inner = self.clone();
         st.updates_run = Some(self.share_done(async move {
-            if catch_panic_async(inner.run_missing_updates()).await.is_err() {
+            if catch_panic_async(inner.run_missing_updates())
+                .await
+                .is_err()
+            {
                 inner
                     .log
                     .warn("updates and DLC from the hosts: the look for them broke off");
@@ -616,6 +621,8 @@ impl Inner {
         };
         self.load_updates_memory().await;
         let mut checks = 0;
+        // Hosts that said their ROM folder is not there yet: their other games are left for a later refresh.
+        let mut not_ready: HashSet<String> = HashSet::new();
         let remote = self.state().remote.clone();
         for (game_id, infos) in &remote.also_on_host {
             let held = {
@@ -643,9 +650,11 @@ impl Inner {
                 continue;
             };
             let there = format!("rom:{system_id}:");
-            let info = infos
-                .iter()
-                .find(|i| self.is_online(&i.host_id) && i.host_game_id.starts_with(&there));
+            let info = infos.iter().find(|i| {
+                self.is_online(&i.host_id)
+                    && !not_ready.contains(&i.host_id)
+                    && i.host_game_id.starts_with(&there)
+            });
             let Some(info) = info else {
                 continue;
             };
@@ -675,6 +684,10 @@ impl Inner {
             let at = match outcome {
                 // Stopped (a download started, the game is being deleted): not recorded, so it is checked again later.
                 UpdatesOutcome::Stopped => return,
+                UpdatesOutcome::NotReady => {
+                    not_ready.insert(info.host_id.clone());
+                    continue;
+                }
                 UpdatesOutcome::Done => self.now(),
                 UpdatesOutcome::Failed => self.now() - UPDATES_CHECK_MS + UPDATES_RETRY_MS,
             };
@@ -719,11 +732,17 @@ impl Inner {
                     h.name,
                     message(&err)
                 ));
-                // A host gone offline is retried quietly; anything else (no room, a refused file) is shown once.
-                let show = !is_host_unreachable(&err) && {
-                    let mut st = self.state();
-                    !st.disposed && st.updates_failure_shown.insert(mine.id.clone())
-                };
+                // A host gone offline, or whose files are not there yet, is asked again quietly; anything else (no room,
+                // a refused file) is shown once. Nor is a game gone from the host any news for the copy here.
+                let waits = not_ready_of(&err);
+                if waits == Some(NotReady::Host) {
+                    return UpdatesOutcome::NotReady;
+                }
+                let show =
+                    !is_host_unreachable(&err) && waits.is_none() && !is_gone_there(&err) && {
+                        let mut st = self.state();
+                        !st.disposed && st.updates_failure_shown.insert(mine.id.clone())
+                    };
                 if show {
                     self.emit_updates(&title, h, 0, 0, Some(message(&err)));
                 }
@@ -760,7 +779,7 @@ impl Inner {
         roms_root: &Path,
     ) -> anyhow::Result<UpdatesOutcome> {
         let (conn, _) = self.reach(h).await?;
-        let list = conn.rom_files(host_game_id).await?;
+        let list = conn.rom_files(host_game_id).await.map_err(listing_error)?;
         if run.ac.is_cancelled() {
             return Ok(UpdatesOutcome::Stopped);
         }

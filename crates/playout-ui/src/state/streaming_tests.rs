@@ -345,15 +345,15 @@ fn keeps_a_paused_download_quietly_while_its_game_is_queued_and_drops_it_once_th
 }
 
 #[test]
-fn says_a_host_that_went_offline_mid_download_is_waited_for_not_that_the_download_failed() {
+fn says_nothing_when_a_host_goes_offline_mid_download_the_queue_shows_the_wait() {
     ui_test(async {
         let api = set_up();
         api.emit(PlayOutEvent::StreamingDownload(offline(
             "remote:h:x",
             "Waiting for Living Room PC to come back",
         )));
-        assert!(toasts().contains(&"info:Waiting for Living Room PC to come back".to_string()));
-        assert!(!toasts().iter().any(|toast| toast.starts_with("error:")));
+        assert!(toasts().is_empty());
+        assert!(shown("remote:h:x").is_some());
     });
 }
 
@@ -436,7 +436,7 @@ fn says_a_download_waits_in_the_install_queue_while_another_game_downloads() {
 }
 
 #[test]
-fn says_a_download_waits_for_its_offline_host_from_the_queue_the_call_left() {
+fn says_nothing_of_a_download_asked_for_while_its_host_is_offline_the_queue_shows_the_wait() {
     ui_test(async {
         let api = set_up();
         let id = "remote:h1:rom:snes:x";
@@ -449,11 +449,8 @@ fn says_a_download_waits_for_its_offline_host_from_the_queue_the_call_left() {
             Ok(())
         });
         STREAMING_STORE.download_rom(&game(id)).await;
-        let said = ["info:Waiting for Living Room PC to come back online"];
-        assert_eq!(toasts(), said);
-        // Said once: the download's own 'failed' event already toasted it.
-        STREAMING_STORE.download_rom(&game(id)).await;
-        assert_eq!(toasts(), said);
+        assert_eq!(api.download_remote_rom.calls(), [id]);
+        assert!(toasts().is_empty());
     });
 }
 

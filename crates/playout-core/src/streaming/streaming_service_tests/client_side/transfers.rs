@@ -8,10 +8,12 @@ use super::super::super::moonlight::{
     MoonlightDisplayMode, MoonlightScreen, MoonlightStreamOptions,
 };
 use super::super::super::streaming_service::{
-    friendly_net_error, host_offline_message, is_host_unreachable, HOST_TRANSFER_ATTEMPTS,
+    friendly_net_error, host_offline_message, is_host_unreachable, FILES_GONE, GAME_NOT_READY,
+    HOST_FILES_QUICK_TRIES, HOST_FILES_RETRY_MS, HOST_TRANSFER_ATTEMPTS, ROMS_NOT_READY,
 };
 use super::super::support::*;
 use super::one_file_host;
+use futures::FutureExt;
 
 const A: &str = "remote:host-1:rom:snes:a";
 const B: &str = "remote:host-1:rom:snes:b";
@@ -36,10 +38,20 @@ async fn client(conn: Conn) -> Setup {
     setup(Options {
         secrets: Some(paired(&dir).await),
         settings: roms_in(&dir.join("roms")),
-        io: to_host(conn),
+        io: looks_often(conn),
         ..Default::default()
     })
     .await
+}
+
+/// A connection to this host whose wait between two looks at the host's files is short.
+fn looks_often(conn: Conn) -> PartialStreamingIo {
+    PartialStreamingIo {
+        sleep: Some(Arc::new(|ms| {
+            later(if ms >= HOST_FILES_RETRY_MS { 5 } else { 0 }).boxed()
+        })),
+        ..to_host(conn)
+    }
 }
 
 /// The games `progress` speaks of.
@@ -399,6 +411,208 @@ fn keeps_the_downloads_of_a_host_that_went_offline_lets_others_go_on_and_goes_on
         assert_eq!(started.list(), ["rom:snes:a", "rom:snes:b"]);
         // (Each then ends as the fake ROM scan leaves it; the offline line was said only once.)
         assert_eq!(progress.count(|p| p["message"] == offline.as_str()), 1);
+    });
+}
+
+type Refusals = Arc<Mutex<std::collections::HashMap<String, (u16, &'static str)>>>;
+
+/// A PC paired with a host that offers a, b and c and refuses the file lists of `refuses`; the lists asked for.
+async fn client_of_a_refusing_host(
+    refuses: &Refusals,
+    up: &Arc<AtomicBool>,
+) -> (Setup, Calls<String>) {
+    let asked = Calls::<String>::default();
+    let conn = Conn {
+        info: answers(with!([up] move |()| {
+            if !up.load(Ordering::SeqCst) {
+                anyhow::bail!("connect ETIMEDOUT 192.168.1.5:47900");
+            }
+            Ok(host_info())
+        })),
+        rom_files: answers(with!([refuses, asked] move |id: String| {
+            asked.push(id.clone());
+            if let Some((status, code)) = refuses.lock().get(&id) {
+                return Err(HostRequestError::new(*status, *code, None).into());
+            }
+            let name = id.rsplit(':').next().unwrap_or_default();
+            Ok(file_list(&[(&format!("snes/{name}.sfc"), 1)]))
+        })),
+        ..abc_host(
+            &["a", "b", "c"],
+            hook(|file: FileRequest| async move { file.send(b"x").await }),
+        )
+    };
+    let dir = temp_dir();
+    let s = setup(Options {
+        secrets: Some(paired(&dir).await),
+        settings: roms_in(&dir.join("roms")),
+        io: looks_often(conn),
+        ..Default::default()
+    })
+    .await;
+    s.refreshed().await;
+    (s, asked)
+}
+
+fn refusing(ids: &[&str], status: u16, code: &'static str) -> Refusals {
+    let refused = ids.iter().map(|id| (id.to_string(), (status, code)));
+    Arc::new(Mutex::new(refused.collect()))
+}
+
+/// Nothing that the page would show as an error, or show at all: no message, no failure.
+fn assert_silent(progress: &Seen, id: &str) {
+    let mut of_it = progress.list();
+    of_it.retain(|p| p["gameId"] == id);
+    for p in &of_it {
+        assert_ne!(p["state"], "failed", "{p}");
+        assert!(p.get("message").is_none_or(Value::is_null), "{p}");
+    }
+}
+
+#[test]
+fn a_host_up_to_0_9_139_that_just_started_answers_404_for_its_files_the_download_waits_silently() {
+    run(async {
+        let refuses = refusing(&["rom:snes:a"], 404, "not-found");
+        let up = Arc::new(AtomicBool::new(true));
+        let (s, asked) = client_of_a_refusing_host(&refuses, &up).await;
+        let progress = s.downloads();
+        s.download(A).await;
+        s.download(B).await;
+        // The other game, which the host can send, does not wait for it.
+        until(|| s.queued() == [format!("{A}:waiting")]).await;
+        // However long it takes.
+        let long = HOST_FILES_QUICK_TRIES as usize + 5;
+        until(|| asked.count(|id| id == "rom:snes:a") > long).await;
+        assert_eq!(s.queued(), [format!("{A}:waiting")]);
+        assert_eq!(s.install_queue.list()[0].waiting_for, None);
+        assert_silent(&progress, A);
+        // Its "downloading" is over while it waits, and was not started again and again.
+        let mut of_a = progress.list();
+        of_a.retain(|p| p["gameId"] == A);
+        assert_eq!(of_a.len(), 2);
+        assert_eq!(of_a[1]["state"], "cancelled");
+
+        refuses.lock().clear();
+        progress.clear();
+        until(|| s.install_queue.list().is_empty()).await;
+        assert!(progress.any(|p| p["gameId"] == A && p["bytesDone"] == 1));
+    });
+}
+
+#[test]
+fn a_host_that_says_its_rom_folder_is_not_there_holds_all_its_downloads_silently() {
+    run(async {
+        let refuses = refusing(&["rom:snes:a", "rom:snes:b"], 503, ROMS_NOT_READY);
+        let up = Arc::new(AtomicBool::new(true));
+        let (s, asked) = client_of_a_refusing_host(&refuses, &up).await;
+        let progress = s.downloads();
+        s.download(A).await;
+        s.download(B).await;
+        until(|| asked.count(|id| id == "rom:snes:a") > 5).await;
+        assert_eq!(s.queued(), [format!("{A}:waiting"), format!("{B}:waiting")]);
+        // The second is not even tried: the host said it of all its games.
+        asked.assert_lacks("rom:snes:b");
+        assert_silent(&progress, A);
+        refuses.lock().clear();
+        until(|| s.install_queue.list().is_empty()).await;
+        assert!(asked.has("rom:snes:b"));
+    });
+}
+
+#[test]
+fn one_game_on_a_drive_that_is_not_there_does_not_hold_the_host_s_other_downloads() {
+    run(async {
+        let refuses = refusing(&["rom:snes:a"], 503, GAME_NOT_READY);
+        let up = Arc::new(AtomicBool::new(true));
+        let (s, asked) = client_of_a_refusing_host(&refuses, &up).await;
+        let progress = s.downloads();
+        s.download(A).await;
+        s.download(B).await;
+        until(|| s.queued() == [format!("{A}:waiting")]).await;
+        assert!(asked.has("rom:snes:b"));
+        assert_silent(&progress, A);
+    });
+}
+
+#[test]
+fn a_game_whose_files_are_gone_from_the_host_does_not_wait_forever() {
+    run(async {
+        let refuses = refusing(&["rom:snes:a"], 404, FILES_GONE);
+        let up = Arc::new(AtomicBool::new(true));
+        let (s, asked) = client_of_a_refusing_host(&refuses, &up).await;
+        let progress = s.downloads();
+        s.download(A).await;
+        until(|| s.install_queue.list().is_empty()).await;
+        assert_eq!(asked.len(), 1);
+        assert_has(
+            progress.last().unwrap(),
+            json!({ "gameId": A, "state": "failed" }),
+        );
+    });
+}
+
+#[test]
+fn a_host_that_answers_but_is_too_slow_to_list_the_files_is_waited_for_silently() {
+    run(async {
+        let slow = Arc::new(AtomicBool::new(true));
+        let asked = Arc::new(AtomicUsize::new(0));
+        let s = client(Conn {
+            rom_files: answers(with!([slow, asked] move |_| {
+                asked.fetch_add(1, Ordering::SeqCst);
+                if slow.load(Ordering::SeqCst) {
+                    anyhow::bail!("The host did not answer in time");
+                }
+                Ok(file_list(&[("snes/a.sfc", 1)]))
+            })),
+            ..abc_host(
+                &["a"],
+                hook(|file: FileRequest| async move { file.send(b"x").await }),
+            )
+        })
+        .await;
+        s.refreshed().await;
+        let progress = s.downloads();
+        s.download(A).await;
+        until(|| asked.load(Ordering::SeqCst) > HOST_TRANSFER_ATTEMPTS as usize).await;
+        assert_silent(&progress, A);
+        slow.store(false, Ordering::SeqCst);
+        until(|| s.install_queue.list().is_empty()).await;
+    });
+}
+
+#[test]
+fn a_download_taken_out_while_it_waits_for_the_host_s_files_lets_the_others_go() {
+    run(async {
+        let refuses = refusing(&["rom:snes:a"], 503, ROMS_NOT_READY);
+        let (s, asked) =
+            client_of_a_refusing_host(&refuses, &Arc::new(AtomicBool::new(true))).await;
+        s.download(A).await;
+        s.download(B).await;
+        until(|| asked.count(|id| id == "rom:snes:a") >= 2).await;
+        s.install_queue.remove(A);
+        until(|| s.install_queue.list().is_empty()).await;
+        assert!(asked.has("rom:snes:b"));
+        let looks = asked.count(|id| id == "rom:snes:a");
+        later(60).await;
+        assert_eq!(asked.count(|id| id == "rom:snes:a"), looks);
+    });
+}
+
+#[test]
+fn a_host_that_goes_offline_while_its_files_are_awaited_is_waited_for_as_offline() {
+    run(async {
+        let refuses = refusing(&["rom:snes:a"], 503, ROMS_NOT_READY);
+        let up = Arc::new(AtomicBool::new(true));
+        let (s, asked) = client_of_a_refusing_host(&refuses, &up).await;
+        s.download(A).await;
+        until(|| asked.len() >= 2).await;
+        up.store(false, Ordering::SeqCst);
+        let offline = Some(host_offline_message("Living Room"));
+        until(|| s.install_queue.list()[0].waiting_for == offline).await;
+        refuses.lock().clear();
+        up.store(true, Ordering::SeqCst);
+        s.service.refresh_remote_library().await;
+        until(|| s.install_queue.list().is_empty()).await;
     });
 }
 

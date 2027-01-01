@@ -38,6 +38,19 @@ pub(super) struct DownloadTarget {
     roms_root: PathBuf,
 }
 
+/// A queued download that waits for its host's files.
+pub(super) struct AwaitedFiles {
+    pub host_id: String,
+    whose: NotReady,
+}
+
+impl AwaitedFiles {
+    /// Whether the download of `game_id` from `host_id` waits for what this one (of `own_id`) waits for.
+    fn holds(&self, own_id: &str, game_id: &str, host_id: &str) -> bool {
+        own_id == game_id || (self.whose == NotReady::Host && self.host_id == host_id)
+    }
+}
+
 /// What an event of a download adds to its progress.
 #[derive(Default)]
 struct DownloadNote {
@@ -246,7 +259,7 @@ impl Inner {
     }
 
     fn download_failed(
-        &self,
+        self: &Arc<Self>,
         job: &Arc<DownloadJob>,
         h: &StoredHost,
         err: &anyhow::Error,
@@ -290,6 +303,29 @@ impl Inner {
                 );
             }
             return Some(InstallQueueOutcome::Retry);
+        } else if let Some(whose) = not_ready_of(err).filter(|_| !self.state().disposed) {
+            // The host is not available after all. Nothing is said to the user, only to the log: the game keeps its
+            // place in the install queue and goes on by itself.
+            self.log.warn(format!(
+                "download of {title} waits: {} cannot send its files yet ({})",
+                h.name,
+                message(err)
+            ));
+            self.state().awaited_files.insert(
+                job.game_id.clone(),
+                AwaitedFiles {
+                    host_id: h.id.clone(),
+                    whose,
+                },
+            );
+            self.report_download(
+                job,
+                RomDownloadProgressState::Cancelled,
+                None,
+                DownloadNote::default(),
+            );
+            self.watch_files(job, h);
+            return Some(InstallQueueOutcome::Retry);
         } else {
             self.log.warn(format!(
                 "download of {title} from {} failed: {}",
@@ -308,6 +344,73 @@ impl Inner {
             );
         }
         None
+    }
+
+    /// Asks the host for the files of a download that waits for them (awaited_files) until it lists them, then the queue
+    /// starts the download again. Asked from here and not by starting it each time, so the queue's other entries go on.
+    fn watch_files(self: &Arc<Self>, job: &DownloadJob, h: &StoredHost) {
+        let weak = Arc::downgrade(self);
+        let sleep = self.io.sleep.clone();
+        let (h, title) = (h.clone(), job.title.clone());
+        let (game_id, host_game_id) = (job.game_id.clone(), job.host_game_id.clone());
+        self.spawn(async move {
+            let mut asked = 0;
+            loop {
+                sleep(if asked < HOST_FILES_QUICK_TRIES {
+                    HOST_FILES_RETRY_MS
+                } else {
+                    HOST_FILES_SLOW_MS
+                })
+                .await;
+                let Some(inner) = weak.upgrade() else {
+                    return;
+                };
+                if inner.state().disposed {
+                    return;
+                }
+                if inner.asleep() {
+                    continue;
+                }
+                asked += 1;
+                let queue = &inner.deps.install_queue;
+                // Neither when it was taken out of the queue, nor when the host stopped offering it (its start says so).
+                let wanted = queue.list().iter().any(|e| e.game_id == game_id)
+                    && inner.host_offer_game(&h.id, &host_game_id).is_some();
+                let whose = if wanted {
+                    let listed = async {
+                        let (conn, _) = inner.reach(&h).await?;
+                        conn.rom_files(&host_game_id).await.map_err(listing_error)
+                    }
+                    .await;
+                    if listed.is_ok() {
+                        inner.log.info(format!(
+                            "{} can send the files of {title} now; its download may continue",
+                            h.name
+                        ));
+                    }
+                    listed.err().as_ref().and_then(not_ready_of)
+                } else {
+                    None
+                };
+                let changed = {
+                    let mut st = inner.state();
+                    let Some(awaited) = st.awaited_files.get_mut(&game_id) else {
+                        return;
+                    };
+                    match whose {
+                        Some(whose) => std::mem::replace(&mut awaited.whose, whose) != whose,
+                        // Its files are there, or something else is wrong now: the download itself finds out.
+                        None => st.awaited_files.remove(&game_id).is_some(),
+                    }
+                };
+                if changed {
+                    queue.poke();
+                }
+                if whose.is_none() {
+                    return;
+                }
+            }
+        });
     }
 
     /// The game's files, fetched into the ROM folder; the path of its first one on the wire.
@@ -373,7 +476,11 @@ impl Inner {
         session: Option<Arc<dyn DownloadSession>>,
         attempt: u32,
     ) -> anyhow::Result<String> {
-        let files = listed_files(conn.rom_files(&job.host_game_id).await?);
+        let files = listed_files(
+            conn.rom_files(&job.host_game_id)
+                .await
+                .map_err(listing_error)?,
+        );
         let Some(first_path) = files.first().map(|f| f.path.clone()) else {
             return Err(anyhow!(
                 tr!("mainStreaming.download.noFiles", "name" => &h.name)
@@ -776,8 +883,12 @@ impl InstallQueueRunner for HostRomRunner {
         let (Some(inner), Some(host_id)) = (self.0.upgrade(), host_of(&entry.game_id)) else {
             return true;
         };
-        let held = inner.state().unreachable_hosts.contains(&host_id);
-        !held
+        let st = inner.state();
+        !st.unreachable_hosts.contains(&host_id)
+            && !st
+                .awaited_files
+                .iter()
+                .any(|(id, awaited)| awaited.holds(id, &entry.game_id, &host_id))
     }
 
     fn waiting_for(&self, entry: &InstallQueueEntry) -> Option<String> {

@@ -1,5 +1,8 @@
 //! A game's updates and DLC: PS3 (what RPCS3 installed in the PS3 HDD), Switch and Xbox 360 (the Updates and DLC folder).
 
+use super::super::emulation_sync::SyncRefused;
+use super::super::host_client::HostRequestError;
+use super::super::streaming_service::{FILES_GONE, GAME_NOT_READY, ROMS_NOT_READY};
 use super::support::*;
 use crate::emulation::ps3_hdd::mark_ps3_hdd_in_use;
 
@@ -668,6 +671,127 @@ fn a_catch_up_the_host_dropped_is_tried_again_at_a_later_refresh_not_hours_later
         until(|| !notices.is_empty()).await;
         assert_eq!(notices.len(), 1);
         assert_lacks(notices.at(0), "error");
+    });
+}
+
+/// A host just started, whose ROM folder is not there yet: no error is shown, and the update comes at a later refresh.
+fn a_catch_up_waits_quietly(status: u16, code: &'static str, retry_ms: i64) {
+    run(async move {
+        let clock = Arc::new(AtomicI64::new(now_ms()));
+        let starting = Arc::new(AtomicBool::new(true));
+        let (c, target) = catch_up(ClientOptions {
+            clock: Some(clock.clone()),
+            before_list: answers(with!([starting] move |()| {
+                if starting.load(Ordering::SeqCst) {
+                    return Err(HostRequestError::new(status, code, None).into());
+                }
+                Ok(())
+            })),
+            ..Default::default()
+        })
+        .await;
+        let notices = c.s.seen(PlayOutEventName::StreamingUpdates);
+        c.s.refreshed().await;
+        until(|| c.lists() == 1).await;
+        later(50).await;
+        assert!(notices.is_empty());
+        starting.store(false, Ordering::SeqCst);
+        clock.fetch_add(retry_ms, Ordering::SeqCst);
+        c.s.service.refresh_remote_library().await;
+        fetched(&target).await;
+        until(|| !notices.is_empty()).await;
+        assert_eq!(notices.len(), 1);
+        assert_lacks(notices.at(0), "error");
+    });
+}
+
+#[test]
+fn a_catch_up_from_a_host_that_says_its_rom_folder_is_not_there_waits_for_the_next_refresh() {
+    a_catch_up_waits_quietly(503, ROMS_NOT_READY, 0);
+}
+
+#[test]
+fn a_catch_up_from_a_host_that_lost_the_game_shows_no_error() {
+    a_catch_up_waits_quietly(404, FILES_GONE, 10 * 60_000);
+}
+
+#[test]
+fn a_catch_up_from_an_older_host_that_answers_404_while_it_starts_shows_no_error() {
+    a_catch_up_waits_quietly(404, "not-found", 10 * 60_000);
+}
+
+#[test]
+fn the_host_says_when_its_rom_folder_is_not_there_and_sends_the_files_once_it_is() {
+    run(async {
+        let emu = temp_dir();
+        let roms = emu.join("roms");
+        let away = emu.join("away");
+        write(under(&roms, "snes/Game.sfc"), "game");
+        let snes = rom_game("rom:snes:g", "snes", "Game.sfc", "Game", &roms);
+        let gone = rom_game("rom:snes:gone", "snes", "Gone.sfc", "Gone", &roms);
+        let host = host(&emu, &roms, vec![snes, gone], None).await;
+        let by = laptop();
+        let list = |id| host.handlers.rom_files(&by, id, RomFilesOptions::default());
+        let not_ready = |err: anyhow::Error| {
+            let refused = err.downcast_ref::<SyncRefused>().expect("a refusal");
+            assert_eq!(
+                (refused.status, refused.code.as_str()),
+                (503, ROMS_NOT_READY)
+            );
+        };
+        // The drive is not connected yet.
+        std::fs::rename(&roms, &away).unwrap();
+        not_ready(list("rom:snes:g").await.unwrap_err());
+        // It is there: the files are sent, and a game that is really gone is a plain "no".
+        std::fs::rename(&away, &roms).unwrap();
+        assert_eq!(
+            host.files("rom:snes:g", RomFilesOptions::default())
+                .await
+                .files
+                .len(),
+            1
+        );
+        let gone = list("rom:snes:gone").await.unwrap_err();
+        let gone = gone.downcast_ref::<SyncRefused>().expect("a refusal");
+        assert_eq!((gone.status, gone.code.as_str()), (404, FILES_GONE));
+        assert!(list("rom:snes:unknown").await.unwrap().is_none());
+        // It goes away in the middle of a download, whose list the host still has.
+        std::fs::rename(&roms, &away).unwrap();
+        not_ready(list("rom:snes:g").await.unwrap_err());
+        let file = host
+            .handlers
+            .rom_file(&laptop(), "rom:snes:g", "snes/Game.sfc")
+            .await;
+        not_ready(file.unwrap_err());
+    });
+}
+
+#[cfg(windows)]
+#[test]
+fn the_host_says_so_too_when_a_system_s_folder_is_linked_to_a_drive_that_is_not_there() {
+    run(async {
+        let emu = temp_dir();
+        let (roms, drive) = (emu.join("roms"), emu.join("drive"));
+        std::fs::create_dir_all(&roms).unwrap();
+        write(under(&drive, "Game.sfc"), "game");
+        let made = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .args([roms.join("snes"), drive.clone()])
+            .output()
+            .unwrap();
+        assert!(made.status.success());
+        let snes = rom_game("rom:snes:g", "snes", "Game.sfc", "Game", &roms);
+        let host = host(&emu, &roms, vec![snes], None).await;
+        std::fs::rename(&drive, emu.join("unplugged")).unwrap();
+        let by = laptop();
+        let asked = host
+            .handlers
+            .rom_files(&by, "rom:snes:g", RomFilesOptions::default());
+        let err = asked.await.unwrap_err();
+        assert_eq!(
+            err.downcast_ref::<SyncRefused>().unwrap().code,
+            GAME_NOT_READY
+        );
     });
 }
 

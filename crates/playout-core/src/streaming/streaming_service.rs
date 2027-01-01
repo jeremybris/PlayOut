@@ -166,7 +166,7 @@ use crate::services::library_service::{
     ApplyMetadataOptions, ApplyMetadataUpdate, LibraryService, SyncedLastPlayed,
 };
 use crate::services::scan_service::ScanService;
-use crate::util::fs::{error_code, read_json, rename_retry, RenameRetryOptions};
+use crate::util::fs::{behind_lost_link, error_code, read_json, rename_retry, RenameRetryOptions};
 use crate::util::game_title::display_title;
 use crate::util::text::js_trim;
 
@@ -189,7 +189,7 @@ mod library;
 mod streams;
 mod sync;
 
-use downloads::{DownloadJob, HostRomRunner};
+use downloads::{AwaitedFiles, DownloadJob, HostRomRunner};
 use handlers::Handlers;
 use library::{UpdatesFetch, UpdatesMemory};
 use streams::ActiveStream;
@@ -630,6 +630,18 @@ const OLDER_JOB_WAIT_MS: u64 = 15_000;
 pub const HOST_TRANSFER_ATTEMPTS: u32 = 3;
 /// The pause before such a download is tried again.
 const HOST_TRANSFER_RETRY_MS: u64 = 3_000;
+/// While a host answers but cannot reach its games' files yet, a queued download asks for them this often...
+pub const HOST_FILES_RETRY_MS: u64 = 15_000;
+/// ...and, once it was asked this many times, only every HOST_FILES_SLOW_MS: a drive that stays away.
+pub const HOST_FILES_QUICK_TRIES: u32 = 20;
+pub const HOST_FILES_SLOW_MS: u64 = 2 * 60_000;
+/// What a host answers (503) while its ROM folder is not there: a drive not connected yet after a restart, a network
+/// share offline. Its game list stays as it was meanwhile (providers/rom.rs). A host up to 0.9.139 answers 404.
+pub const ROMS_NOT_READY: &str = "roms-not-ready";
+/// The same for one game: the folder it is in is linked to a drive that is not there.
+pub const GAME_NOT_READY: &str = "game-not-ready";
+/// What a host answers (404) when it offers a game whose files it cannot send and will not: they are gone, or too many.
+pub const FILES_GONE: &str = "files-gone";
 /// After a game ends, the Emulation folder sync waits this long (the emulator has written its saves by then).
 const EMULATION_AFTER_GAME_MS: u64 = 30_000;
 /// After a Library tabs change on this PC, the hosts get it this long later (a burst of edits sends once).
@@ -710,6 +722,50 @@ struct Cancelled;
 #[derive(Debug, Clone, thiserror::Error)]
 #[error("{0}")]
 struct HostUnreachableError(String);
+
+/// A host that answers did not give the file list of a game it offers, and did not say that it never will: what a host
+/// up to 0.9.139 does while its ROM folder is not there yet (404), or one whose drive is too slow to answer in time.
+#[derive(Debug, Clone, thiserror::Error)]
+#[error("{0}")]
+struct FilesRefusedError(String);
+
+/// The error of asking a host for the file list of a game it offers.
+fn listing_error(err: anyhow::Error) -> anyhow::Error {
+    match err.downcast_ref::<HostRequestError>() {
+        Some(refused) if refused.status == 404 && refused.code != FILES_GONE => {
+            FilesRefusedError(refused.message.clone()).into()
+        }
+        None if is_host_unreachable(&err) => FilesRefusedError(message(&err)).into(),
+        _ => err,
+    }
+}
+
+/// Whose files the host cannot send yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum NotReady {
+    /// All of its games' (it said so).
+    Host,
+    /// This game's, as far as it is known.
+    Game,
+}
+
+/// The host answered, but the game's files may come later.
+fn not_ready_of(err: &anyhow::Error) -> Option<NotReady> {
+    if err.downcast_ref::<FilesRefusedError>().is_some() {
+        return Some(NotReady::Game);
+    }
+    match err.downcast_ref::<HostRequestError>()?.code.as_str() {
+        ROMS_NOT_READY => Some(NotReady::Host),
+        GAME_NOT_READY => Some(NotReady::Game),
+        _ => None,
+    }
+}
+
+/// The host will not send the files of a game it offers (FILES_GONE).
+fn is_gone_there(err: &anyhow::Error) -> bool {
+    err.downcast_ref::<HostRequestError>()
+        .is_some_and(|refused| refused.code == FILES_GONE)
+}
 
 /// The error of a job several callers wait for.
 #[derive(Debug, Clone)]
@@ -1251,6 +1307,8 @@ struct State {
     /// Hosts a download could not reach: their queued downloads keep their place but wait (the queue's `ready`) until
     /// the host answers again (any successful reach: a refresh, discovery, pairing), which pokes the queue.
     unreachable_hosts: HashSet<String>,
+    /// Queued downloads whose host answers but cannot send their files yet (watch_files looks again), by game id.
+    awaited_files: HashMap<String, AwaitedFiles>,
 }
 
 impl State {
@@ -1342,6 +1400,7 @@ impl State {
             downloads: HashMap::new(),
             jobs: Vec::new(),
             unreachable_hosts: HashSet::new(),
+            awaited_files: HashMap::new(),
         }
     }
 }

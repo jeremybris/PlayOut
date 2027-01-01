@@ -24,7 +24,7 @@ use crate::providers::types::{GameProvider, ProviderRegistry, ScanContext};
 use crate::scrapers::types::{ArtSeed, EnqueueOptions, MetadataService};
 use crate::store::library_store::SourceStatePatch;
 use crate::store::settings_store::SettingsStore;
-use crate::util::fs::{is_directory, path_exists};
+use crate::util::fs::{behind_lost_link, is_directory, path_exists};
 use crate::util::paths::{is_inside, resolve};
 
 /// Whether a folder is there.
@@ -132,6 +132,21 @@ pub async fn roms_kept_outside_root(games: &[Game], roms_root: &str) -> HashSet<
         path_exists(rom_path).await.then(|| g.id.clone())
     });
     join_all(kept).await.into_iter().flatten().collect()
+}
+
+/// The installed ROM games in a folder of the ROM folder that is linked to a place not there right now (a drive not
+/// connected yet after a restart). The scan passes such a folder over, so its games are not missing.
+pub async fn roms_behind_lost_links(games: &[Game]) -> HashSet<String> {
+    let lost = games.iter().map(|g| async move {
+        if g.source != SourceId::Rom || !g.installed {
+            return None;
+        }
+        let rom_path = set(&g.rom_path)?;
+        behind_lost_link(Path::new(rom_path))
+            .await
+            .then(|| g.id.clone())
+    });
+    join_all(lost).await.into_iter().flatten().collect()
 }
 
 /// The installed games of a source that have an install folder, with that folder.
@@ -429,9 +444,16 @@ impl Inner {
         let unreachable = provider.unreachable_roots();
         let games = self.deps.library.games();
         let mut away_volumes = 0;
+        let mut behind_links = 0;
         let keep: HashSet<String> = if is_rom {
             match set(&roms_root) {
-                Some(root) => roms_kept_outside_root(&games, root).await,
+                Some(root) => {
+                    let mut keep = roms_kept_outside_root(&games, root).await;
+                    let outside = keep.len();
+                    keep.extend(roms_behind_lost_links(&games).await);
+                    behind_links = keep.len() - outside;
+                    keep
+                }
                 None => HashSet::new(),
             }
         } else {
@@ -466,9 +488,16 @@ impl Inner {
             ));
         }
         let root_text = roms_root.as_deref().unwrap_or_default();
-        if is_rom && kept > 0 && !confirm {
+        // Of a ROM scan: the rest are in the ROM folder, in a part of it that is out of reach.
+        let outside_root = kept - behind_links;
+        if behind_links > 0 && !confirm {
             self.deps.log.warn(format!(
-                "rom: {kept} ROM game(s) are outside the ROM folder {root_text}; their cards stay while the files are there"
+                "rom: {behind_links} ROM game(s) are in a folder linked to a place that is not there now; they stay as they are"
+            ));
+        }
+        if is_rom && outside_root > 0 && !confirm {
+            self.deps.log.warn(format!(
+                "rom: {outside_root} ROM game(s) are outside the ROM folder {root_text}; their cards stay while the files are there"
             ));
         }
         self.deps.library.register_platforms(&provider.platforms());
@@ -479,9 +508,9 @@ impl Inner {
             unknown_folders: is_rom.then(|| self.deps.providers.rom.last_unknown_folders()),
         };
         self.deps.library.set_source_state(id, scanned_now());
-        let outside = (is_rom && kept > 0).then(|| {
+        let outside = (is_rom && outside_root > 0).then(|| {
             format!(
-                "{kept} ROM game(s) are outside the ROM folder ({root_text}). Move them into it, or choose the Emulation folder whose roms folder holds them in Settings › Library."
+                "{outside_root} ROM game(s) are outside the ROM folder ({root_text}). Move them into it, or choose the Emulation folder whose roms folder holds them in Settings › Library."
             )
         });
         emit(ScanProgressPhase::Done, scanned.len(), outside.as_deref());

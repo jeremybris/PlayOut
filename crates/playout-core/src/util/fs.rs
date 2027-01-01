@@ -504,3 +504,15 @@ pub const RM_RETRY: RmOptions = RmOptions {
     max_retries: 5,
     retry_delay: 200,
 };
+
+/// Whether `path` itself, or a folder on the way to it, is a link (a junction, a symbolic link) whose target is not there
+/// right now: a drive not connected yet after a restart. What lies behind it is then not missing, only out of reach.
+pub async fn behind_lost_link(path: &Path) -> bool {
+    for part in path.ancestors() {
+        // The deepest part that is there: a link that leads nowhere, or simply all there is of the path.
+        if tokio::fs::symlink_metadata(part).await.is_ok() {
+            return tokio::fs::metadata(part).await.is_err();
+        }
+    }
+    false
+}

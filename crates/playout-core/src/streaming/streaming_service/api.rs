@@ -509,6 +509,7 @@ impl Inner {
         let ending = {
             let mut st = self.state();
             st.unreachable_hosts.remove(host_id);
+            st.awaited_files.retain(|_, a| a.host_id != host_id);
             st.runtimes.remove(host_id);
             (st.emu_host_id.as_deref() == Some(host_id)).then(|| {
                 if let Some(ac) = &st.emu_abort {

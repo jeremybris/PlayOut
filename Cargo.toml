@@ -4,7 +4,7 @@ members = ["crates/playout-xbox-helper","crates/playout-ps5pkg-helper","crates/p
 exclude = ["vendor"]
 
 [workspace.package]
-version = "0.9.139"
+version = "0.9.140"
 edition = "2021"
 license = "SEE LICENSE IN LICENSE"
 authors = ["Jeremy Bristol"]

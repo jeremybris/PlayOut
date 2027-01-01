@@ -17,7 +17,7 @@ use playout_shared::types::{
     StreamingUpdatesPayload,
 };
 
-use super::install_queue::rom_download_toast_text;
+use super::install_queue::{queue_waiting_for, rom_download_toast_text, INSTALL_QUEUE_STORE};
 use super::settings::SETTINGS_STORE;
 use super::ui::{show_event_toast, EventToast, Modal, SettingsSection, ToastKind, UI_STORE};
 use crate::api::client::api;
@@ -176,15 +176,17 @@ impl StoreApi<StreamingState> {
         match api().download_remote_rom(&game.id).await {
             Ok(()) => {
                 // Started from a cover the menu closes at once: say what happened, from the queue as the call left it
-                // (its 'installs:queue' event arrives first): it began (the card then shows its progress), it waits
-                // for its host to come back online, or it waits in the install queue behind another game. The
-                // host-offline news may already be on screen from the download's own event: not said twice.
+                // (its 'installs:queue' event arrives first): it began (the card then shows its progress), or it
+                // waits in the install queue. Nothing while its host is away: the queue shows that. Not said twice.
                 let text = rom_download_toast_text(
                     &display_title(game),
                     &game.id,
                     game.remote.as_ref().map(|remote| remote.host_name.as_str()),
                 );
-                if !UI_STORE.with(|s| s.toasts.iter().any(|toast| toast.text == text)) {
+                let held = INSTALL_QUEUE_STORE
+                    .with(|s| queue_waiting_for(&s.entries, &game.id))
+                    .is_some();
+                if !held && !UI_STORE.with(|s| s.toasts.iter().any(|toast| toast.text == text)) {
                     UI_STORE.toast(&text, None, None);
                 }
             }
@@ -330,16 +332,12 @@ pub fn streaming_session_toast(session: &StreamSession) -> Option<EventToast> {
     })
 }
 
-/// A ROM download from a host that ended, or waits for its host.
+/// A ROM download from a host that ended.
 pub fn streaming_download_toast(progress: &RomDownloadProgress) -> Option<EventToast> {
-    // A host that went offline mid-download keeps its turn in the install queue ("Waiting for <host>…", retried when
-    // it is back): said as news, not as an error.
-    if let Some(offline) = host_offline_wait(Some(progress)) {
-        return Some(EventToast {
-            text: offline,
-            kind: Some(ToastKind::Info),
-            duration_ms: None,
-        });
+    // A host that went offline mid-download keeps its turn in the install queue and is retried when it is back: the
+    // queue shows it, nothing pops up for it.
+    if host_offline_wait(Some(progress)).is_some() {
+        return None;
     }
     let message = progress.message.as_ref();
     match progress.state {

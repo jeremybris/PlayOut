@@ -215,7 +215,7 @@ fn folder_entries(dir: &Path) -> std::io::Result<Vec<(String, bool)>> {
         let entry = entry?;
         out.push((
             entry.file_name().to_string_lossy().into_owned(),
-            entry.file_type()?.is_dir(),
+            std::fs::metadata(entry.path()).is_ok_and(|m| m.is_dir()),
         ));
     }
     out.sort();
@@ -892,6 +892,48 @@ async fn named_otherwise_its_roms_still_there_keep_their_cards_one_whose_file_is
         .collect();
     assert_eq!(games, vec![("Mario.sfc".to_string(), true)]);
     // A second start (nothing marks the first) keeps it too, while the file is there.
+    scan(&f.rom_scan(), SourceId::Rom).await;
+    assert_eq!(f.titles(), vec!["Mario.sfc"]);
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn keeps_the_roms_in_a_system_folder_linked_to_a_drive_that_is_not_there_until_it_is_back() {
+    let f = fixture().await;
+    let (roms, drive, away) = (
+        f.tmp.path().join("roms"),
+        f.tmp.path().join("drive"),
+        f.tmp.path().join("away"),
+    );
+    f.old_install(&roms).await;
+    std::fs::rename(roms.join("snes"), &drive).unwrap();
+    let made = std::process::Command::new("cmd")
+        .args(["/c", "mklink", "/J"])
+        .args([roms.join("snes"), drive.clone()])
+        .output()
+        .unwrap();
+    assert!(made.status.success());
+    std::fs::rename(&drive, &away).unwrap();
+    let said: Arc<Mutex<Vec<String>>> = Arc::default();
+    let heard = said.clone();
+    let _ = f.events.on(PlayOutEventName::ScanProgress, move |event| {
+        if let PlayOutEvent::ScanProgress(p) = event {
+            heard.lock().extend(p.message.clone());
+        }
+    });
+    // The system's folder is the link, or the game itself (a game folder on another drive).
+    assert!(crate::util::fs::behind_lost_link(&roms.join("snes").join("Mario.sfc")).await);
+    assert!(crate::util::fs::behind_lost_link(&roms.join("snes")).await);
+    assert!(!crate::util::fs::behind_lost_link(&roms.join("nes").join("Gone.nes")).await);
+    assert!(!crate::util::fs::behind_lost_link(&away.join("Mario.sfc")).await);
+    scan(&f.rom_scan(), SourceId::Rom).await;
+    // They are in the ROM folder: no advice to move them into it.
+    assert_eq!(*said.lock(), Vec::<String>::new());
+    assert_eq!(f.titles(), vec!["Mario.sfc", "Zelda.sfc"]);
+    assert!(f.library.games().iter().all(|g| g.installed));
+    // Back, without one of them: that one is really gone.
+    std::fs::rename(&away, &drive).unwrap();
+    std::fs::remove_file(drive.join("Zelda.sfc")).unwrap();
     scan(&f.rom_scan(), SourceId::Rom).await;
     assert_eq!(f.titles(), vec!["Mario.sfc"]);
 }

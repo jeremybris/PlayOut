@@ -69,6 +69,21 @@ impl Inner {
             game.source == SourceId::Rom && game.rom_removed.is_none() && !plays_only_recomp(&game);
         has_file.then_some((game, roms_root))
     }
+
+    /// Fails (503) while the files of a game this PC offers are out of reach: the ROM folder, or the drive a folder in it
+    /// is linked to, is not there. They may be any moment (a drive that connects after a restart), and the library keeps
+    /// its games meanwhile, so the client is told to ask again.
+    async fn files_in_reach(&self, game: &Game, roms_root: &Path) -> anyhow::Result<()> {
+        let refuse = |code: &str| Err(SyncRefused::new(503, code, None).into());
+        let root = tokio::fs::metadata(roms_root).await;
+        if !root.is_ok_and(|root| root.is_dir()) {
+            return refuse(ROMS_NOT_READY);
+        }
+        if behind_lost_link(&rom_game_path(game, roms_root)).await {
+            return refuse(GAME_NOT_READY);
+        }
+        Ok(())
+    }
 }
 
 #[async_trait]
@@ -267,6 +282,8 @@ impl HostHandlers for Handlers {
         let Some((game, roms_root)) = inner.sendable_rom(ctx, game_id) else {
             return Ok(None);
         };
+        // Before the list kept from a moment ago is used: its files may be out of reach by now.
+        inner.files_in_reach(&game, &roms_root).await?;
         match inner.rom_set(&game, &roms_root).await {
             Ok(set) => {
                 // An older client: without the areas it does not know (see HostHandlers::rom_files); it would put their
@@ -286,7 +303,14 @@ impl HostHandlers for Handlers {
                 inner
                     .log
                     .warn(format!("ROM files of {game_id}: {}", message(&err)));
-                Ok(None)
+                inner.files_in_reach(&game, &roms_root).await?;
+                // Said apart from a plain "not found": an older host answers that while its files are out of reach too.
+                let there = tokio::fs::metadata(rom_game_path(&game, &roms_root)).await;
+                let text = match there {
+                    Ok(_) => message(&err),
+                    Err(_) => tr!("mainStreaming.stream.notInstalled", "name" => &inner.host_name),
+                };
+                Err(SyncRefused::new(404, FILES_GONE, Some(text)).into())
             }
         }
     }
@@ -302,11 +326,18 @@ impl HostHandlers for Handlers {
             return Ok(None);
         };
         let Ok(set) = inner.rom_set(&game, &roms_root).await else {
+            inner.files_in_reach(&game, &roms_root).await?;
             return Ok(None);
         };
         let areas = inner.rom_areas().await;
         let opened = open_rom_file(&game, &roms_root, path, Some(&*set), &areas).await;
-        Ok(opened.ok().map(|file| file.path))
+        match opened {
+            Ok(file) => Ok(Some(file.path)),
+            Err(_) => {
+                inner.files_in_reach(&game, &roms_root).await?;
+                Ok(None)
+            }
+        }
     }
 
     async fn prepare_stream(
