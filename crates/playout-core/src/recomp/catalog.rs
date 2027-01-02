@@ -1532,15 +1532,53 @@ fn finalize(d: &Draft) -> Option<RecompEntry> {
         .and_then(|f| f.console.as_deref())
         .filter(|c| !c.is_empty())
         .and_then(console_system);
-    let mut sys = from_origin
+    // RecompLauncher's console comes first, unless decomp-buddy knows better: of a Wii U game (RecompLauncher files those
+    // under 'wii'), when both its lists name one other console that RecompLauncher's game record does not speak against,
+    // and of one game of a collection (the origin is the whole app's). Not when decomp-buddy names the origin's console
+    // too ("Sega Mega Drive / Genesis or MS-DOS").
+    let other_group = |x: &ConsoleSystem| {
+        from_origin
+            .as_ref()
+            .is_some_and(|origin| group_of(&origin.system_id) != group_of(&x.system_id))
+    };
+    let record =
+        |x: &ConsoleSystem| rl.is_some_and(|rl| rl.about_groups.contains(&group_of(&x.system_id)));
+    let record_keeps_origin =
+        |other: &ConsoleSystem| from_origin.as_ref().is_some_and(record) && !record(other);
+    let names_origin = db.zip(from_origin.as_ref()).is_some_and(|(db, origin)| {
+        db.console_text
+            .split(['/', ','])
+            .flat_map(|part| part.split(" or "))
+            .filter(|part| !part.to_lowercase().contains("decomp"))
+            .filter_map(console_system)
+            .any(|named| group_of(&named.system_id) == group_of(&origin.system_id))
+    });
+    let corrected = from_text
+        .as_ref()
+        .filter(|text| {
+            d.multi
+                || from_finds
+                    .as_ref()
+                    .is_some_and(|finds| group_of(&finds.system_id) == group_of(&text.system_id))
+                    && !record_keeps_origin(text)
+        })
+        .or_else(|| {
+            let origin = from_origin.as_ref().filter(|o| o.system_id == "wii");
+            let wii_u = |x: &&ConsoleSystem| x.system_id == "wiiu";
+            origin.and([&from_text, &from_finds].into_iter().flatten().find(wii_u))
+        })
+        .filter(|x| other_group(x) && !names_origin)
+        .cloned();
+    let mut sys = corrected
         .clone()
+        .or_else(|| from_origin.clone())
         .or_else(|| from_text.clone())
         .or_else(|| from_finds.clone());
     // RecompLauncher's origin codes are coarse ('pc' for DOS games too, 'arcade' for every board): decomp-buddy's
     // text may name the exact system of that family ("PC (MS-DOS)", "Sega Model 3", "Neo Geo AES").
     if let Some(origin) = from_origin
         .as_ref()
-        .filter(|o| group_of(&o.system_id) == o.system_id)
+        .filter(|o| corrected.is_none() && group_of(&o.system_id) == o.system_id)
     {
         let exact = [&from_text, &from_finds].into_iter().flatten().find(|x| {
             x.system_id != origin.system_id && group_of(&x.system_id) == origin.system_id

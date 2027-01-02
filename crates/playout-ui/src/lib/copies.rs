@@ -13,6 +13,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use playout_shared::js_date::date_parse_ms;
+use playout_shared::recomp_play::recomp_to_play;
 use playout_shared::types::{Game, SourceId};
 use regex::Regex;
 use unicode_normalization::UnicodeNormalization;
@@ -139,6 +140,23 @@ fn origin_rank(game: &Game) -> usize {
         .unwrap_or_else(|| COPY_PREFERENCE.len() + store_rank(game))
 }
 
+/// A copy whose Play and folder are an installed recompilation's. A recompilation is made from one version of the game,
+/// the copy's own system (the PC one for a store copy): another console's ROM is not what it plays.
+fn plays_recomp(game: &Game) -> bool {
+    recomp_to_play(game).is_some()
+}
+
+/// Two copies that must not share a card: a console's ROM, and an installed recompilation of another version (another
+/// console's, or the PC one a store copy plays). A store copy without one of its own may share a recompilation's card.
+fn recomp_of_other_version(a: &Game, b: &Game) -> bool {
+    match (a.source == SourceId::Rom, b.source == SourceId::Rom) {
+        (true, true) => plays_recomp(a) || plays_recomp(b),
+        (true, false) => plays_recomp(b),
+        (false, true) => plays_recomp(a),
+        (false, false) => false,
+    }
+}
+
 /// How copies group (Settings › Library › Show duplicates).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct CopyOptions {
@@ -240,7 +258,8 @@ pub fn merge_copies<G: Borrow<Game>>(copies: &[G]) -> Game {
 }
 
 struct Cluster<'a> {
-    members: Vec<&'a Game>,
+    /// With each member's place in the input.
+    members: Vec<(usize, &'a Game)>,
     sources: HashSet<String>,
     years: Vec<i64>,
     /// The ROM members matched to an IGDB game: that game, and the member's release year when it is known.
@@ -274,8 +293,12 @@ fn other_game(a: &RomMatch, b: &RomMatch) -> bool {
 fn group_copies<G: Borrow<Game>>(games: &[G], options: CopyOptions) -> Vec<Vec<&Game>> {
     let mut clusters: Vec<Cluster> = Vec::new();
     let mut by_key: HashMap<String, Vec<usize>> = HashMap::new();
-    for game in games {
-        let game: &Game = game.borrow();
+    // The installed recompilations first: a PC copy shares the recompilation's card, not that of another console's ROM,
+    // whatever the order of the library.
+    let in_order = games.iter().map(Borrow::borrow).enumerate();
+    let (recomps, others): (Vec<(usize, &Game)>, Vec<(usize, &Game)>) =
+        in_order.partition(|(_, game)| plays_recomp(game));
+    for (place, game) in recomps.into_iter().chain(others) {
         let is_rom = game.source == SourceId::Rom;
         let origin = copy_origin(game);
         // The release-year check is between PC store copies only (DOOM 1993 vs DOOM 2016): a ROM's date is the console
@@ -300,6 +323,10 @@ fn group_copies<G: Borrow<Game>>(games: &[G], options: CopyOptions) -> Vec<Vec<&
             let home = same_title.iter().copied().find(|index| {
                 let cluster = &clusters[*index];
                 !cluster.sources.contains(&origin)
+                    && !cluster
+                        .members
+                        .iter()
+                        .any(|(_, member)| recomp_of_other_version(member, game))
                     && year.is_none_or(|year| {
                         cluster.years.iter().all(|known| (known - year).abs() <= 1)
                     })
@@ -309,7 +336,7 @@ fn group_copies<G: Borrow<Game>>(games: &[G], options: CopyOptions) -> Vec<Vec<&
             });
             if let Some(home) = home {
                 let home = &mut clusters[home];
-                home.members.push(game);
+                home.members.push((place, game));
                 home.sources.insert(origin);
                 home.years.extend(year);
                 home.roms.extend(rom);
@@ -321,15 +348,20 @@ fn group_copies<G: Borrow<Game>>(games: &[G], options: CopyOptions) -> Vec<Vec<&
             candidates.push(clusters.len());
         }
         clusters.push(Cluster {
-            members: vec![game],
+            members: vec![(place, game)],
             sources: HashSet::from([origin]),
             years: year.into_iter().collect(),
             roms: rom.into_iter().collect(),
         });
     }
+    for cluster in &mut clusters {
+        cluster.members.sort_by_key(|(place, _)| *place);
+    }
+    clusters.sort_by_key(|cluster| cluster.members.first().map(|(place, _)| *place));
     clusters
         .into_iter()
-        .map(|cluster| order_copies(cluster.members, options))
+        .map(|cluster| cluster.members.into_iter().map(|(_, game)| game).collect())
+        .map(|members| order_copies(members, options))
         .collect()
 }
 
@@ -338,7 +370,7 @@ fn group_copies<G: Borrow<Game>>(games: &[G], options: CopyOptions) -> Vec<Vec<&
 /// one system) and a copy whose release year is more than one year off a member's known year does not join (DOOM 1993
 /// vs DOOM 2016). Two ROMs of one title group as before (by title, whatever their years), unless IGDB has them as
 /// two games (`other_game`: "SSX" on the PlayStation 2, 2000, is not "SSX" on the PlayStation 3 and Xbox 360, 2012:
-/// two cards).
+/// two cards). An installed recompilation's card takes no ROM of another console: it is not that version's.
 /// Groups come out in the order of their first member, so callers sort afterwards.
 pub fn collapse_copies<G: Borrow<Game>>(games: &[G], options: CopyOptions) -> Vec<CopyGroup> {
     group_copies(games, options)

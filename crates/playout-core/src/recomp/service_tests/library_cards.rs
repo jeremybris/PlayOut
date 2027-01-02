@@ -189,6 +189,99 @@ async fn keeps_a_card_filed_under_an_old_title_key_no_second_card_and_moves_it_t
 }
 
 #[tokio::test]
+async fn a_card_of_the_wrong_console_gives_way_to_one_of_the_console_the_catalog_names_now() {
+    let env = Env::new();
+    let own = OwnCards::new();
+    let h = own.harness_with(&env, |d| {
+        // Every list loaded (the fixture has one offline).
+        d.load_catalog = Some(catalog_fn(|| {
+            let mut c = catalog_fixture();
+            c.offline.clear();
+            c
+        }));
+    });
+    install_and_wait(&h, ZELDA).await;
+    own.wait_own().await;
+    // The card was made while the catalog filed the recompilation under the GameCube.
+    let mut card = own.library.game(OWN);
+    own.library.games.lock().shift_remove(OWN);
+    card.id = "rom:gc:own".to_string();
+    card.platform_id = "gc".to_string();
+    card.extra = Some(IndexMap::from([(
+        "recompOnly".to_string(),
+        json!("gc:old key"),
+    )]));
+    own.library.set(card);
+    install_and_wait(&h, OTHER).await;
+    let moved = vec![("rom:gc:own".to_string(), OWN.to_string())];
+    until_eq(moved, || async { own.absorbed() }).await;
+    assert!(own.library.has(OWN));
+    assert!(!own.library.has("rom:gc:own"));
+    assert!(own.installed(OWN).contains(&ZELDA.to_string()));
+}
+
+#[tokio::test]
+async fn a_moved_cards_history_never_goes_to_the_old_consoles_disc_and_no_card_moves_while_a_list_is_offline(
+) {
+    // The catalog has the game on both consoles, as another project is a recompilation of the GameCube version.
+    let with_gc = |offline: &[&str]| {
+        let mut c = catalog_fixture();
+        let gc_key = title_key_of("gc", GAME_NAME);
+        let gc_id = "github:someone/gcport".to_string();
+        let mut entry = c.entries[ZELDA].clone();
+        entry.id = gc_id.clone();
+        entry.system_id = "gc".to_string();
+        let mut title = c.titles[&key()].clone();
+        title.key = gc_key.clone();
+        title.system_id = "gc".to_string();
+        title.entries = vec![gc_id.clone()];
+        c.entries.insert(gc_id, entry);
+        c.titles.insert(gc_key, title);
+        c.offline = offline.iter().map(|o| o.to_string()).collect();
+        c
+    };
+    let env = Env::new();
+    let own = OwnCards::new();
+    let served = Arc::new(Mutex::new(with_gc(&[])));
+    let serve = served.clone();
+    let h = own.harness_with(&env, move |d| {
+        d.load_catalog = Some(catalog_fn(move || serve.lock().clone()));
+    });
+    install_and_wait(&h, ZELDA).await;
+    own.wait_own().await;
+    let mut card = own.library.game(OWN);
+    own.library.games.lock().shift_remove(OWN);
+    card.id = "rom:gc:own".to_string();
+    card.platform_id = "gc".to_string();
+    card.extra = Some(IndexMap::from([(
+        "recompOnly".to_string(),
+        json!(title_key_of("gc", GAME_NAME)),
+    )]));
+    own.library.set(card);
+    own.library.set(make_game(json!({
+        "id": "rom:gc:disc", "title": GAME_NAME, "platformId": "gc", "externalId": "disc", "installed": true
+    })));
+    // A list is offline: everything stays where it is (the disc is matched, so the pass did run).
+    *served.lock() = with_gc(&["decomp-buddy"]);
+    h.service.refresh_recomp_catalog().await.unwrap();
+    until("the disc's own match", || async {
+        own.library.recomp("rom:gc:disc").is_some()
+    })
+    .await;
+    sleep_ms(100).await;
+    assert_eq!(own.absorbed(), []);
+    assert!(own.library.has("rom:gc:own"));
+    assert!(!own.library.has(OWN));
+    // All lists there: the card of the right console takes its history, not the GameCube disc.
+    *served.lock() = with_gc(&[]);
+    h.service.refresh_recomp_catalog().await.unwrap();
+    let moved = vec![("rom:gc:own".to_string(), OWN.to_string())];
+    until_eq(moved, || async { own.absorbed() }).await;
+    assert!(own.installed("rom:gc:disc").is_empty());
+    assert_eq!(own.installed(OWN), [ZELDA]);
+}
+
+#[tokio::test]
 async fn merges_a_card_made_under_a_key_the_catalog_has_since_joined_into_another_title_into_the_matching_game(
 ) {
     // Real case: RAC-RS 2's card was made under "ps2:ratchetandclank2goingcommando" while the user's disc matched the

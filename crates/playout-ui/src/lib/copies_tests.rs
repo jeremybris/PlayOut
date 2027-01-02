@@ -1,5 +1,6 @@
 //! The port of copies.test.ts.
 
+use playout_shared::recomp_play::recomp_to_play;
 use playout_shared::types::{Game, SourceId};
 use serde_json::{json, Value};
 
@@ -271,12 +272,9 @@ fn shows_a_copy_with_a_recompilation_first_then_steam_gog_epic_ps3_ps2_gamecube_
     let groups = collapse(&[rom("xbox"), ps2_recomp.clone(), steam.clone()]);
     assert_eq!(groups.len(), 1);
     assert_eq!(groups[0].game.id, ps2_recomp.id);
-    // An installed recompilation beats one only available.
+    // An installed one comes before the PC copies too.
     let ps3_installed = rom_with("ps3", recomp(&["x"]));
-    assert_eq!(
-        order(&[ps2_recomp.clone(), ps3_installed.clone(), steam])[0],
-        ps3_installed.id
-    );
+    assert_eq!(order(&[steam, ps3_installed.clone()])[0], ps3_installed.id);
     // The user's own choice of copy still wins.
     assert_eq!(
         order(&[ps2_recomp, preferred(rom("xbox"))])[0],
@@ -356,9 +354,9 @@ fn with_show_duplicates_on_groups_only_pc_store_copies_steam_gog_epic_xbox_every
             vec!["epic:Spider-Man 2", "xbox:Spider-Man 2"]
         ]
     );
-    // Off (default): one card, the recompilation's copy shown.
+    // Off (default): the store copies share the recompilation's card; the Xbox game is another console's version.
     let shown: Vec<String> = collapse(&games).into_iter().map(|g| g.game.id).collect();
-    assert_eq!(shown, ["rom:ps2:sm2"]);
+    assert_eq!(shown, ["rom:ps2:sm2", "rom:xbox:sm2"]);
 }
 
 #[test]
@@ -681,5 +679,105 @@ fn leaves_a_console_game_and_its_pc_port_of_years_later_on_one_card() {
     assert_eq!(
         ids(&groups[0].copies),
         ["steam:Bayonetta", "rom:xbox360:Bayonetta"]
+    );
+}
+
+/// GoldenEye 007: Reloaded: the PS3 disc, and the installed recompilation, which is of the Xbox 360 version.
+fn goldeneye() -> (Game, Game) {
+    let rom = |system: &str, title: &str, patch: Value| {
+        let mut all = json!({ "id": format!("rom:{system}:ge"), "platformId": system });
+        if let (Some(all), Value::Object(patch)) = (all.as_object_mut(), patch) {
+            all.extend(patch);
+        }
+        copy_with("rom", title, all)
+    };
+    let ps3 = rom(
+        "ps3",
+        "GoldenEye 007 Reloaded",
+        json!({ "romPath": "C:\\roms\\ps3\\GoldenEye 007 Reloaded [BLUS30755].chd" }),
+    );
+    let recomp = rom(
+        "xbox360",
+        "GoldenEye 007: Reloaded",
+        json!({
+            "installed": false,
+            "extra": { "recompOnly": "xbox360:goldeneye007reloaded" },
+            "metadata": { "recomp": {
+                "titleKey": "xbox360:goldeneye007reloaded", "count": 1, "installed": ["ger"],
+                "preferred": "ger", "updatedAt": ""
+            } }
+        }),
+    );
+    (ps3, recomp)
+}
+
+#[test]
+fn a_console_game_never_shares_a_card_with_an_installed_recompilation_of_another_consoles_version()
+{
+    let (ps3, recomp) = goldeneye();
+    for games in [[ps3.clone(), recomp.clone()], [recomp.clone(), ps3.clone()]] {
+        // In the order of the library.
+        let groups = collapse(&games);
+        assert_eq!(
+            group_ids(&groups),
+            [vec![games[0].id.as_str()], vec![games[1].id.as_str()]]
+        );
+        assert_eq!(
+            copies_of(&games, &ps3.id, CopyOptions::default()),
+            [ps3.clone()]
+        );
+    }
+    // The PS3 card is the PS3 game: nothing of it leads to the recompilation (Play, Open folder).
+    assert_eq!(recomp_to_play(&collapse(&[recomp, ps3])[1].game), None);
+}
+
+#[test]
+fn a_pc_copy_shares_the_installed_recompilations_card_whatever_the_order() {
+    let (ps3, recomp) = goldeneye();
+    let steam = copy("steam", "GoldenEye 007: Reloaded");
+    let all = [&ps3, &recomp, &steam];
+    for order in [
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ] {
+        let games: Vec<Game> = order.iter().map(|i| all[*i].clone()).collect();
+        let groups = collapse(&games);
+        let mut groups = group_ids(&groups);
+        groups.sort();
+        assert_eq!(
+            groups,
+            [
+                vec!["rom:ps3:ge"],
+                vec!["rom:xbox360:ge", steam.id.as_str()]
+            ],
+            "{order:?}"
+        );
+    }
+}
+
+#[test]
+fn a_console_game_never_shares_a_card_with_a_store_copy_that_plays_a_recompilation_of_the_pc_version(
+) {
+    let pc_recomp = json!({ "metadata": { "recomp": {
+        "titleKey": "pc:doom3", "count": 1, "installed": ["d3"], "preferred": "d3", "updatedAt": ""
+    } } });
+    let steam = copy_with("steam", "DOOM 3", pc_recomp);
+    let gog = copy("gog", "Doom 3");
+    let xbox = copy_with(
+        "rom",
+        "Doom 3",
+        json!({ "id": "rom:xbox:d3", "platformId": "xbox" }),
+    );
+    let groups = collapse(&[xbox.clone(), steam.clone(), gog.clone()]);
+    assert_eq!(
+        group_ids(&groups),
+        [
+            vec![xbox.id.as_str()],
+            vec![steam.id.as_str(), gog.id.as_str()]
+        ]
     );
 }

@@ -347,6 +347,17 @@ fn folder_copy(copies: &[Game]) -> Option<&Game> {
     })
 }
 
+/// The recompilation whose folder Show in Folder opens: the one Play starts for this card's own copy (its disc image may
+/// be gone), or another copy's when no copy has files of its own. Never another copy's in place of the files there are:
+/// that recompilation may be of another console's version.
+pub(super) fn recomp_folder(game: &Game, copies: &[Game]) -> Option<String> {
+    let of = |copy: &Game| recomp_to_play(copy).filter(|id| !id.is_empty());
+    of(game).or_else(|| match folder_copy(copies) {
+        Some(_) => None,
+        None => copies.iter().find_map(of),
+    })
+}
+
 /// The options menu Y (or a right click) opens over a cover in the Library: Remove from Queue (a game waiting in the
 /// install queue; Pause / Resume Download for any queued one), Show in Folder, Mark as Completed, Create a filter (the
 /// user's own filter, with this game in it) and Custom filters (once there are any: Add to / Remove from each filter,
@@ -597,12 +608,7 @@ fn CoverMenu(
     let leaving = use_ref(|| false);
 
     let folder = folder_copy(&copies).cloned();
-    // A game Play starts from its recompilation (its disc image may be gone): Show in Folder opens that recompilation's
-    // folder.
-    let recomp_folder_of = copies
-        .iter()
-        .filter_map(recomp_to_play)
-        .find(|id| !id.is_empty());
+    let recomp_folder_of = recomp_folder(&game, &copies);
     // Delete from this PC: the installed copy (the one Show in Folder opens), when nothing runs or downloads it.
     let deletable = copies
         .iter()

@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 use std::cell::RefCell;
 
 use super::console_icon_tests::page::{page_test, El, Page};
-use super::cover_menu::{neighbour_of, CoverMenuHost, TEST_CARD_KEYS};
+use super::cover_menu::{neighbour_of, recomp_folder, CoverMenuHost, TEST_CARD_KEYS};
 use crate::api::client::api;
 use crate::api::mock::{create_mock_api, MockOptions};
 use crate::api_ctx::provide_api;
@@ -331,4 +331,38 @@ fn gives_the_focus_back_to_the_card_unless_a_window_opened_meanwhile() {
             Some("window:name")
         );
     });
+}
+
+#[test]
+fn show_in_folder_opens_the_recompilation_of_the_cards_own_copy_only() {
+    let copy = |id: &str, patch: Value| {
+        let mut all = json!({ "id": id, "source": "rom", "installed": false });
+        if let (Some(all), Value::Object(patch)) = (all.as_object_mut(), patch) {
+            all.extend(patch);
+        }
+        hades(all)
+    };
+    let recomp = copy(
+        "rom:xbox360:ge",
+        json!({ "platformId": "xbox360", "metadata": { "recomp": {
+            "titleKey": "xbox360:ge", "count": 1, "installed": ["ger"], "preferred": "ger", "updatedAt": ""
+        } } }),
+    );
+    let disc = copy(
+        "rom:ps3:ge",
+        json!({ "platformId": "ps3", "installed": true, "romPath": "C:\\roms\\ps3\\ge.chd" }),
+    );
+    let store = copy(
+        "steam:1",
+        json!({ "source": "steam", "platformId": "steam" }),
+    );
+    let of = |game: &Game, copies: &[&Game]| {
+        let copies: Vec<Game> = copies.iter().map(|copy| (*copy).clone()).collect();
+        recomp_folder(game, &copies)
+    };
+    // The PS3 disc has its own folder, whatever shares its card.
+    assert_eq!(of(&disc, &[&recomp, &disc]), None);
+    assert_eq!(of(&recomp, &[&recomp, &disc]).as_deref(), Some("ger"));
+    // A store copy that is not installed has no folder but the recompilation's.
+    assert_eq!(of(&store, &[&store, &recomp]).as_deref(), Some("ger"));
 }

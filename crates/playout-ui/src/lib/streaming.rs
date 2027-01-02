@@ -92,9 +92,9 @@ pub fn with_remote_games(local: &[Game], remote: &[Game]) -> Vec<Game> {
 
 /// collapse_copies for a pool that may hold host-only games: the local games group as usual, each host game stays
 /// its own card (the core already folded the ones this PC has), after the local groups. Except a host's copy of a game
-/// this PC plays from its recompilation (SSX 2012: the host's PS3 disc, this PC's Xbox 360 one with its
-/// recompilations): it joins that card as one more copy, so the game shows once, as the recompilation's copy. Same
-/// title and a release year within one of each other (both known: SSX 2000 is another game). The card then counts the
+/// this PC plays from its recompilation (SSX 2012: the host's Xbox 360 disc): it joins that card as one more copy, so
+/// the game shows once, as the recompilation's copy. A ROM only when it is of the recompilation's own console (the
+/// host's PS3 disc of SSX is another version: its own card). Same title and a release year within one of each other (both known: SSX 2000 is another game). The card then counts the
 /// host copy's play: its last played is the later of the two.
 pub fn collapse_with_remote<G: Borrow<Game>>(games: &[G], options: CopyOptions) -> Vec<CopyGroup> {
     let (remote, local): (Vec<&Game>, Vec<&Game>) = games
@@ -117,7 +117,12 @@ pub fn collapse_with_remote<G: Borrow<Game>>(games: &[G], options: CopyOptions) 
             .zip(release_year(game))
             .and_then(|(key, year)| {
                 recomp_cards.get(&key)?.iter().copied().find(|i| {
-                    release_year(&groups[*i].game).is_some_and(|known| (known - year).abs() <= 1)
+                    let card = &groups[*i].game;
+                    let own_console =
+                        card.source == SourceId::Rom && card.platform_id == game.platform_id;
+                    (game.source != SourceId::Rom || own_console)
+                        && release_year(&groups[*i].game)
+                            .is_some_and(|known| (known - year).abs() <= 1)
                 })
             });
         if let Some(home) = home {

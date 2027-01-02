@@ -80,7 +80,7 @@
     },
     "showDuplicates": {
       "label": "Show duplicates",
-      "description": "Show every copy of a game you have on several consoles (PS2, Xbox, GameCube...). Copies from PC stores still share one card. Off: one card per game, showing the recompilation, else Steam, GOG, Epic, PS3, PS2, GameCube, Xbox 360, Xbox, then the other PC stores."
+      "description": "Show every copy of a game you have on several consoles (PS2, Xbox, GameCube...). Copies from PC stores still share one card. An installed recompilation never shares a card with another console’s version of the game. Off: one card per game, showing the recompilation, else Steam, GOG, Epic, PS3, PS2, GameCube, Xbox 360, Xbox, then the other PC stores."
     }
   },
   "offlineMode": {

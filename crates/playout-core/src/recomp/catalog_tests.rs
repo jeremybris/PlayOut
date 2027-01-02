@@ -3032,3 +3032,84 @@ fn never_joins_pc_originals_a_store_tagline_is_shared_by_a_series() {
     );
     assert_eq!(c.titles.len(), 2);
 }
+
+// --- the console a recompilation's original is of ---
+
+/// The console PlayOut gives a one-game project: RecompLauncher's origin, decomp-buddy's plan and its list.
+fn console_of(origin: Option<&str>, plan_says: Option<&str>, list_says: Option<&str>) -> String {
+    let repo = "someone/thegame";
+    let finds = list_says.map(
+        |console| json!({ "games": [{ "repo": repo, "title": "The Game", "console": console }] }),
+    );
+    let plans = plan_says.map(|console| {
+        json!({ "plans": { format!("github:{repo}"): plan_with(
+            json!({ "game_title": "The Game", "console": console, "build": { "method": "release", "release_asset": "thegame-win64.zip", "release_tag": "v1", "executable": "thegame.exe" } }), json!({})) } })
+    });
+    let rl = origin.map(|origin| {
+        json!({ "apps": [rl_app(json!({
+            "id": "thegame", "name": "The Game", "game": "The Game", "origin": origin, "repo": repo, "assets": { "windows": "thegame-*.zip" }
+        }))] })
+    });
+    let c = build_with(finds, plans, rl);
+    entry(&c, &format!("github:{repo}")).system_id.clone()
+}
+
+#[test]
+fn a_recompilations_console_is_what_the_catalogs_agree_on() {
+    // GoldenEye 007: Reloaded.
+    assert_eq!(
+        console_of(Some("x360"), Some("Xbox 360"), Some("Xbox 360")),
+        "xbox360"
+    );
+    // RecompLauncher files Wii U games under 'wii'.
+    assert_eq!(console_of(Some("wii"), Some("Wii U"), None), "wiiu");
+    assert_eq!(console_of(Some("wii"), Some("Wii"), Some("Wii")), "wii");
+    // Both of decomp-buddy's lists against it; one alone is not enough.
+    assert_eq!(
+        console_of(Some("xbox"), Some("Xbox 360"), Some("Xbox 360")),
+        "xbox360"
+    );
+    assert_eq!(
+        console_of(Some("xbox"), Some("Xbox"), Some("PlayStation 2")),
+        "xbox"
+    );
+    assert_eq!(
+        console_of(Some("ps2"), Some("Xbox"), Some("PlayStation 2")),
+        "ps2"
+    );
+    assert_eq!(
+        console_of(None, Some("Xbox"), Some("PlayStation 2")),
+        "xbox"
+    );
+    // A project for both versions stays with RecompLauncher's.
+    assert_eq!(
+        console_of(
+            Some("dc"),
+            Some("Sega NAOMI / Dreamcast"),
+            Some("Sega NAOMI")
+        ),
+        "dreamcast"
+    );
+}
+
+#[test]
+fn recomplaunchers_game_record_keeps_its_console_against_decomp_buddys_lists() {
+    // Rekarina: Ocarina of Time for the Switch 2, a console decomp-buddy's lists call "Nintendo Switch".
+    let of = |platforms: Value| {
+        let repo = "someone/thegame";
+        let console = "Nintendo Switch";
+        let c = build_with(
+            Some(json!({ "games": [{ "repo": repo, "title": "The Game", "console": console }] })),
+            Some(json!({ "plans": { format!("github:{repo}"): plan_with(
+                json!({ "game_title": "The Game", "console": console, "build": { "method": "release", "release_asset": "thegame-win64.zip", "release_tag": "v1", "executable": "thegame.exe" } }), json!({})) } })),
+            Some(json!({ "apps": [rl_app(json!({
+                "id": "thegame", "name": "The Game", "game": "The Game", "origin": "switch2",
+                "repo": repo, "assets": { "windows": "thegame-*.zip" }, "about": { "name": "The Game", "platforms": platforms }
+            }))] })),
+        );
+        entry(&c, &format!("github:{repo}")).system_id.clone()
+    };
+    assert_eq!(of(json!(["Nintendo Switch 2"])), "switch2");
+    assert_eq!(of(json!(["Nintendo Switch"])), "switch");
+    assert_eq!(of(json!([])), "switch");
+}

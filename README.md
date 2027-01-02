@@ -1,6 +1,6 @@
 <p align="center"><img src="resources/icon.png" width="128" height="128" alt="PlayOut"></p>
 
-# PlayOut in Rust (preview)
+# PlayOut in Rust
 
 This branch holds PlayOut rewritten in Rust. The interface is drawn with [Dioxus](https://dioxuslabs.com/) in
 Microsoft's WebView2; Electron and Node.js are not in the program. It is a port of PlayOut 0.9.137, whose source and
@@ -14,12 +14,12 @@ and what was not verified.
 ## Get it
 
 You need 64-bit Windows 10 or 11 with WebView2 (Windows normally has it). Windows 10 was not tested. From the
-[release](https://github.com/jeremybris/PlayOut/releases/tag/v0.9.137-rust), take one of:
+[latest release](https://github.com/jeremybris/PlayOut/releases/latest), take one of:
 
-- `PlayOut-0.9.137-rust-setup.exe`, the installer. It **replaces an installed PlayOut**, the Electron version too, and
+- `PlayOut-<version>-setup.exe`, the installer. It **replaces an installed PlayOut**, the Electron version too, and
   keeps its library, settings and downloaded emulators. To go back, run the Electron version's
   [installer](https://github.com/jeremybris/PlayOut/releases/tag/v0.9.137) again.
-- `PlayOut-0.9.137-rust-portable.zip`, without installation: unpack the whole folder and start `PlayOut.exe`.
+- `PlayOut-<version>-portable.zip`, without installation: unpack the whole folder and start `PlayOut.exe`.
 
 Neither is signed, so Windows may show a warning. Both use the data folder of an installed PlayOut
 (`%APPDATA%\playout`). To try the portable version without touching it, give it a copy of the folder:

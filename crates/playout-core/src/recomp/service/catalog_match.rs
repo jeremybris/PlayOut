@@ -35,7 +35,7 @@ use crate::recomp::import_run::{
 };
 use crate::recomp::install::{dir_size, find_exe, key_of, not_game_reason};
 use crate::recomp::match_::{
-    build_title_index, match_game_to_title, recomp_info, same_recomp_info,
+    build_title_index, match_game_to_title, recomp_info, same_recomp_info, system_group,
 };
 use crate::recomp::moved_dir::{find_moved_recomp_dir, is_dir};
 use crate::recomp::releases::{
@@ -1102,6 +1102,18 @@ impl Inner {
         let log = self.log();
         let mut covered: HashSet<String> = HashSet::new();
         let mut first_card: HashMap<String, String> = HashMap::new();
+        // Cards whose recompilation the catalog files under another console now, with its key there.
+        let mut moved: Vec<(String, String)> = Vec::new();
+        // With a list missing, a console may only look changed: no card moves.
+        let all_lists = catalog.offline.is_empty();
+        let console_now = |id: &String| -> Option<&str> {
+            let system = catalog.entries.get(id)?.system_id.as_str();
+            Some(if system.is_empty() || system == "other" {
+                "pc"
+            } else {
+                system
+            })
+        };
         for game in own_cards {
             let Some(stored) = recomp_only_key(game) else {
                 continue;
@@ -1116,7 +1128,7 @@ impl Inner {
             // Its recompilations still installed: its title's in the catalog, the ones it was made with, and any the
             // catalog files under its key now (one catalog offline or regrouped must not take the card away while
             // one is installed).
-            let installed_here: Vec<String> = installed_ids
+            let mut installed_here: Vec<String> = installed_ids
                 .iter()
                 .filter(|id| {
                     stored_title.is_some_and(|t| t.entries.contains(id))
@@ -1125,8 +1137,20 @@ impl Inner {
                 })
                 .cloned()
                 .collect();
+            // One the catalog files under another console now is not this card's, while others of this title are.
+            let other_console = |id: &String| {
+                title_of_entry
+                    .get(id)
+                    .is_some_and(|k| *k != stored && catalog.titles.contains_key(k.as_str()))
+                    && console_now(id)
+                        .is_some_and(|now| system_group(now) != system_group(&game.platform_id))
+            };
+            let moves = !installed_here.is_empty() && installed_here.iter().all(other_console);
+            if all_lists && !moves {
+                installed_here.retain(|id| !other_console(id));
+            }
             // The title's key now: a catalog change can file the same recompilations under another key.
-            let key: String = if stored_title.is_some() {
+            let key: String = if stored_title.is_some() && !moves {
                 stored.clone()
             } else {
                 installed_here
@@ -1136,18 +1160,28 @@ impl Inner {
                     .cloned()
                     .unwrap_or_else(|| stored.clone())
             };
+            if moves && !all_lists {
+                covered.insert(key);
+                covered.insert(stored);
+                continue;
+            }
+            // The key it was made under is another console's game now, whose cards do not take this one's history.
+            let made_under = (!moves).then_some(&stored);
             let title = catalog.titles.get(&key);
             // The original game is in the library now: its card takes the play history (also when the last
             // recompilation was deleted in the same pass).
             // The user added one of its recompilations to the library (its own card): this card merges into that
             // one.
-            if let Some(added_card) = added_keys.get(&key).or_else(|| added_keys.get(&stored)) {
+            if let Some(added_card) = added_keys
+                .get(&key)
+                .or_else(|| made_under.and_then(|k| added_keys.get(k)))
+            {
                 cards.absorb(&game.id, added_card);
                 continue;
             }
             if let Some(original) = game_of_title
                 .get(&key)
-                .or_else(|| game_of_title.get(&stored))
+                .or_else(|| made_under.and_then(|k| game_of_title.get(k)))
             {
                 log.info(format!(
                     "recomp: {} is in the library now; its recompilation's card merges into it",
@@ -1163,6 +1197,10 @@ impl Inner {
                     game.title
                 ));
                 cards.remove(&game.id);
+                continue;
+            }
+            if moves {
+                moved.push((game.id.clone(), key));
                 continue;
             }
             // A second card of the same game (made under an older key): it merges into the first.
@@ -1268,10 +1306,17 @@ impl Inner {
                 },
             });
             if let Some(added) = added {
+                first_card.insert(key.clone(), added.clone());
                 log.info(format!(
                     "recomp: {} is not in the library; its recompilation was added as a game ({added})",
                     title.game
                 ));
+            }
+        }
+        // The card of the right console takes the play history of the one it replaces.
+        for (old, key) in moved {
+            if let Some(card) = first_card.get(&key) {
+                cards.absorb(&old, card);
             }
         }
         arrived

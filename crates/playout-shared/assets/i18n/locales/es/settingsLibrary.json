@@ -80,7 +80,7 @@
     },
     "showDuplicates": {
       "label": "Mostrar duplicados",
-      "description": "Muestra cada copia de un juego que tengas en varias consolas (PS2, Xbox, GameCube...). Las copias de tiendas de PC siguen compartiendo una tarjeta. Desactivado: una tarjeta por juego, que muestra la recompilación, si no Steam, GOG, Epic, PS3, PS2, GameCube, Xbox 360, Xbox y luego las demás tiendas de PC."
+      "description": "Muestra cada copia de un juego que tengas en varias consolas (PS2, Xbox, GameCube...). Las copias de tiendas de PC siguen compartiendo una tarjeta. Una recompilación instalada nunca comparte tarjeta con la versión del juego de otra consola. Desactivado: una tarjeta por juego, que muestra la recompilación, si no Steam, GOG, Epic, PS3, PS2, GameCube, Xbox 360, Xbox y luego las demás tiendas de PC."
     }
   },
   "offlineMode": {

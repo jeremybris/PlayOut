@@ -173,8 +173,8 @@ fn recomp(count: i64) -> Value {
 }
 
 #[test]
-fn folds_a_hosts_copy_into_the_card_of_a_game_this_pc_plays_from_its_recompilation_same_year_only()
-{
+fn folds_a_hosts_copy_into_the_card_of_a_game_this_pc_plays_from_its_recompilation_same_console_and_year(
+) {
     let xbox360 = |metadata: Value| {
         game(
             "rom:xbox360:ssx",
@@ -201,16 +201,27 @@ fn folds_a_hosts_copy_into_the_card_of_a_game_this_pc_plays_from_its_recompilati
     let x360 = xbox360(json!({ "releaseDate": "2012-02-28", "recomp": recomp(2) }));
     let ps3 = on_host("ps3", "2012-02-28");
     let ps2 = on_host("ps2", "2000-10-26");
-    let groups = collapse(&[x360, ps3.clone(), ps2.clone()]);
-    // The 2012 game shows once, as this PC's recompilation copy; the 2000 SSX is another game.
+    let same = on_host("xbox360", "2012-02-28");
+    let old = on_host("xbox360", "2000-10-26");
+    let groups = collapse(&[x360, same.clone(), ps3.clone(), ps2.clone(), old.clone()]);
+    // The Xbox 360 game shows once, as this PC's recompilation copy. The PS3 version is not what that recompilation is
+    // of, and the 2000 SSX is another game.
     let shown: Vec<(&str, usize)> = groups
         .iter()
         .map(|g| (g.game.id.as_str(), g.copies.len()))
         .collect();
-    assert_eq!(shown, [("rom:xbox360:ssx", 2), (ps2.id.as_str(), 1)]);
+    assert_eq!(
+        shown,
+        [
+            ("rom:xbox360:ssx", 2),
+            (ps3.id.as_str(), 1),
+            (ps2.id.as_str(), 1),
+            (old.id.as_str(), 1)
+        ]
+    );
     // Without an installed recompilation, host games keep their own cards (as before).
     let without = xbox360(json!({ "releaseDate": "2012-02-28" }));
-    assert_eq!(collapse(&[without, ps3]).len(), 2);
+    assert_eq!(collapse(&[without, same]).len(), 2);
 }
 
 #[test]
@@ -235,11 +246,11 @@ fn dates_a_card_a_hosts_copy_joined_by_the_most_recent_play_of_either_copy() {
     };
     let theirs = |last_played: Option<&str>| {
         remote_game(
-            "rom:ps3:ssx",
+            "rom:xbox360:ssx",
             with(
                 json!({
                     "source": "rom",
-                    "platformId": "ps3",
+                    "platformId": "xbox360",
                     "title": "SSX",
                     "metadata": { "releaseDate": "2012-02-28" }
                 }),

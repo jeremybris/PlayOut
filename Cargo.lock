@@ -4206,7 +4206,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "playout"
-version = "0.9.141"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4233,7 +4233,7 @@ dependencies = [
 
 [[package]]
 name = "playout-android"
-version = "0.9.141"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4259,7 +4259,7 @@ dependencies = [
 
 [[package]]
 name = "playout-android-jni"
-version = "0.9.141"
+version = "1.0.0"
 dependencies = [
  "jni 0.21.1",
  "parking_lot",
@@ -4270,7 +4270,7 @@ dependencies = [
 
 [[package]]
 name = "playout-core"
-version = "0.9.141"
+version = "1.0.0"
 dependencies = [
  "aes",
  "aes-gcm",
@@ -4332,11 +4332,11 @@ dependencies = [
 
 [[package]]
 name = "playout-ingame-common"
-version = "0.9.141"
+version = "1.0.0"
 
 [[package]]
 name = "playout-ingame-helper"
-version = "0.9.141"
+version = "1.0.0"
 dependencies = [
  "playout-ingame-common",
  "windows 0.62.2",
@@ -4344,7 +4344,7 @@ dependencies = [
 
 [[package]]
 name = "playout-ingame-hook"
-version = "0.9.141"
+version = "1.0.0"
 dependencies = [
  "playout-ingame-common",
  "windows 0.62.2",
@@ -4353,7 +4353,7 @@ dependencies = [
 
 [[package]]
 name = "playout-ingame-testapp"
-version = "0.9.141"
+version = "1.0.0"
 dependencies = [
  "windows 0.62.2",
 ]
@@ -4373,7 +4373,7 @@ dependencies = [
 
 [[package]]
 name = "playout-relay"
-version = "0.9.141"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4401,7 +4401,7 @@ dependencies = [
 
 [[package]]
 name = "playout-shared"
-version = "0.9.141"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4428,7 +4428,7 @@ dependencies = [
 
 [[package]]
 name = "playout-ui"
-version = "0.9.141"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -7630,7 +7630,7 @@ checksum = "b9cc00251562a284751c9973bace760d86c0276c471b4be569fe6b068ee97a56"
 
 [[package]]
 name = "xtask"
-version = "0.9.141"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
